@@ -1,0 +1,7 @@
+# 照片数据和服务器密钥不要提交
+data/
+deploy/.env
+.env
+*.upload
+node_modules/
+.DS_Store
