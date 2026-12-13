@@ -12,7 +12,7 @@ const skyVert = /* glsl */`
 `;
 const skyFrag = (octaves) => /* glsl */`
   uniform mat4 uInvProj;
-  uniform float uTime, uRot, uAspect;
+  uniform float uTime, uRot, uTilt, uAspect;
   uniform vec3 uBg, uNeb1, uNeb2, uHorizon;
   uniform float uNebAmt;
   uniform vec4 uShoot;          // 流星：起点 xy、角度、进度（0~1，<0 表示没有）
@@ -29,6 +29,8 @@ const skyFrag = (octaves) => /* glsl */`
   void main(){
     vec4 v = uInvProj * vec4(vNdc, 1.0, 1.0);
     vec3 d = normalize(v.xyz / v.w);
+    float ct = cos(uTilt), st = sin(uTilt);
+    d = vec3(d.x, ct * d.y + st * d.z, -st * d.y + ct * d.z);
     float c = cos(uRot), s = sin(uRot);
     vec3 q = vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
 
@@ -68,7 +70,7 @@ const skyFrag = (octaves) => /* glsl */`
 export class Sky {
   constructor(small) {
     this.uniforms = {
-      uInvProj: { value: new THREE.Matrix4() }, uTime: { value: 0 }, uRot: { value: 0 }, uAspect: { value: 1 },
+      uInvProj: { value: new THREE.Matrix4() }, uTime: { value: 0 }, uRot: { value: 0 }, uTilt: { value: 0 }, uAspect: { value: 1 },
       uBg: { value: new THREE.Color('#050a1c') }, uNeb1: { value: new THREE.Color('#2a4b8f') }, uNeb2: { value: new THREE.Color('#6b3f8f') },
       uHorizon: { value: new THREE.Color('#7fb8e6') }, uNebAmt: { value: 0.1 }, uShoot: { value: new THREE.Vector4(0, 0, 0, -1) },
     };
@@ -91,10 +93,12 @@ export class Sky {
     tg.hz.set(t.leaf[1]);
     this.nebAmt = t.calm ? 0.06 : 0.1;
   }
-  update(dt, camera, rotY, calm) {
+  // rot / tilt：背景的视角转动（已乘过视差系数前的值），星云离得最远，只转一点点
+  update(dt, camera, rotY, calm, tilt = 0) {
     const u = this.uniforms, k = Math.min(1, dt * 2), tg = this.target;
     u.uTime.value += dt;
-    u.uRot.value = rotY * 0.12;
+    u.uRot.value = rotY * 0.05;
+    u.uTilt.value = tilt * 0.05;
     u.uAspect.value = camera.aspect;
     u.uInvProj.value.copy(camera.projectionMatrixInverse);
     u.uBg.value.lerp(tg.bg, k); u.uNeb1.value.lerp(tg.n1, k); u.uNeb2.value.lerp(tg.n2, k); u.uHorizon.value.lerp(tg.hz, k);
@@ -183,13 +187,13 @@ export class Stars {
     this.uniforms = { uTime: base.uTime, uScale: base.uScale, uFade: { value: 1 } };
     this.group = new THREE.Group();
     this.layers = [
-      [starLayer(this.uniforms, small ? 1400 : 2800, 70, 90, 0.22, false), 0.03],
-      [starLayer(this.uniforms, small ? 360 : 700, 50, 65, 0.42, false), 0.06],
-      [starLayer(this.uniforms, small ? 22 : 40, 45, 55, 2.6, true), 0.08],
+      [starLayer(this.uniforms, small ? 1400 : 2800, 70, 90, 0.22, false), 0.06],
+      [starLayer(this.uniforms, small ? 360 : 700, 50, 65, 0.42, false), 0.09],
+      [starLayer(this.uniforms, small ? 22 : 40, 45, 55, 2.6, true), 0.12],
     ];
     for (const [p] of this.layers) this.group.add(p);
   }
-  update(rotY) { for (const [p, k] of this.layers) p.rotation.y = rotY * k; }
+  update(rotY, tilt = 0) { for (const [p, k] of this.layers) p.rotation.set(tilt * k, rotY * k, 0); }
 }
 
 // ---------- 树下的光晕和地面反光 ----------

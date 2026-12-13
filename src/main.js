@@ -76,7 +76,8 @@ const particleVert = /* glsl */`
   attribute float aSize;
   attribute float aSeed;
   attribute float aTwinkle;
-  uniform float uTime, uProg, uScale;
+  attribute float aFace;
+  uniform float uTime, uProg, uScale, uTreeRot;
   varying vec3 vColor;
   varying float vAlpha;
   vec3 rotY(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(c*p.x + s*p.z, p.y, -s*p.x + c*p.z); }
@@ -84,6 +85,7 @@ const particleVert = /* glsl */`
     float p = clamp(uProg * 1.5 - aSeed * 0.5, 0.0, 1.0);
     float e = p * p * (3.0 - 2.0 * p);
     vec3 t = aTree;
+    if (aFace > 0.5) t = rotY(t, -uTreeRot);          // 树顶装饰抵消树的转动，始终正对镜头
     t.xz *= 1.0 + 0.02 * sin(uTime * 1.3 + aTree.y * 1.7);
     vec3 s = aScatter + 0.35 * vec3(sin(uTime * 0.45 + aSeed * 40.0), cos(uTime * 0.38 + aSeed * 31.0), sin(uTime * 0.41 + aSeed * 23.0));
     vec3 pos = rotY(mix(t, s, e), e * (1.0 - e) * 3.0 * (aSeed - 0.3));
@@ -95,6 +97,7 @@ const particleVert = /* glsl */`
     vAlpha = 1.0 - 0.35 * e;
   }
 `;
+uniforms.uTreeRot = { value: 0 };
 const particleFrag = /* glsl */`
   varying vec3 vColor;
   varying float vAlpha;
@@ -112,7 +115,7 @@ const treeGeo = new THREE.BufferGeometry();
   for (let i = 0; i < N; i++) scatter.set(scatterPoint(), i * 3);
   const attr = (name, size) => treeGeo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(N * size), size));
   treeGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
-  attr('aTree', 3); attr('aColor', 3); attr('aSize', 1); attr('aSeed', 1); attr('aTwinkle', 1);
+  attr('aTree', 3); attr('aColor', 3); attr('aSize', 1); attr('aSeed', 1); attr('aTwinkle', 1); attr('aFace', 1);
   treeGeo.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
   treeGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 30);
 }
@@ -132,9 +135,19 @@ const fallScale = isSmall ? 0.5 : 1;
 const falling = new Falling(uniforms, 2600);
 const skyLanterns = new Falling(uniforms, 120);
 const moon = makeMoon();
-const milky = makeMilkyWay(isSmall ? 1500 : 3000);
+const milky = makeMilkyWay(isSmall ? 4000 : 8000);
 const fireworks = new Fireworks(uniforms);
-scene.add(falling.points, skyLanterns.points, moon, milky, fireworks.points);
+// 背景分层：越近转得越多。用户拖动/手势转动 = 镜头绕树转，近处的雪和烟花跟着整圈转，
+// 远处的孔明灯、月亮、银河、星空按距离只转一部分（视差），这样背景有纵深，不像一张贴图。
+// 树自己慢慢自转（无人操作时）只转树，背景不动。
+const weather = new THREE.Group(), lanternLayer = new THREE.Group(), moonLayer = new THREE.Group(), milkyLayer = new THREE.Group();
+weather.add(falling.points, fireworks.points);
+lanternLayer.add(skyLanterns.points);
+moonLayer.add(moon);
+milkyLayer.add(milky);
+scene.add(weather, lanternLayer, moonLayer, milkyLayer);
+const softLimit = (x, m) => m * Math.tanh(x / m);     // 月亮、孔明灯转到一定角度就慢下来，不会整个转出画面
+const fwInv = new THREE.Quaternion();
 
 // ---------- 照片 ----------
 // 照片单独放一个场景，在辉光之后再画，这样照片不会被辉光冲淡
@@ -158,18 +171,19 @@ composer.addPass(new OutputPass());
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
-const state = { scattered: false, prog: 0, rotY: 0, targetRotY: 0, tilt: 0, targetTilt: 0, spin: 0, lastInput: 0, theme: null, pending: null };
+const state = { scattered: false, prog: 0, rotY: 0, targetRotY: 0, viewRot: 0, targetViewRot: 0, tilt: 0, targetTilt: 0, spin: 0, lastInput: 0, theme: null, pending: null };
 
 function applyTheme(t) {
   const d = buildTreeData(t, N), a = treeGeo.attributes;
   a.aTree.array.set(d.tree); a.aColor.array.set(d.color); a.aSize.array.set(d.size);
-  a.aSeed.array.set(d.seed); a.aTwinkle.array.set(d.twinkle);
-  for (const k of ['aTree', 'aColor', 'aSize', 'aSeed', 'aTwinkle']) a[k].needsUpdate = true;
+  a.aSeed.array.set(d.seed); a.aTwinkle.array.set(d.twinkle); a.aFace.array.set(d.face);
+  for (const k of ['aTree', 'aColor', 'aSize', 'aSeed', 'aTwinkle', 'aFace']) a[k].needsUpdate = true;
 
   sky.setTheme(t);
   ground.userData.target.set(t.leaf[1]).lerp(new THREE.Color(t.lights[0]), 0.3);
   groundDust.userData.target.set(t.leaf[2]);
   falling.set(t.fall, fallScale);
+  (t.fall?.kind === 'lantern' ? lanternLayer : weather).add(falling.points);   // 孔明灯在远处，雪花在近处
   skyLanterns.set(null);
   if (t.extras.includes('skylanterns')) skyLanterns.set({ kind: 'lantern', colors: ['#ff9a3c', '#ffcf6b'], count: 60, speed: 0.22 });
   moon.visible = t.extras.includes('moon');
@@ -292,6 +306,7 @@ el.addEventListener('pointermove', (e) => {
     if (zoomedIn()) panBy(dx, dy);                 // 拉近以后，拖动是平移，方便看旁边的照片
     else {
       state.targetRotY += dx * 0.008;
+      state.targetViewRot += dx * 0.008;
       state.targetTilt = THREE.MathUtils.clamp(state.targetTilt + dy * 0.004, -0.5, 0.5);
     }
     state.lastInput = performance.now();
@@ -950,15 +965,18 @@ function frame() {
   if (state.pending && state.prog > 0.98) { applyTheme(state.pending); state.pending = null; }
   uniforms.uProg.value = state.prog;
 
-  if (fireworks.points.visible) fireworks.update(uniforms.uTime.value);
+  if (fireworks.points.visible) fireworks.update(uniforms.uTime.value, fwInv.copy(weather.quaternion).invert());
   photos.update(dt);
 
   const idle = now - state.lastInput > 2500 && !zoomedIn();
   state.targetRotY += (state.spin + (idle && !state.spin ? (reduceMotion ? 0.05 : 0.22) : 0)) * dt;
+  state.targetViewRot += state.spin * dt;
+  state.viewRot += (state.targetViewRot - state.viewRot) * Math.min(1, dt * 6);
   if (idle && !gesture) state.targetTilt *= 0.98;
   state.rotY += (state.targetRotY - state.rotY) * Math.min(1, dt * 6);
   state.tilt += (state.targetTilt - state.tilt) * Math.min(1, dt * 4);
   tree.rotation.set(state.tilt * 0.6, state.rotY, 0);
+  uniforms.uTreeRot.value = state.rotY;
   tree.updateMatrix();
   photoGroup.matrix.copy(tree.matrix);
   photoGroup.matrixWorldNeedsUpdate = true;
@@ -967,8 +985,17 @@ function frame() {
   panCur.lerp(pan, Math.min(1, dt * 6));
   camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y;
   camera.lookAt(panCur.x, 0.2 + panCur.y, 0);
-  sky.update(dt, camera, state.rotY, reduceMotion || state.theme?.calm);
-  stars.update(state.rotY);
+  // 背景转角：主要来自用户的转动，树自转只带一点点，让星空保持缓慢流动
+  const tilt = state.tilt * 0.6, bg = state.viewRot + (state.rotY - state.viewRot) * 0.12;
+  weather.rotation.set(tilt, state.viewRot, 0);
+  lanternLayer.rotation.set(tilt * 0.35, softLimit(state.viewRot * 0.35, 0.8), 0);
+  // 竖屏手机视野窄：月亮往中间收一点，能转动的角度也小一点，保证一直在画面里
+  const halfW = Math.atan(Math.tan(THREE.MathUtils.degToRad(22.5)) * camera.aspect);
+  moon.position.x = -Math.min(11, (camera.position.z + 30) * Math.tan(halfW) * 0.4);
+  moonLayer.rotation.set(tilt * 0.15, softLimit(state.viewRot * 0.15, Math.min(0.3, halfW * 0.45)), 0);
+  milkyLayer.rotation.set(tilt * 0.08, bg * 0.08, 0);
+  sky.update(dt, camera, bg, reduceMotion || state.theme?.calm, tilt);
+  stars.update(bg, tilt);
   ground.material.uniforms.uColor.value.lerp(ground.userData.target, Math.min(1, dt * 2));
   groundDust.material.uniforms.uColor.value.lerp(groundDust.userData.target, Math.min(1, dt * 2));
   composer.render();

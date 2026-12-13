@@ -31,6 +31,7 @@ const fallVert = /* glsl */`
     gl_Position = projectionMatrix * mv;
     gl_PointSize = uSize * (0.6 + aSeed * 0.8) * uScale / -mv.z;
     vA = aIndex < uCount ? 0.45 + 0.5 * aSeed : 0.0;
+    vA *= smoothstep(1.5, 5.0, -mv.z);       // 贴着镜头的雪花/花瓣淡掉，不然会变成一大块光斑
     if (uKind > 2.5 && uKind < 3.5) vA *= 0.25 + 0.75 * pow(0.5 + 0.5 * sin(uTime * (1.0 + aSeed * 2.0) + aSeed * 90.0), 3.0);
     vSeed = aSeed;
     vAngle = uTime * (0.5 + aSeed) + aSeed * 20.0;
@@ -63,7 +64,9 @@ export class Falling {
   constructor(uniforms, max) {
     const pos = new Float32Array(max * 3), seed = new Float32Array(max), idx = new Float32Array(max);
     for (let i = 0; i < max; i++) {
-      pos.set([(rand() - 0.5) * 26, (rand() - 0.5) * 24, (rand() - 0.5) * 18], i * 3);
+      // 在树周围的一个圆柱里均匀分布：镜头绕着树转时，四周都有雪/花瓣，不会转出空角
+      const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 14;
+      pos.set([Math.cos(a) * r, (rand() - 0.5) * 24, Math.sin(a) * r], i * 3);
       seed[i] = rand(); idx[i] = i;
     }
     const g = new THREE.BufferGeometry();
@@ -97,7 +100,9 @@ export class Falling {
 export function makeMoon() {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    // 始终正对镜头（公告板），转动视角时月亮是圆的，不会被压扁
+    vertexShader: 'varying vec2 vUv; uniform float uSize; void main(){ vUv = uv; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); gl_Position = projectionMatrix * (c + vec4(position.xy * uSize, 0.0, 0.0)); }',
+    uniforms: { uSize: { value: 14 } },
     fragmentShader: /* glsl */`
       varying vec2 vUv;
       float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
@@ -113,25 +118,32 @@ export function makeMoon() {
         gl_FragColor = vec4(col * (disc * 0.2 + halo * 0.14), max(disc, halo));
       }`,
   }));
-  m.scale.setScalar(14);
   m.position.set(-11, 8, -30);
+  m.frustumCulled = false;
   return m;
 }
 
 // ---------- 银河 ----------
 export function makeMilkyWay(n) {
-  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  // 银河是天球上的一条大圆光带（半径 45），绕一整圈，所以转动视角时它会跟着天空一起移动
+  const R = 45, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
   const palette = ['#c9b8ff', '#9fc8ff', '#ffffff', '#ffc8ec'].map((h) => new THREE.Color(h));
+  const e1 = new THREE.Vector3(1, 0.35, 0).normalize();
+  const e2 = new THREE.Vector3(0, 0.12, -1); e2.addScaledVector(e1, -e2.dot(e1)).normalize();
+  const nrm = new THREE.Vector3().crossVectors(e1, e2), v = new THREE.Vector3();
   for (let i = 0; i < n; i++) {
-    const x = (rand() - 0.5) * 110, w = (rand() + rand() + rand() - 1.5) * 6;
-    pos.set([x, x * 0.35 + w + 4, -32 + (rand() - 0.5) * 6], i * 3);
+    const t = rand() * Math.PI * 2, w = (rand() + rand() + rand() - 1.5) * 0.13;
+    v.copy(e1).multiplyScalar(Math.cos(t)).addScaledVector(e2, Math.sin(t)).addScaledVector(nrm, w).normalize().multiplyScalar(R * (0.96 + rand() * 0.08));
+    pos.set([v.x, v.y, v.z], i * 3);
     const c = palette[i % 4], k = 0.3 + rand() * 0.7;
     col.set([c.r * k, c.g * k, c.b * k], i * 3);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return new THREE.Points(g, new THREE.PointsMaterial({ size: 0.16, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.2, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
+  pts.frustumCulled = false;
+  return pts;
 }
 
 // ---------- 烟花 ----------
@@ -179,10 +191,12 @@ export class Fireworks {
     }));
     this.next = 0; this.slot = 0; this.colors = ['#ffd76b'];
   }
-  update(time) {
+  // inv：烟花所在组当前旋转的逆。新烟花总在当前视角的树后方炸开，炸开后跟着场景一起转
+  update(time, inv) {
     if (time < this.next) return;
     const s = this.slot++ % B;
     this.u.uOrigin.value[s].set((rand() - 0.5) * 18, 2 + rand() * 4, -10 - rand() * 8);
+    if (inv) this.u.uOrigin.value[s].applyQuaternion(inv);
     this.u.uT0.value[s] = time;
     this.u.uColor.value[s].set(this.colors[Math.floor(rand() * this.colors.length)]);
     this.next = time + 0.5 + rand() * 0.9;

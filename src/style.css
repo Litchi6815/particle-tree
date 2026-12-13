@@ -300,6 +300,12 @@ body.scattered #otd{opacity:0;transform:translateY(-8px);pointer-events:none}
 #memoForm .row button{font-size:15px;letter-spacing:.2em;color:var(--ink);background:transparent;border:1px solid var(--hair);border-radius:999px;min-height:44px;padding:0 22px;cursor:pointer}
 #memoForm .row button[type=submit]{color:#1a1408;background:var(--accent);border-color:var(--accent)}
 
+/* 中等宽度时，标题和右上角的“那年今天”卡片会挤在一起：卡片挪到标题下方 */
+@media (min-width:601px) and (max-width:1180px){
+  #otd{top:calc(env(safe-area-inset-top) + clamp(14px,2.6vh,30px) + clamp(28px,min(6.2vw,5.6vh),54px) * 1.1 + 52px)}
+  #otd .txt{max-width:210px}
+  #otd b{white-space:nowrap}
+}
 @media (max-width:600px){
   #otd{left:12px;right:12px;top:calc(env(safe-area-inset-top) + 100px)}
   #otd .txt{max-width:none;flex:1;min-width:0}

@@ -120,6 +120,9 @@ export function buildTreeData(theme, N) {
     else tmp.copy(warm).lerp(tc, 0.35 + 0.65 * Math.min(1, f));
     put(x, top + y, (rand() - 0.5) * 0.08, tmp.clone(), 0.08 + rand() * 0.06, 0.25, 0.95 + rand() * 0.05);
   }
+  // 树顶装饰是平面图案（星、心、福字、年份…），标记出来让它始终正对镜头，转到侧面不会变成一条线、转到背面不会左右反
+  const face = new Float32Array(N);
+  face.fill(1, 0, i);
 
   // 2) 灯笼（春节、元宵）：每个灯笼是一小团红色粒子加金色顶
   if (theme.lantern) {
@@ -174,5 +177,5 @@ export function buildTreeData(theme, N) {
     else tmp.copy(cBase).lerp(cTop, t * 0.7 + rand() * 0.3).lerp(cHi, surface > 0.92 ? rand() * 0.5 : 0);
     put(Math.cos(a) * r, BASE + t * H, Math.sin(a) * r, tmp.clone(), 0.06 + rand() * 0.06, 0.25, t * 0.6 + rand() * 0.4);
   }
-  return { tree, color, size, twinkle, seed };
+  return { tree, color, size, twinkle, seed, face };
 }
