@@ -11,6 +11,7 @@ import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } 
 import { buildTreeData, scatterPoint } from './tree.js';
 import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
 import { Sky, Stars, makeGround, makeGroundDust } from './sky.js';
+import { SceneSet, SCENES } from './scenes.js';
 import { openStore, processFile, samplePhotos, PhotoLayer, treeMax, isVideoFile } from './photos.js';
 import { FRAMES, frameOf, defaultFrame, setDefaultFrame } from './frames.js';
 import { MOODS, moodOf, fmtDate, ago, onThisDay, groupByMonth, monthName, toInputDate, fromInputDate, pickForTree } from './memories.js';
@@ -146,6 +147,16 @@ lanternLayer.add(skyLanterns.points);
 moonLayer.add(moon);
 milkyLayer.add(milky);
 scene.add(weather, lanternLayer, moonLayer, milkyLayer);
+// ---------- 场景（星空 / 小屋 / 小镇 / 雪林） ----------
+const scenes = new SceneSet(uniforms, isSmall);
+scene.add(scenes.group);
+function applyScene(id) {
+  scenes.set(id);
+  const indoor = !!scenes.info.indoor;
+  // 屋里看不到星空、银河、月亮，也不下雪（雪在窗外）
+  for (const o of [sky.mesh, stars.group, weather, lanternLayer, moonLayer, milkyLayer]) o.visible = !indoor;
+}
+applyScene(new URLSearchParams(location.search).get('scene') || localStorage.getItem('tree-scene') || 'space');
 const softLimit = (x, m) => m * Math.tanh(x / m);     // 月亮、孔明灯转到一定角度就慢下来，不会整个转出画面
 const fwInv = new THREE.Quaternion();
 
@@ -996,6 +1007,7 @@ function frame() {
   milkyLayer.rotation.set(tilt * 0.08, bg * 0.08, 0);
   sky.update(dt, camera, bg, reduceMotion || state.theme?.calm, tilt);
   stars.update(bg, tilt);
+  scenes.update(dt, state.viewRot, tilt);
   ground.material.uniforms.uColor.value.lerp(ground.userData.target, Math.min(1, dt * 2));
   groundDust.material.uniforms.uColor.value.lerp(groundDust.userData.target, Math.min(1, dt * 2));
   composer.render();
