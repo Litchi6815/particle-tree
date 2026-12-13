@@ -280,4 +280,5 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) send(res, e.status || 500, { error: '服务器出错了' });
   }
 });
-server.listen(PORT, () => console.log(`四季粒子树已启动：http://localhost:${PORT}  （照片保存在 ${DATA}）`));
+// HOST：放在 Caddy 后面时只听本机（127.0.0.1），外网只能通过 Caddy 访问
+server.listen(PORT, process.env.HOST || undefined, () => console.log(`四季粒子树已启动：http://localhost:${PORT}  （照片保存在 ${DATA}）`));

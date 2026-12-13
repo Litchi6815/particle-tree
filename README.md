@@ -29,41 +29,46 @@
 
 也可以直接双击 `index.html` 用 Chrome 或 Edge 打开，拖动、散开、手势都能用。Safari 直接打开文件时可能不让用摄像头，那就用上面的启动文件。
 
-第一次打开需要联网（要从网上加载 Three.js 和手势模型）。
+用启动文件打开时，Three.js 和手势模型都从项目里的 `vendor/` 加载，不需要连外网。
 
 ## 部署到服务器（大家共用一棵树）
 
 部署后，所有人打开同一个网址就能看到同一棵树和同样的照片。上传照片需要**邀请码**，删除照片需要**管理码**。
 
-需要准备：一台 Ubuntu 或 Debian 云服务器（推荐香港地区，不用备案；2 核 2G 就够）和一个域名。
+需要准备：一台 Ubuntu 或 Debian 云服务器（2 核 2G 就够）。国内服务器和海外服务器都能用：脚本只用系统自带的软件源装 Node.js 和 Caddy，**不需要 Docker、GitHub 或 npm**，阿里云、腾讯云的服务器默认就走它们自己的镜像。
 
-1. 在域名管理后台添加一条 **A 记录**，比如主机记录填 `tree`，记录值填服务器的公网 IP。
-2. 在云服务器的防火墙（安全组）里放行 **80** 和 **443** 端口。
-3. 把 `particle-tree.zip` 传到服务器上并解压：
+1. 在云服务器的“安全组”（防火墙）里放行 **80** 和 **443** 端口。
+2. 把 `particle-tree.zip` 传到服务器上并解压（可以用云服务商网页上的“远程登录”和“上传文件”，国内服务器连不上 GitHub 时就用这个办法）：
    ```bash
-   # 在你自己的电脑上（Windows 10/11 的 PowerShell 或 Mac 的终端都可以）
-   scp particle-tree.zip root@服务器IP:~
-   # 登录服务器
-   ssh root@服务器IP
-   apt-get update && apt-get install -y unzip && unzip particle-tree.zip && cd particle-tree
+   apt-get update && apt-get install -y unzip
+   unzip -o particle-tree.zip && cd particle-tree
    ```
-   也可以用云服务商网页上的“远程登录”和“上传文件”功能代替 scp 和 ssh。
-4. 一键部署：
+3. 一键部署，先用 IP 访问：
+   ```bash
+   sudo bash deploy/setup.sh
+   ```
+   完成后会打印网址 `http://服务器IP`、邀请码和管理码。
+4. 有了域名、而且能访问以后（国内服务器要等 **ICP 备案通过**、域名解析生效），再运行一次，自动申请 https 证书：
    ```bash
    sudo bash deploy/setup.sh tree.你的域名.com
    ```
-   脚本会自动安装 Docker、生成邀请码和管理码、申请 https 证书并启动网站，最后把网址和两个码打印出来。
+   域名要先加一条 **A 记录** 指向服务器公网 IP。之后 `http://IP` 和 `https://域名` 都能用。
+
+> 用 `http://IP` 打开时，浏览器不允许网页使用摄像头，所以**手势要等 https 域名生效后才能用**；拖动、散开、上传照片都不受影响。
 
 之后常用的命令（都在 `particle-tree` 文件夹里运行）：
 
 | 想做什么 | 命令 |
 |---|---|
-| 换成新版本 | 把新的文件传上去覆盖，然后 `bash deploy/update.sh`，照片不会丢 |
-| 备份所有照片 | `bash deploy/backup.sh` |
-| 看邀请码和管理码 | `cat deploy/.env` |
-| 改邀请码 | 编辑 `deploy/.env` 后运行 `bash deploy/update.sh` |
+| 换成新版本 | 传上新的压缩包，`unzip -o particle-tree.zip`，然后 `sudo bash deploy/update.sh`，照片和邀请码不会丢 |
+| 备份所有照片 | `sudo bash deploy/backup.sh` |
+| 看邀请码和管理码 | `sudo cat /etc/particle-tree.env` |
+| 改邀请码 | 编辑 `/etc/particle-tree.env` 后运行 `sudo systemctl restart particle-tree` |
+| 看运行日志 | `journalctl -u particle-tree -n 50` |
 
-服务端代码在 `server/server.mjs`，只用 Node.js 自带的模块，不依赖任何第三方包。照片存在 Docker 数据卷里，重启和更新都不会丢。
+照片存在 `/var/lib/particle-tree`，程序装在 `/opt/particle-tree`，网站和 Caddy 都由 systemd 管理，服务器重启后会自动运行。服务端代码在 `server/server.mjs`，只用 Node.js 自带的模块，不依赖任何第三方包。
+
+海外服务器也可以用 Docker：`cd deploy && cp .env.example .env`（填好域名和两个码）后运行 `docker compose up -d --build`。
 
 ## 相册功能
 
@@ -92,9 +97,9 @@
 ### 能存多少张
 
 - 服务器版默认**不限张数**，只受硬盘空间限制。每张照片（2048 像素原图 + 缩略图）大约 0.4～0.8 MB，所以 40 GB 硬盘大约能存 5～8 万张。
-- 硬盘剩余空间不到 1 GB 时会停止接收新照片并提示，避免把服务器写满。这个值可以在 `deploy/.env` 的 `MIN_FREE_MB` 里改；想限制张数就设置 `MAX_PHOTOS`。
+- 硬盘剩余空间不到 1 GB 时会停止接收新照片并提示，避免把服务器写满。这个值可以在 `/etc/particle-tree.env` 的 `MIN_FREE_MB` 里改；想限制张数就设置 `MAX_PHOTOS`。
 - 已用 1 万张测试过：照片列表经过压缩约 330 KB，浏览器每分钟检查一次更新，没有变化时不重新下载；回忆册先显示前几百张，往下滚再接着加载。
-- 照片多了以后建议定期运行 `deploy/backup.sh` 备份，或者给服务器加一块数据盘。
+- 照片多了以后建议定期运行 `sudo bash deploy/backup.sh` 备份，或者给服务器加一块数据盘。
 
 ## 技术说明
 
