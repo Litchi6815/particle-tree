@@ -6,7 +6,6 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { startGesture } from './gesture.js';
 import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } from './themes.js';
 import { buildTreeData, scatterPoint, BASE } from './tree.js';
 import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
@@ -149,7 +148,7 @@ const skyLanterns = new Falling(uniforms, 120);
 const moon = makeMoon();
 const milky = makeMilkyWay(isSmall ? 4000 : 8000);
 const fireworks = new Fireworks(uniforms);
-// 背景分层：越近转得越多。用户拖动/手势转动 = 镜头绕树转，近处的雪和烟花跟着整圈转，
+// 背景分层：越近转得越多。用户拖动 = 镜头绕树转，近处的雪和烟花跟着整圈转，
 // 远处的孔明灯、月亮、银河、星空按距离只转一部分（视差），这样背景有纵深，不像一张贴图。
 // 树自己慢慢自转（无人操作时）只转树，背景不动。
 const weather = new THREE.Group(), lanternLayer = new THREE.Group(), moonLayer = new THREE.Group(), milkyLayer = new THREE.Group();
@@ -894,66 +893,6 @@ $('bookRandom').addEventListener('click', () => {
   if (list.length) openViewer(Math.floor(Math.random() * list.length), list);
 });
 
-// ---------- 手势（按需开启） ----------
-const btnGesture = $('btnGesture');
-const swipe = Object.assign([], { last: 0 });
-let gesture = null;
-const hintBase = $('hint').textContent;
-btnGesture.addEventListener('click', async () => {
-  if (gesture) { gesture.stop(); gesture = null; onGestureOff(); return; }
-  btnGesture.disabled = true;
-  $('cam').hidden = false;
-  try {
-    gesture = await startGesture({
-      video: $('camVideo'), canvas: $('camDots'), label: $('camLabel'),
-      onPose: (pose, hand) => {
-        if (pose === 'open') setScattered(true);
-        if (pose === 'fist') { if (!viewer.hidden) closeViewer(); else setScattered(false); }
-        if (pose === 'pinch' && viewer.hidden && state.prog > 0.8) {
-          const i = photos.pick(hand.x * innerWidth, hand.y * innerHeight, camera, true);
-          if (i >= 0) openViewer(i, items);
-        }
-      },
-      onHand: (hand) => {
-        // 挥手换一批：手在 0.3 秒内横向移动超过屏幕的 30%
-        const now = performance.now();
-        if (hand && state.scattered && viewer.hidden) {
-          swipe.push([now, hand.x]);
-          while (swipe.length && now - swipe[0][0] > 300) swipe.shift();
-          const dx = hand.x - swipe[0][1];
-          if (Math.abs(dx) > 0.3 && now - swipe.last > 1200) { swipe.last = now; swipe.length = 0; turnBatch(dx < 0 ? 1 : -1); }
-        } else swipe.length = 0;
-        state.spin = hand && viewer.hidden ? (hand.x - 0.5) * 2.4 : 0;
-        if (hand) { state.targetTilt = THREE.MathUtils.clamp((hand.y - 0.5) * 0.9, -0.45, 0.45); state.lastInput = performance.now(); }
-      },
-    });
-    btnGesture.setAttribute('aria-pressed', 'true');
-    btnGesture.querySelector('.lbl').textContent = '关闭';
-    $('hint').classList.remove('fade');
-    $('hint').textContent = '张开手掌：散开 · 握拳：聚合 · 捏合：打开照片 · 手左右移：旋转 · 快速挥手：换一批';
-  } catch (err) {
-    console.error(err);
-    onGestureOff();
-    toast(cameraMessage(err));
-  } finally {
-    btnGesture.disabled = false;
-  }
-});
-function onGestureOff() {
-  $('cam').hidden = true;
-  state.spin = 0;
-  btnGesture.setAttribute('aria-pressed', 'false');
-  btnGesture.querySelector('.lbl').textContent = '手势';
-  $('hint').textContent = hintBase;
-}
-function cameraMessage(err) {
-  const n = err && err.name;
-  if (n === 'NotAllowedError' || n === 'SecurityError') return '没有拿到摄像头权限。请在浏览器地址栏允许摄像头后再试；如果是在预览窗口里打开的，请用启动文件或正式网址打开。';
-  if (n === 'NotFoundError' || n === 'OverconstrainedError') return '没有找到摄像头。你仍然可以用鼠标或手指拖动、点击来控制。';
-  if (!navigator.mediaDevices) return '当前页面不是 https 或 localhost，浏览器不允许使用摄像头。';
-  return '手势模型加载失败，请检查网络后重试。鼠标和触屏操作不受影响。';
-}
-
 // 邀请码 / 管理码输入框
 function askCode(kind) {
   const dlg = $('codeDialog'), input = $('codeInput');
@@ -1003,7 +942,7 @@ function frame() {
   state.targetRotY += (state.spin + (idle && !state.spin ? (reduceMotion ? 0.05 : 0.22) : 0)) * dt;
   state.targetViewRot += state.spin * dt;
   state.viewRot += (state.targetViewRot - state.viewRot) * Math.min(1, dt * 6);
-  if (idle && !gesture) state.targetTilt *= 0.98;
+  if (idle) state.targetTilt *= 0.98;
   state.rotY += (state.targetRotY - state.rotY) * Math.min(1, dt * 6);
   state.tilt += (state.targetTilt - state.tilt) * Math.min(1, dt * 4);
   tree.rotation.set(state.tilt * 0.6, state.rotY, 0);

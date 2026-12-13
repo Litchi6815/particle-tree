@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>四季粒子树</title>
-<meta name="claude:search" content="一棵由数万个发光粒子组成的 3D 树，会随四季和节日换装：春天开樱花、秋天落叶、冬天下雪，春节挂红灯笼和福字，中秋有月亮和桂花。上传的照片像拍立得一样挂在树上，散开时可以点开看大图。可以拖动旋转、点一下散开或聚合，也可以用摄像头手势控制。">
+<meta name="claude:search" content="一棵由数万个发光粒子组成的 3D 树，会随四季和节日换装：春天开樱花、秋天落叶、冬天下雪，春节挂红灯笼和福字，中秋有月亮和桂花。上传的照片像拍立得一样挂在树上，散开时可以点开看大图。可以拖动旋转、点一下散开或聚合。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%23f2c76a%22 d=%22M16 2l4 9 10 1-8 7 3 10-9-5-9 5 3-10-8-7 10-1z%22/%3E%3C/svg%3E">
 <style>
 /* 字体：Noto Serif SC（思源宋体）与 Cormorant Garamond，SIL Open Font License 1.1，见 fonts/OFL.txt。
@@ -84,13 +84,6 @@ svg{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-l
 #hint.fade{opacity:0}
 
 /* ---------- 摄像头小窗 ---------- */
-#cam{position:fixed;right:calc(env(safe-area-inset-right) + 16px);top:calc(env(safe-area-inset-top) + 16px);
-  width:min(30vw,176px);aspect-ratio:4/3;border-radius:14px;overflow:hidden;border:1px solid var(--hair);background:#000;
-  box-shadow:0 8px 30px rgba(0,0,0,.4)}
-#cam video,#cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
-#cam video{opacity:.5}
-#camLabel{position:absolute;left:0;right:0;bottom:0;padding:4px 6px;font-size:12px;letter-spacing:.12em;text-align:center;
-  background:linear-gradient(0deg,rgba(5,8,20,.85),transparent);color:var(--accent)}
 
 /* ---------- 提示 ---------- */
 #toast{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:min(88vw,420px);padding:16px 24px;z-index:6;
@@ -343,8 +336,7 @@ body.scattered #otd{opacity:0;transform:translateY(-8px);pointer-events:none}
   #batchNav{bottom:calc(env(safe-area-inset-bottom) + 108px)}
   #bar{bottom:calc(env(safe-area-inset-bottom) + 34px);padding:4px}
   #bar button{min-width:60px;min-height:56px;padding:6px 6px}
-  #cam{width:116px}
-  #viewer{padding-left:16px;padding-right:16px}
+    #viewer{padding-left:16px;padding-right:16px}
   #viewer .nav{top:auto;bottom:calc(env(safe-area-inset-bottom) + 90px);transform:none;width:40px;height:40px}
   #viewer{padding-bottom:calc(env(safe-area-inset-bottom) + 150px)}
   #viewerImg,#viewerVideo{max-width:calc(100vw - 32px);max-height:calc(100vh - 330px)}
@@ -367,12 +359,9 @@ body.scattered #otd{opacity:0;transform:translateY(-8px);pointer-events:none}
 (() => {
   const local = location.protocol === 'http:' || location.protocol === 'https:';
   const cdn = 'https://cdn.jsdelivr.net/npm/';
-  window.TREE_VENDOR = local
-    ? { wasm: new URL('vendor/mediapipe/wasm', location.href).href, model: new URL('vendor/mediapipe/hand_landmarker.task', location.href).href }
-    : { wasm: cdn + '@mediapipe/tasks-vision@1.2.3/wasm', model: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' };
   const imports = local
-    ? { three: './vendor/three/build/three.module.js', 'three/addons/': './vendor/three/examples/jsm/', '@mediapipe/tasks-vision': './vendor/mediapipe/vision_bundle.mjs' }
-    : { three: cdn + 'three@0.187.0/build/three.module.js', 'three/addons/': cdn + 'three@0.187.0/examples/jsm/', '@mediapipe/tasks-vision': cdn + '@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs' };
+    ? { three: './vendor/three/build/three.module.js', 'three/addons/': './vendor/three/examples/jsm/' }
+    : { three: cdn + 'three@0.187.0/build/three.module.js', 'three/addons/': cdn + 'three@0.187.0/examples/jsm/' };
   const map = document.createElement('script');
   map.type = 'importmap';
   map.textContent = JSON.stringify({ imports });
@@ -408,10 +397,6 @@ body.scattered #otd{opacity:0;transform:translateY(-8px);pointer-events:none}
   <button id="btnTheme" type="button" aria-expanded="false">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z"/><path d="M5 17.5l.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9zM18.5 15l.7 1.5 1.5.7-1.5.7-.7 1.5-.7-1.5-1.5-.7 1.5-.7z"/></svg>
     <span class="lbl">主题</span>
-  </button>
-  <button id="btnGesture" type="button">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12.5V5.8a1.5 1.5 0 013 0V11m0-6.7a1.5 1.5 0 013 0V11m0-5a1.5 1.5 0 013 0v7.5c0 4.2-2.9 7.5-6.6 7.5-2.6 0-4.4-1.4-5.6-3.6l-2-3.6a1.5 1.5 0 012.5-1.6L8 12.5"/></svg>
-    <span class="lbl">手势</span>
   </button>
 </nav>
 <div id="batchNav" hidden>
@@ -501,11 +486,6 @@ body.scattered #otd{opacity:0;transform:translateY(-8px);pointer-events:none}
   </form>
 </section>
 
-<aside id="cam" hidden>
-  <video id="camVideo" playsinline muted></video>
-  <canvas id="camDots"></canvas>
-  <span id="camLabel">正在加载手势模型…</span>
-</aside>
 
 <section id="codeDialog" hidden role="dialog" aria-modal="true" aria-labelledby="codeTitle">
   <form id="codeForm">
@@ -527,125 +507,6 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-
-const __gesture_js = (() => {
-
-// 手势识别：MediaPipe Hand Landmarker，21 个手部关键点
-// 输出两件事：手的姿势（open 张开 / fist 握拳）和手掌中心位置（0~1，已镜像）。
-// MediaPipe 体积较大，点「手势控制」时才下载
-
-// 文件地址由页面决定（见 page.html）：网站上从自带的 vendor/ 加载，国内也能用
-const { wasm: WASM, model: MODEL } = window.TREE_VENDOR;
-
-const TIPS = [8, 12, 16, 20];   // 食指、中指、无名指、小指指尖
-const PIPS = [6, 10, 14, 18];   // 对应的第二关节
-const STABLE_FRAMES = 4;        // 同一姿势连续出现几帧才算数，防止误触
-const LABEL = { open: '张开手掌 · 散开', fist: '握拳 · 聚合', pinch: '捏合 · 打开照片', other: '已识别到手', none: '把手放到镜头前' };
-
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * 0.5);
-
-function classify(lm) {
-  const wrist = lm[0];
-  // 捏合：拇指尖和食指尖碰在一起
-  if (dist(lm[4], lm[8]) < dist(lm[0], lm[9]) * 0.28) return 'pinch';
-  let extended = 0;
-  for (let i = 0; i < 4; i++) {
-    if (dist(lm[TIPS[i]], wrist) > dist(lm[PIPS[i]], wrist) * 1.12) extended++;
-  }
-  if (extended >= 4) return 'open';
-  if (extended === 0) return 'fist';
-  return 'other';
-}
-
-async function createLandmarker() {
-  const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
-  const files = await FilesetResolver.forVisionTasks(WASM);
-  const opts = (delegate) => ({
-    baseOptions: { modelAssetPath: MODEL, delegate },
-    runningMode: 'VIDEO', numHands: 1,
-    minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.5,
-  });
-  try { return await HandLandmarker.createFromOptions(files, opts('GPU')); }
-  catch { return await HandLandmarker.createFromOptions(files, opts('CPU')); }
-}
-
-async function startGesture({ video, canvas, label, onPose, onHand }) {
-  if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('no mediaDevices'), { name: 'SecurityError' });
-
-  // 先请求摄像头，用户能立刻看到授权弹窗；模型同时下载
-  const [stream, landmarker] = await Promise.all([
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }),
-    createLandmarker(),
-  ]);
-  video.srcObject = stream;
-  await video.play();
-
-  const ctx = canvas.getContext('2d');
-  let running = true, lastTime = -1, raw = 'none', count = 0, stable = 'none';
-  const smooth = { x: 0.5, y: 0.5, ready: false };
-  label.textContent = LABEL.none;
-
-  function draw(lm) {
-    canvas.width = canvas.clientWidth * devicePixelRatio;
-    canvas.height = canvas.clientHeight * devicePixelRatio;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (!lm) return;
-    ctx.fillStyle = '#f2c76a';
-    for (const p of lm) {
-      ctx.beginPath();
-      ctx.arc(p.x * canvas.width, p.y * canvas.height, 2.2 * devicePixelRatio, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  function loop() {
-    if (!running) return;
-    if (video.readyState >= 2 && video.currentTime !== lastTime) {
-      lastTime = video.currentTime;
-      const res = landmarker.detectForVideo(video, performance.now());
-      const lm = res.landmarks && res.landmarks[0];
-      draw(lm);
-
-      const pose = lm ? classify(lm) : 'none';
-      count = pose === raw ? count + 1 : 1;
-      raw = pose;
-      if (count >= STABLE_FRAMES && pose !== stable) {
-        stable = pose;
-        label.textContent = LABEL[pose];
-        if (pose === 'open' || pose === 'fist' || pose === 'pinch') onPose(pose, { x: smooth.x, y: smooth.y });
-      }
-
-      if (lm) {
-        // 手掌中心 = 手腕和中指根部的中点；画面是镜像的，所以 x 取反
-        const x = 1 - (lm[0].x + lm[9].x) / 2, y = (lm[0].y + lm[9].y) / 2;
-        if (!smooth.ready) { smooth.x = x; smooth.y = y; smooth.ready = true; }
-        smooth.x += (x - smooth.x) * 0.25;
-        smooth.y += (y - smooth.y) * 0.25;
-        // 中间留一块“死区”，手放在中间时树不会乱转
-        const dx = smooth.x - 0.5;
-        onHand({ x: 0.5 + Math.sign(dx) * Math.max(0, Math.abs(dx) - 0.08), y: smooth.y, rawX: smooth.x });
-      } else {
-        smooth.ready = false;
-        onHand(null);
-      }
-    }
-    requestAnimationFrame(loop);
-  }
-  requestAnimationFrame(loop);
-
-  return {
-    stop() {
-      running = false;
-      stream.getTracks().forEach((t) => t.stop());
-      video.srcObject = null;
-      landmarker.close();
-      draw(null);
-    },
-  };
-}
-
-return { classify, startGesture };
-})();
 
 const __calendar_js = (() => {
 
@@ -3826,7 +3687,6 @@ return { MAX_ON_TREE, treeMax, batchSize, openStore, isVideoFile, isGifFile, MAX
 })();
 
 const __main_js = (() => {
-const { startGesture } = __gesture_js;
 const { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } = __themes_js;
 const { buildTreeData, scatterPoint, BASE } = __tree_js;
 const { Falling, Fireworks, makeMoon, makeMilkyWay } = __effects_js;
@@ -3972,7 +3832,7 @@ const skyLanterns = new Falling(uniforms, 120);
 const moon = makeMoon();
 const milky = makeMilkyWay(isSmall ? 4000 : 8000);
 const fireworks = new Fireworks(uniforms);
-// 背景分层：越近转得越多。用户拖动/手势转动 = 镜头绕树转，近处的雪和烟花跟着整圈转，
+// 背景分层：越近转得越多。用户拖动 = 镜头绕树转，近处的雪和烟花跟着整圈转，
 // 远处的孔明灯、月亮、银河、星空按距离只转一部分（视差），这样背景有纵深，不像一张贴图。
 // 树自己慢慢自转（无人操作时）只转树，背景不动。
 const weather = new THREE.Group(), lanternLayer = new THREE.Group(), moonLayer = new THREE.Group(), milkyLayer = new THREE.Group();
@@ -4717,66 +4577,6 @@ $('bookRandom').addEventListener('click', () => {
   if (list.length) openViewer(Math.floor(Math.random() * list.length), list);
 });
 
-// ---------- 手势（按需开启） ----------
-const btnGesture = $('btnGesture');
-const swipe = Object.assign([], { last: 0 });
-let gesture = null;
-const hintBase = $('hint').textContent;
-btnGesture.addEventListener('click', async () => {
-  if (gesture) { gesture.stop(); gesture = null; onGestureOff(); return; }
-  btnGesture.disabled = true;
-  $('cam').hidden = false;
-  try {
-    gesture = await startGesture({
-      video: $('camVideo'), canvas: $('camDots'), label: $('camLabel'),
-      onPose: (pose, hand) => {
-        if (pose === 'open') setScattered(true);
-        if (pose === 'fist') { if (!viewer.hidden) closeViewer(); else setScattered(false); }
-        if (pose === 'pinch' && viewer.hidden && state.prog > 0.8) {
-          const i = photos.pick(hand.x * innerWidth, hand.y * innerHeight, camera, true);
-          if (i >= 0) openViewer(i, items);
-        }
-      },
-      onHand: (hand) => {
-        // 挥手换一批：手在 0.3 秒内横向移动超过屏幕的 30%
-        const now = performance.now();
-        if (hand && state.scattered && viewer.hidden) {
-          swipe.push([now, hand.x]);
-          while (swipe.length && now - swipe[0][0] > 300) swipe.shift();
-          const dx = hand.x - swipe[0][1];
-          if (Math.abs(dx) > 0.3 && now - swipe.last > 1200) { swipe.last = now; swipe.length = 0; turnBatch(dx < 0 ? 1 : -1); }
-        } else swipe.length = 0;
-        state.spin = hand && viewer.hidden ? (hand.x - 0.5) * 2.4 : 0;
-        if (hand) { state.targetTilt = THREE.MathUtils.clamp((hand.y - 0.5) * 0.9, -0.45, 0.45); state.lastInput = performance.now(); }
-      },
-    });
-    btnGesture.setAttribute('aria-pressed', 'true');
-    btnGesture.querySelector('.lbl').textContent = '关闭';
-    $('hint').classList.remove('fade');
-    $('hint').textContent = '张开手掌：散开 · 握拳：聚合 · 捏合：打开照片 · 手左右移：旋转 · 快速挥手：换一批';
-  } catch (err) {
-    console.error(err);
-    onGestureOff();
-    toast(cameraMessage(err));
-  } finally {
-    btnGesture.disabled = false;
-  }
-});
-function onGestureOff() {
-  $('cam').hidden = true;
-  state.spin = 0;
-  btnGesture.setAttribute('aria-pressed', 'false');
-  btnGesture.querySelector('.lbl').textContent = '手势';
-  $('hint').textContent = hintBase;
-}
-function cameraMessage(err) {
-  const n = err && err.name;
-  if (n === 'NotAllowedError' || n === 'SecurityError') return '没有拿到摄像头权限。请在浏览器地址栏允许摄像头后再试；如果是在预览窗口里打开的，请用启动文件或正式网址打开。';
-  if (n === 'NotFoundError' || n === 'OverconstrainedError') return '没有找到摄像头。你仍然可以用鼠标或手指拖动、点击来控制。';
-  if (!navigator.mediaDevices) return '当前页面不是 https 或 localhost，浏览器不允许使用摄像头。';
-  return '手势模型加载失败，请检查网络后重试。鼠标和触屏操作不受影响。';
-}
-
 // 邀请码 / 管理码输入框
 function askCode(kind) {
   const dlg = $('codeDialog'), input = $('codeInput');
@@ -4826,7 +4626,7 @@ function frame() {
   state.targetRotY += (state.spin + (idle && !state.spin ? (reduceMotion ? 0.05 : 0.22) : 0)) * dt;
   state.targetViewRot += state.spin * dt;
   state.viewRot += (state.targetViewRot - state.viewRot) * Math.min(1, dt * 6);
-  if (idle && !gesture) state.targetTilt *= 0.98;
+  if (idle) state.targetTilt *= 0.98;
   state.rotY += (state.targetRotY - state.rotY) * Math.min(1, dt * 6);
   state.tilt += (state.targetTilt - state.tilt) * Math.min(1, dt * 4);
   tree.rotation.set(state.tilt * 0.6, state.rotY, 0);

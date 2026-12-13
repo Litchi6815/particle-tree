@@ -1,4 +1,0 @@
-@mediapipe/tasks-vision 1.2.3 — Copyright Google LLC — License: Apache-2.0
-hand_landmarker.task (float16/1) — Google MediaPipe model — License: Apache-2.0
-Full license text: https://www.apache.org/licenses/LICENSE-2.0
-Source: https://github.com/google-ai-edge/mediapipe
