@@ -65,6 +65,9 @@ const SECURITY = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(self), microphone=()',
+  // 不允许别的网站把本站套进 iframe（防点击劫持）；禁止插件和改 <base>
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Content-Security-Policy': "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
 };
 function send(res, status, body, headers = {}) {
   const isJson = typeof body === 'object' && !Buffer.isBuffer(body);
@@ -91,6 +94,8 @@ const isJpeg = (b) => b.length > 100 && b[0] === 0xff && b[1] === 0xd8 && b[2] =
 const publicInfo = ({ id, taken, added, caption, mood, w, h, type, ext, dur, size, fav, album, frame }) =>
   ({ id, taken, added, caption, mood: mood || '', w, h, type: type || 'image', ext: ext || 'jpg', dur: dur || 0, size: size || 0, fav: !!fav, album: album || '', frame: frame || '' });
 const cleanAlbum = (a) => String(a || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20);
+const cleanCaption = (c) => String(c || '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, 80);
+const isObj = (b) => b && typeof b === 'object' && !Array.isArray(b);
 const cleanFrame = (f) => (/^[a-z]{1,12}$/.test(String(f || '')) ? String(f) : '');
 // 根据文件开头的字节判断真实类型，不信任浏览器给的扩展名
 function sniff(b) {
@@ -105,18 +110,35 @@ const KIND = { jpg: 'image', gif: 'gif', mp4: 'video', mov: 'video', webm: 'vide
 const cleanMood = (m) => (/^[a-z]{1,12}$/.test(String(m || '')) ? String(m) : '');
 const cleanTaken = (t, fallback) => (Number.isFinite(t) && t > 0 ? Math.min(t, Date.now() + 864e5) : fallback);
 
-// 简单限流：每个 IP 每小时最多 1000 次写操作（一次批量传几百张照片也够）；邀请码连续输错 10 次锁 1 小时
+// 简单限流：每个 IP 每小时最多 1000 次写操作（一次批量传几百张照片也够）；邀请码一小时内输错 10 次锁 1 小时
 const hits = new Map();
-function limited(ip, key, max) {
+function recent(ip, key) {
   const now = Date.now(), k = ip + key, h = (hits.get(k) || []).filter((t) => now - t < 3600e3);
-  h.push(now); hits.set(k, h);
+  hits.set(k, h);
+  return h;
+}
+function limited(ip, key, max) {
+  const h = recent(ip, key);
+  h.push(Date.now());
   return h.length > max;
 }
+// 访问者的真实 IP：只有请求来自本机的 Caddy 时才相信 X-Forwarded-For，并且取 Caddy 加上的最后一个
+// （不然别人自己填一个假的 X-Forwarded-For 就能绕过限流和输错锁定）
+function clientIp(req) {
+  const peer = req.socket.remoteAddress || '';
+  const local = peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1';
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return local && xff.length ? xff[xff.length - 1] : peer;
+}
+// 正在上传的大文件：预留硬盘空间，防止同时传好几个把硬盘撑满；同一条记录不能同时传两次
+let reserved = 0;
+const uploading = new Set();
+const MAX_PENDING = 300;
 setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (h.every((t) => now - t > 3600e3)) hits.delete(k); }, 600e3).unref();
 
 // ---------- 接口 ----------
 async function api(req, res, url) {
-  const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const ip = clientIp(req);
   const code = req.headers['x-invite-code'];
   const m = url.pathname.match(/^\/api\/photos(?:\/([\w-]{8,64})(\/file)?)?$/);
   if (!m) return send(res, 404, { error: 'not found' });
@@ -132,19 +154,23 @@ async function api(req, res, url) {
 
   // 以下都是写操作
   if (limited(ip, 'write', 1000)) return send(res, 429, { error: '操作太频繁，请稍后再试' });
+  // 先看是否已被锁定，锁定期间不再比对（否则锁了也能继续试，只要看返回的是不是成功）
+  if (recent(ip, 'badcode').length >= 10) return send(res, 429, { error: '错误次数太多，请一小时后再试' });
   const needAdmin = req.method === 'DELETE';
   const ok = needAdmin ? same(code, ADMIN) : same(code, INVITE) || same(code, ADMIN);
   if (!ok) {
-    if (limited(ip, 'badcode', 10)) return send(res, 429, { error: '错误次数太多，请一小时后再试' });
+    limited(ip, 'badcode', 10);
     return send(res, 401, { error: needAdmin ? '删除照片需要管理码' : '邀请码不对' });
   }
 
   // 新建：先传说明和缩略图（小照片可以把原图一起放进来）；视频、动图等大文件再用 PUT /api/photos/:id/file 直接传
   if (req.method === 'POST' && !id) {
     if (MAX_PHOTOS && photos.length >= MAX_PHOTOS) return send(res, 507, { error: '照片数量已达上限' });
-    if (await freeBytes() < MIN_FREE) return send(res, 507, { error: '服务器硬盘快满了，请联系管理员扩容' });
+    if (photos.filter((p) => p.pending).length >= MAX_PENDING) return send(res, 429, { error: '正在上传的文件太多，请稍后再试' });
+    if (await freeBytes() - reserved < MIN_FREE) return send(res, 507, { error: '服务器硬盘快满了，请联系管理员扩容' });
     let body;
     try { body = JSON.parse((await readBody(req)).toString()); } catch (e) { return send(res, e.status || 400, { error: '上传内容格式不对' }); }
+    if (!isObj(body)) return send(res, 400, { error: '上传内容格式不对' });
     const thumb = Buffer.from(String(body.thumb || ''), 'base64');
     if (sniff(thumb) !== 'jpg') return send(res, 400, { error: '缩略图格式不对' });
     const full = body.full ? Buffer.from(String(body.full), 'base64') : null;
@@ -154,7 +180,7 @@ async function api(req, res, url) {
     const rec = {
       id: randomUUID(), added: Date.now(), type, ext: 'jpg',
       taken: cleanTaken(body.taken, Date.now()),
-      caption: String(body.caption || '').slice(0, 80),
+      caption: cleanCaption(body.caption),
       mood: cleanMood(body.mood), album: cleanAlbum(body.album), frame: cleanFrame(body.frame),
       w: Math.min(8192, Number(body.w) || 0), h: Math.min(8192, Number(body.h) || 0),
       dur: Math.min(86400, Number(body.dur) || 0), size: full ? full.length : 0,
@@ -175,22 +201,32 @@ async function api(req, res, url) {
   // 传大文件：原样写到磁盘（边收边写，不占内存），收完检查文件头
   if (req.method === 'PUT' && fileRoute) {
     if (!rec.pending) return send(res, 409, { error: '这张照片已经上传过了' });
-    const len = Number(req.headers['content-length'] || 0);
+    if (uploading.has(rec.id)) return send(res, 409, { error: '这个文件正在上传' });
+    // 必须先说清楚有多大（浏览器传文件都会带），这样才能事先判断硬盘够不够
+    if (!/^\d+$/.test(req.headers['content-length'] || '')) return send(res, 411, { error: '缺少文件大小' });
+    const len = Number(req.headers['content-length']);
     if (len > MAX_UPLOAD) return send(res, 413, { error: `文件太大，单个最大 ${Math.round(MAX_UPLOAD / 1048576)} MB` });
-    if (await freeBytes() - len < MIN_FREE) return send(res, 507, { error: '服务器硬盘快满了，请联系管理员扩容' });
+    if (await freeBytes() - reserved - len < MIN_FREE) return send(res, 507, { error: '服务器硬盘快满了，请联系管理员扩容' });
     const tmp = join(PHOTOS, rec.id + '.upload');
     let size = 0;
-    req.on('data', (c) => { size += c.length; if (size > MAX_UPLOAD) req.destroy(Object.assign(new Error('too large'), { status: 413 })); });
-    try { await pipeline(req, createWriteStream(tmp)); } catch (e) {
-      await fs.rm(tmp, { force: true });
-      return send(res, e.status || 400, { error: e.status === 413 ? '文件太大' : '上传中断了，请重试' });
-    }
-    const fh = await fs.open(tmp, 'r'), head = Buffer.alloc(16);
-    await fh.read(head, 0, 16, 0); await fh.close();
-    const ext = sniff(head);
-    if (!ext || KIND[ext] !== rec.type) { await fs.rm(tmp, { force: true }); return send(res, 400, { error: '只支持 JPG、GIF、MP4、MOV、WebM' }); }
-    await fs.rename(tmp, join(PHOTOS, `${rec.id}-full.${ext}`));
-    rec.ext = ext; rec.size = size; delete rec.pending;
+    uploading.add(rec.id); reserved += len;
+    try {
+      req.on('data', (c) => { size += c.length; if (size > len) req.destroy(Object.assign(new Error('too large'), { status: 413 })); });
+      try { await pipeline(req, createWriteStream(tmp)); } catch (e) {
+        await fs.rm(tmp, { force: true });
+        return send(res, e.status || 400, { error: e.status === 413 ? '文件太大' : '上传中断了，请重试' });
+      }
+      // 上传过程中这条记录被删了（或因超时被清理了）：文件也不要了
+      if (!photos.includes(rec)) { await fs.rm(tmp, { force: true }); return send(res, 404, { error: '找不到这张照片' }); }
+      const fh = await fs.open(tmp, 'r'), head = Buffer.alloc(16);
+      await fh.read(head, 0, 16, 0); await fh.close();
+      const ext = sniff(head);
+      if (!ext || KIND[ext] !== rec.type) { await fs.rm(tmp, { force: true }); return send(res, 400, { error: '只支持 JPG、GIF、MP4、MOV、WebM' }); }
+      if (!photos.includes(rec)) { await fs.rm(tmp, { force: true }); return send(res, 404, { error: '找不到这张照片' }); }
+      await fs.rename(tmp, join(PHOTOS, `${rec.id}-full.${ext}`));
+      rec.ext = ext; rec.size = size;
+    } finally { uploading.delete(rec.id); reserved -= len; }
+    delete rec.pending;
     touch();
     await save();
     return send(res, 200, publicInfo(rec));
@@ -198,9 +234,10 @@ async function api(req, res, url) {
 
   if (req.method === 'PATCH') {
     let body;
-    try { body = JSON.parse((await readBody(req)).toString()); } catch { return send(res, 400, { error: '格式不对' }); }
+    try { body = JSON.parse((await readBody(req)).toString()); } catch (e) { return send(res, e.status || 400, { error: '格式不对' }); }
+    if (!isObj(body)) return send(res, 400, { error: '格式不对' });
     // 只改传了的字段
-    if ('caption' in body) rec.caption = String(body.caption || '').slice(0, 80);
+    if ('caption' in body) rec.caption = cleanCaption(body.caption);
     if ('mood' in body) rec.mood = cleanMood(body.mood);
     if ('fav' in body) rec.fav = !!body.fav;
     if ('album' in body) rec.album = cleanAlbum(body.album);
@@ -229,7 +266,8 @@ async function removeFiles(id) {
 }
 // 上传到一半就放弃的记录，一小时后清掉
 setInterval(async () => {
-  const dead = photos.filter((p) => p.pending && Date.now() - p.pending > 3600e3);
+  // 正在传的不算（大视频网速慢时可能传一个多小时）
+  const dead = photos.filter((p) => p.pending && !uploading.has(p.id) && Date.now() - p.pending > 3600e3);
   if (!dead.length) return;
   photos = photos.filter((p) => !dead.includes(p));
   touch();
@@ -270,7 +308,9 @@ const server = http.createServer(async (req, res) => {
       return file(req, res, join(PHOTOS, `${pm[1]}-${pm[2]}.${ext}`), 'public, max-age=31536000, immutable');
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed');
-    let rel = decodeURIComponent(url.pathname);
+    let rel;
+    try { rel = decodeURIComponent(url.pathname); } catch { return send(res, 400, 'bad request'); }
+    if (rel.includes('\0')) return send(res, 400, 'bad request');
     if (rel.endsWith('/')) rel += 'index.html';
     const path = resolve(WEB, '.' + rel);
     if (!path.startsWith(WEB + sep)) return send(res, 403, 'forbidden');
@@ -280,5 +320,7 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) send(res, e.status || 500, { error: '服务器出错了' });
   }
 });
+// Node 默认一个请求最多 5 分钟，大视频网速慢时会被掐断；放宽到 2 小时（慢速攻击由前面的 Caddy 挡）
+server.requestTimeout = 2 * 3600e3;
 // HOST：放在 Caddy 后面时只听本机（127.0.0.1），外网只能通过 Caddy 访问
 server.listen(PORT, process.env.HOST || undefined, () => console.log(`四季粒子树已启动：http://localhost:${PORT}  （照片保存在 ${DATA}）`));
