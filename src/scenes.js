@@ -100,7 +100,12 @@ export class SceneSet {
     const g = this.current;
     if (!g) { this.fog.density = 0; return; }
     u.uFade.value = Math.min(1, u.uFade.value + dt * 0.8);
-    const { rotK = 0.6, rotMax = 0.7, lights, fog, winterOnly, tint } = g.userData;
+    const { rotK = 0.6, rotMax = 0.7, lights, fog, winterOnly, tint, train } = g.userData;
+    if (train) train.cars.children.forEach((car) => {
+      const a = this.t * 0.32 + car.userData.offset;
+      car.position.set(Math.cos(a) * train.R, -3.75, Math.sin(a) * train.R);
+      car.rotation.y = -a;
+    });
     this.fog.density = fog ? fog[1] : 0;
     if (fog) this.fog.color.copy(fog[0]);
     const winter = u.uWinter.value > 0.5;

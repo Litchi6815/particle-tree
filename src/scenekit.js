@@ -221,11 +221,156 @@ export const TEX = {
     }
     g.putImageData(img, 0, 0);
   }, { repeat: rep, srgb: false }),
+  // 奶油色墙纸，小枝叶和红果的碎花
+  sprig: (rep) => canvasTex('sprig', [256, 256], (g, W, H) => {
+    const r = srand(21);
+    g.fillStyle = '#f4e7cf'; g.fillRect(0, 0, W, H);
+    for (let x = 0; x < W; x += 64) { g.fillStyle = 'rgba(200,160,110,.12)'; g.fillRect(x, 0, 2, H); }
+    for (const [cx, cy] of [[32, 32], [96, 96], [160, 32], [224, 96], [32, 160], [96, 224], [160, 160], [224, 224]]) {
+      g.strokeStyle = '#6a8a5a'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(cx - 8, cy + 10); g.quadraticCurveTo(cx, cy, cx + 6, cy - 12); g.stroke();
+      g.fillStyle = '#7a9a62';
+      for (const [dx, dy, a] of [[-5, 4, -0.8], [3, -4, 0.7], [-1, -8, -0.4]]) { g.save(); g.translate(cx + dx, cy + dy); g.rotate(a); g.beginPath(); g.ellipse(0, 0, 6, 2.6, 0, 0, 7); g.fill(); g.restore(); }
+      g.fillStyle = '#c0392b'; for (const [dx, dy] of [[6, -13], [9, -10], [4, -9]]) { g.beginPath(); g.arc(cx + dx, cy + dy, 2.2, 0, 7); g.fill(); }
+      if (r() < 0.5) { g.fillStyle = 'rgba(210,170,80,.6)'; g.beginPath(); g.arc(cx + 30, cy + 30, 2, 0, 7); g.fill(); }
+    }
+  }, { repeat: rep }),
+  beadboard: (rep) => canvasTex('bead', [128, 128], (g, W, H) => {
+    g.fillStyle = '#f6f1e8'; g.fillRect(0, 0, W, H);
+    for (let x = 0; x < W; x += 16) { g.fillStyle = 'rgba(120,100,80,.22)'; g.fillRect(x, 0, 2, H); g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(x + 2, 0, 1, H); }
+  }, { repeat: rep }),
+  lightWood: (rep) => canvasTex('lwood', [1024, 1024], (g, W, H) => {
+    const r = srand(17), rows = 8;
+    for (let i = 0; i < rows; i++) {
+      let x = -r() * 300;
+      while (x < W) {
+        const len = 300 + r() * 380, y = i * H / rows, h = H / rows, l = 58 + r() * 12, hue = 30 + r() * 8;
+        g.fillStyle = `hsl(${hue},${40 + r() * 12}%,${l}%)`; g.fillRect(x, y, len, h);
+        for (let k = 0; k < 22; k++) {
+          g.strokeStyle = `hsla(${hue},45%,${l - 10 - r() * 10}%,${0.2 + r() * 0.3})`; g.lineWidth = 0.6 + r() * 1.4;
+          const yy = y + r() * h, amp = 2 + r() * 4, ph = r() * 6;
+          g.beginPath(); for (let xx = x; xx <= x + len; xx += 8) g.lineTo(xx, yy + Math.sin(xx * 0.012 + ph) * amp); g.stroke();
+        }
+        g.fillStyle = 'rgba(90,60,30,.5)'; g.fillRect(x, y, 2, h);
+        x += len;
+      }
+      g.fillStyle = 'rgba(90,60,30,.55)'; g.fillRect(0, i * H / rows, W, 2);
+    }
+  }, { repeat: rep }),
+  // 波斯风格地毯
+  rug: () => canvasTex('rug', [1024, 768], (g, W, H) => {
+    const r = srand(31);
+    g.fillStyle = '#9a2a2a'; g.fillRect(0, 0, W, H);
+    const band = (m, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.strokeRect(m, m, W - 2 * m, H - 2 * m); };
+    band(20, '#1f3a5a', 36); band(50, '#e8c890', 8); band(70, '#2a5a4a', 18); band(92, '#e8c890', 4);
+    for (let i = 0; i < 2; i++) for (let k = 0; k < 34; k++) {
+      const x = 40 + k * (W - 80) / 33, y = i ? H - 38 : 38;
+      g.fillStyle = k % 2 ? '#e8c890' : '#c84a3a'; g.beginPath(); g.moveTo(x, y - 10); g.lineTo(x + 10, y); g.lineTo(x, y + 10); g.lineTo(x - 10, y); g.fill();
+    }
+    g.save(); g.translate(W / 2, H / 2);
+    for (const [rx, ry, c] of [[300, 220, '#1f3a5a'], [250, 180, '#e8c890'], [235, 168, '#b83a32'], [160, 115, '#2a5a4a'], [140, 100, '#e8c890'], [70, 50, '#1f3a5a']]) {
+      g.fillStyle = c; g.beginPath(); g.moveTo(0, -ry); g.lineTo(rx, 0); g.lineTo(0, ry); g.lineTo(-rx, 0); g.fill();
+    }
+    g.restore();
+    for (let i = 0; i < 260; i++) {
+      const x = 110 + r() * (W - 220), y = 110 + r() * (H - 220);
+      g.fillStyle = ['#e8c890', '#1f3a5a', '#2a5a4a', '#f0e0c0'][i % 4]; g.globalAlpha = 0.5; g.beginPath(); g.arc(x, y, 3 + r() * 4, 0, 7); g.fill();
+    }
+    g.globalAlpha = 1;
+    for (let i = 0; i < 20000; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,240,220'},${r() * 0.08})`; g.fillRect(r() * W, r() * H, 2, 2); }
+  }),
+  plaid: (a = '#b8302a', b = '#1f4a34') => canvasTex('plaid' + a + b, [128, 128], (g, W, H) => {
+    g.fillStyle = a; g.fillRect(0, 0, W, H);
+    g.globalAlpha = 0.55; g.fillStyle = b; g.fillRect(0, 40, W, 40); g.fillRect(40, 0, 40, H);
+    g.globalAlpha = 0.5; g.fillStyle = '#f0e0b0'; g.fillRect(0, 100, W, 4); g.fillRect(100, 0, 4, H);
+    g.fillStyle = '#111'; g.globalAlpha = 0.25; g.fillRect(0, 56, W, 8); g.fillRect(56, 0, 8, H);
+    g.globalAlpha = 1;
+  }, { repeat: [2, 2] }),
+  knit: (col = '#e8dcc8') => canvasTex('knit' + col, [64, 64], (g, W, H) => {
+    g.fillStyle = col; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2;
+    for (let x = 0; x < W; x += 8) for (let y = 0; y < H; y += 8) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 4, y + 8); g.lineTo(x + 8, y); g.stroke(); }
+  }, { repeat: [3, 3] }),
+  spine: () => canvasTex('spine', [32, 128], (g, W, H) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 0, 3, H); g.fillRect(W - 3, 0, 3, H);
+    g.fillStyle = 'rgba(255,230,150,.9)'; g.fillRect(4, 14, W - 8, 3); g.fillRect(4, H - 18, W - 8, 3);
+    g.fillRect(8, 30, W - 16, 30);
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(9, 33, W - 18, 24);
+  }),
+  tile: () => canvasTex('tile', [128, 128], (g, W, H) => {
+    const r = srand(41);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = `hsl(${150 + r() * 10},${30 + r() * 10}%,${36 + r() * 8}%)`; g.fillRect(x * 32 + 1, y * 32 + 1, 30, 30); }
+  }, { repeat: [3, 1] }),
 };
+// 一幅小画（挂画墙用）：几种风格随机
+export function artTex(i) {
+  return canvasTex('art' + i, [192, 256], (g, W, H) => {
+    const r = srand(100 + i * 7), k = i % 6;
+    const pal = [['#f4e8d4', '#c0563a', '#3a6a5a', '#e8b84a'], ['#e8eef4', '#4a6a9a', '#c8d8e8', '#2a3a5a'], ['#f8f0e0', '#7a9a5a', '#c84a4a', '#3a5a3a'],
+      ['#2a3a4a', '#e8c86a', '#f4e8d4', '#c8604a'], ['#f4e0d8', '#d8806a', '#6a8aa8', '#f4c890'], ['#e8e4d8', '#2a2a2a', '#b83a2a', '#d8b878']][k];
+    g.fillStyle = pal[0]; g.fillRect(0, 0, W, H);
+    if (k === 0 || k === 4) for (let n = 0; n < 7; n++) { g.fillStyle = pal[1 + n % 3]; g.globalAlpha = 0.8; g.beginPath(); g.arc(r() * W, r() * H, 20 + r() * 50, 0, 7); g.fill(); }
+    if (k === 1) { g.fillStyle = pal[2]; g.fillRect(0, H * 0.6, W, H); g.fillStyle = pal[1]; g.beginPath(); g.moveTo(0, H * 0.65); g.lineTo(W * 0.4, H * 0.3); g.lineTo(W * 0.7, H * 0.55); g.lineTo(W, H * 0.4); g.lineTo(W, H); g.lineTo(0, H); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(W * 0.32, H * 0.38); g.lineTo(W * 0.4, H * 0.3); g.lineTo(W * 0.48, H * 0.38); g.fill(); }
+    if (k === 2) { g.strokeStyle = pal[3]; g.lineWidth = 4; g.beginPath(); g.moveTo(W / 2, H); g.quadraticCurveTo(W * 0.4, H * 0.5, W / 2, H * 0.15); g.stroke(); for (let n = 0; n < 12; n++) { g.fillStyle = n % 3 ? pal[1] : pal[2]; const y = H * 0.2 + n * H * 0.06; g.beginPath(); g.ellipse(W / 2 + (n % 2 ? 26 : -26), y, 22, 9, n % 2 ? 0.5 : -0.5, 0, 7); g.fill(); } }
+    if (k === 3) { g.fillStyle = pal[1]; g.beginPath(); g.arc(W * 0.7, H * 0.25, 24, 0, 7); g.fill(); for (let n = 0; n < 60; n++) { g.fillStyle = pal[2]; g.fillRect(r() * W, r() * H * 0.6, 2, 2); } g.fillStyle = pal[3]; g.fillRect(W * 0.3, H * 0.6, W * 0.3, H * 0.25); g.fillStyle = pal[1]; g.fillRect(W * 0.38, H * 0.68, W * 0.08, W * 0.08); }
+    if (k === 5) { g.fillStyle = pal[2]; g.font = `bold ${W * 0.4}px serif`; g.textAlign = 'center'; g.fillText('♥', W / 2, H * 0.62); g.fillStyle = pal[1]; g.font = `${W * 0.1}px serif`; g.fillText('HOME', W / 2, H * 0.85); }
+    g.globalAlpha = 1;
+  });
+}
 
 // ---------- 材质和几何体 ----------
+// 没有贴图的材质按参数复用，方便后面把同材质的零件合并成一个网格（少很多绘制次数，手机也流畅）
+const matCache = new Map();
 export function std(color, opt = {}) {
-  return new THREE.MeshStandardMaterial(Object.assign({ color: C(color), roughness: 0.8, metalness: 0 }, opt));
+  const plain = !Object.values(opt).some((v) => v && typeof v === 'object');
+  const key = plain ? color + JSON.stringify(opt) : null;
+  if (key && matCache.has(key)) return matCache.get(key);
+  const m = new THREE.MeshStandardMaterial(Object.assign({ color: C(color), roughness: 0.8, metalness: 0 }, opt));
+  if (key) matCache.set(key, m);
+  return m;
+}
+
+// 把 group 里不动的普通网格按材质合并（只合并 position/normal/uv）。userData.keep 的不合并
+export function mergeStatic(root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const buckets = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material) || o.userData.keep) return;
+    for (let p = o.parent; p && p !== root; p = p.parent) if (p.userData.keep || p.userData.winterOnly) return;
+    if (o.userData.winterOnly || o.material.transparent) return;
+    const list = buckets.get(o.material) || []; list.push(o); buckets.set(o.material, list);
+  });
+  const m = new THREE.Matrix4(), nm = new THREE.Matrix3();
+  for (const [mat, list] of buckets) {
+    if (list.length < 2) continue;
+    const geos = list.map((o) => {
+      let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      m.multiplyMatrices(inv, o.matrixWorld);
+      g.applyMatrix4(m);
+      return g;
+    });
+    let n = 0; for (const g of geos) n += g.attributes.position.count;
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    let k = 0;
+    for (const g of geos) {
+      const c = g.attributes.position.count;
+      pos.set(g.attributes.position.array, k * 3);
+      if (g.attributes.normal) nor.set(g.attributes.normal.array, k * 3);
+      if (g.attributes.uv) uv.set(g.attributes.uv.array.subarray(0, c * 2), k * 2);
+      k += c;
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    for (const o of list) o.parent.remove(o);
+    const merged = new THREE.Mesh(out, mat);
+    merged.frustumCulled = false;
+    root.add(merged);
+  }
+  return root;
 }
 export function glow(color, k = 1) { return new THREE.MeshBasicMaterial({ color: C(color).multiplyScalar(k), toneMapped: false }); }
 export function box(w, h, d, mat, x = 0, y = 0, z = 0) {

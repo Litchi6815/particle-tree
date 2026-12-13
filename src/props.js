@@ -1,6 +1,7 @@
 // 小屋里的节日摆设：每个主题一套，换主题时整套换掉。
 // 圣诞：袜子、松枝花环、灯串、礼盒、蜡烛；春节：灯笼、春联、福字、鞭炮、橘子红包；中秋：月饼、兔子灯、桂花……
 import * as THREE from 'three';
+import { plant } from './room.js';
 import { FLOOR, C, PB, envUniforms, bulb, std, glow, box, roundBox, cyl, sphere, picture, canvasTex } from './scenekit.js';
 
 const rand = Math.random;
@@ -185,6 +186,7 @@ const SETS = {
       [['#a8141c'], ['#1f5a34', '#f4f0e8'], ['#a8141c']].forEach(([c, cuff], i) => {
         const s = stocking(c, cuff); s.position.set(L.FX + (i - 1) * L.FW * 0.3, L.mantelY - 0.05, mZ + 0.12); s.rotation.y = 0.1 * (i - 1); g.add(s);
       });
+      for (const [x, z] of [[L.FX - L.FW / 2 - 0.9, L.WALL_Z + 1.4], [L.FX + L.FW / 2 + 1.9, L.WALL_Z + 2.4], [L.WX + L.WW / 2 + 1.2, L.WALL_Z + 1.9]]) { const p = plant(1, 1.1); p.position.set(x, FLOOR, z); g.add(p); }
       // 窗上的花环
       const wr = new THREE.Group();
       wr.add(new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.14, 10, 32), std('#1f4a2c', { roughness: 0.9 })));
@@ -201,7 +203,7 @@ const SETS = {
     const gifts = [
       [-2.6, 2.6, 1.0, 0.8, 0.9, '#a8141c', '#e8c45a', 1, 0.3], [-1.2, 3.6, 0.7, 0.55, 0.7, '#1f5a34', '#f4f0e8', 2, -0.2],
       [1.4, 3.4, 1.1, 0.7, 0.8, '#f0e8d8', '#b0101c', 0, 0.4], [2.9, 2.2, 0.8, 1.0, 0.8, '#2a4a8a', '#e8c45a', 3, -0.3],
-      [0.2, 4.3, 0.6, 0.45, 0.6, '#e8c45a', '#a8141c', 1, 0.8], [-3.3, 1.0, 0.7, 0.6, 0.7, '#6a2a5a', '#f4f0e8', 2, 0.1],
+      [0.2, 3.7, 0.6, 0.45, 0.6, '#e8c45a', '#a8141c', 1, 0.8], [-3.3, 1.0, 0.7, 0.6, 0.7, '#6a2a5a', '#f4f0e8', 2, 0.1],
     ].slice(0, full ? 6 : 3);
     for (const [x, z, w, h, d, p, r, pat, ry] of gifts) { const b = gift(w, h, d, p, r, pat); b.position.set(x, FLOOR, z); b.rotation.y = ry; g.add(b); }
   },
@@ -223,11 +225,12 @@ const SETS = {
     SETS.lanterns(g, pb, L, 4);
     SETS.lightsTop(g, pb, L, ['#ff3a3a', '#ffcf5a']);
     // 春联贴在壁炉两边，横批在挂画上方
-    const cy = L.mantelY + 2.1, ch = 3.2;
-    const left = redPaper(0.6, ch, '福满人间万户欢', true, 'dl'), right = redPaper(0.6, ch, '春回大地千山秀', true, 'dr');
-    right.position.set(L.FX - L.FW / 2 - 0.55, cy, L.WALL_Z + 0.04); left.position.set(L.FX + L.FW / 2 + 0.55, cy, L.WALL_Z + 0.04);
+    // 春联贴在壁炉两根立柱上，横批贴在炉口上方
+    const ch = L.FH * 0.62, cz = L.WALL_Z + L.FD + 0.16, px = L.FW / 2 - 0.62;
+    const left = redPaper(0.5, ch, '福满人间万户欢', true, 'dl'), right = redPaper(0.5, ch, '春回大地千山秀', true, 'dr');
+    right.position.set(L.FX - px, FLOOR + L.FH * 0.45, cz); left.position.set(L.FX + px, FLOOR + L.FH * 0.45, cz);
     g.add(left, right);
-    const top = redPaper(2.4, 0.6, '万象更新', false, 'hp'); top.position.set(L.FX, cy + ch / 2 + 0.2, L.WALL_Z + 0.04); g.add(top);
+    const top = redPaper(L.FW * 0.48, 0.42, '万象更新', false, 'hp'); top.position.set(L.FX, FLOOR + L.FH * 0.78, cz - 0.1); g.add(top);
     // 窗上倒贴的福
     const fu = redPaper(1.1, 1.1, '福', false, 'fu', Math.PI); fu.rotation.z = Math.PI / 4; fu.position.set(L.WX, L.WY - L.WH * 0.12, L.WALL_Z - 0.38); g.add(fu);
     // 鞭炮挂在壁炉边
@@ -275,8 +278,9 @@ const SETS = {
     const head = sphere(0.28, white, 16); head.position.set(0.5, 0.95, 0); r.add(head);
     for (const s of [-1, 1]) { const ear = sphere(0.09, white, 10); ear.scale.set(1, 3.2, 0.6); ear.position.set(0.48, 1.4, s * 0.1); ear.rotation.z = -0.2; r.add(ear); const eye = sphere(0.035, glow('#ff2a3a'), 6); eye.position.set(0.72, 1.0, s * 0.12); r.add(eye); }
     for (const [x, z] of [[-0.3, 0.3], [0.3, 0.3], [-0.3, -0.3], [0.3, -0.3]]) { const w = cyl(0.12, 0.12, 0.05, std('#d9a83a'), 12); w.rotation.x = Math.PI / 2; w.position.set(x, 0.12, z * 1.4); r.add(w); }
-    pb.add(L.TX - 3.2, FLOOR + 0.7, L.TZ + 1.2, C('#ffc890').multiplyScalar(0.12), 2.6, 5);
-    r.position.set(L.TX - 3.2, FLOOR, L.TZ + 1.2); r.rotation.y = -0.6; g.add(r);
+    const rx = L.portrait ? 1.8 : 3.2, rz = 6.0;
+    pb.add(rx, FLOOR + 0.7, rz, C('#ffc890').multiplyScalar(0.12), 2.6, 5);
+    r.position.set(rx, FLOOR, rz); r.rotation.y = -0.9; g.add(r);
     // 壁炉上的桂花
     const v = vase(0.7, '#3a5a4a'); v.position.set(L.FX + L.FW * 0.3, L.mantelY + 0.28, L.WALL_Z + L.FD); g.add(v);
     branch(g, L.FX + L.FW * 0.3, L.mantelY + 0.9, L.WALL_Z + L.FD, 0.9, '#ffc43a', 90);

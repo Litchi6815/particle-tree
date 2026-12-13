@@ -119,10 +119,19 @@ const treeGeo = new THREE.BufferGeometry();
   treeGeo.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
   treeGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 30);
 }
-tree.add(new THREE.Points(treeGeo, new THREE.ShaderMaterial({
+const treeMat = new THREE.ShaderMaterial({
   uniforms, vertexShader: particleVert, fragmentShader: particleFrag,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-})));
+});
+const treeBody = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
+  uniforms, vertexShader: particleVert,
+  fragmentShader: particleFrag.replace('vAlpha * glow);', 'vAlpha * glow * 0.75);').replace('vColor * (glow * 0.55 + core * 0.9)', 'vColor * 0.75'),
+  transparent: true, depthWrite: false,
+}));
+treeBody.visible = false;
+treeBody.renderOrder = -1;
+tree.add(treeBody);
+tree.add(new THREE.Points(treeGeo, treeMat));
 // 树在地板/冰面上的倒影：同一份粒子上下翻转，画得很淡（只在小屋、小镇、雪林里出现）
 const reflUniforms = Object.assign({}, uniforms, { uRefl: { value: 0 } });
 const reflection = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
@@ -971,6 +980,9 @@ function frame() {
     const r = (scenes.current?.userData.reflect || 0) * scenes.u.uFade.value * (1 - state.prog);
     reflUniforms.uRefl.value = r;
     reflection.visible = r > 0.01;
+    bloom.threshold = scenes.current?.userData.bloom ?? 0.18;
+    // 明亮的房间里，发光粒子叠加会把树冲成一片白：在下面垫一层普通混合的“树身”，让树的颜色和形状立得住
+    treeBody.visible = !!scenes.current?.userData.bright && state.prog < 0.99;
   }
   ground.material.uniforms.uColor.value.lerp(ground.userData.target, Math.min(1, dt * 2));
   groundDust.material.uniforms.uColor.value.lerp(groundDust.userData.target, Math.min(1, dt * 2));
