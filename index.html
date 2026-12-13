@@ -1888,6 +1888,12 @@ const toBlob = (cv, q) => new Promise((r) => cv.toBlob(r, 'image/jpeg', q));
 const isVideoFile = (f) => /^video\//.test(f.type) || /\.(mp4|m4v|mov|webm)$/i.test(f.name);
 const isGifFile = (f) => f.type === 'image/gif' || /\.gif$/i.test(f.name);
 const MAX_VIDEO_MB = 500;
+async function isSupportedVideo(file) {
+  const b = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  if (b.length < 12) return false;
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return true;      // WebM
+  return String.fromCharCode(b[4], b[5], b[6], b[7]) === 'ftyp';                           // MP4 / MOV
+}
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + rand()));
 
 // 方形缩略图：从图片或视频画面中间裁一块
@@ -1930,6 +1936,8 @@ async function processFile(file) {
   const base = { id: newId(), taken: file.lastModified || Date.now(), added: Date.now(), caption: '', mood: '', album: '', frame: '' };
   if (isVideoFile(file)) {
     if (file.size > MAX_VIDEO_MB * 1048576) throw new Error(`视频太大了（超过 ${MAX_VIDEO_MB} MB）`);
+    // 先看文件头：服务器只收 MP4、MOV、WebM，别的格式（AVI 等）传完几百 MB 才被拒就太浪费了
+    if (!(await isSupportedVideo(file))) throw new Error(`“${file.name}”的视频格式不支持，只支持 MP4、MOV、WebM`);
     let meta;
     try { meta = await videoFrame(file); } catch { meta = { thumb: await placeholderThumb(), w: 0, h: 0, dur: 0 }; }
     return { ...base, type: 'video', full: file, ...meta };
