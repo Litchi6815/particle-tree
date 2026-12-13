@@ -352,14 +352,23 @@ body.scattered #otd{opacity:0;transform:translateY(-8px);pointer-events:none}
 }
 @media (prefers-reduced-motion:reduce){#viewer figure,#themeMenu,#loading i{animation:none}}
 </style>
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-    "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs"
-  }
-}
+<script>
+// 第三方库从哪里加载：网站（服务器或启动文件）从自带的 vendor/ 文件夹加载，国内也能用；
+// 直接双击 index.html 打开时浏览器不允许读本地模块，只能用 CDN。
+(() => {
+  const local = location.protocol === 'http:' || location.protocol === 'https:';
+  const cdn = 'https://cdn.jsdelivr.net/npm/';
+  window.TREE_VENDOR = local
+    ? { wasm: new URL('vendor/mediapipe/wasm', location.href).href, model: new URL('vendor/mediapipe/hand_landmarker.task', location.href).href }
+    : { wasm: cdn + '@mediapipe/tasks-vision@1.2.3/wasm', model: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' };
+  const imports = local
+    ? { three: './vendor/three/build/three.module.js', 'three/addons/': './vendor/three/examples/jsm/', '@mediapipe/tasks-vision': './vendor/mediapipe/vision_bundle.mjs' }
+    : { three: cdn + 'three@0.187.0/build/three.module.js', 'three/addons/': cdn + 'three@0.187.0/examples/jsm/', '@mediapipe/tasks-vision': cdn + '@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs' };
+  const map = document.createElement('script');
+  map.type = 'importmap';
+  map.textContent = JSON.stringify({ imports });
+  document.currentScript.after(map);
+})();
 </script>
 </head>
 <body>
@@ -514,8 +523,8 @@ const __gesture_js = (() => {
 // 输出两件事：手的姿势（open 张开 / fist 握拳）和手掌中心位置（0~1，已镜像）。
 // MediaPipe 体积较大，点「手势控制」时才下载
 
-const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+// 文件地址由页面决定（见 page.html）：网站上从自带的 vendor/ 加载，国内也能用
+const { wasm: WASM, model: MODEL } = window.TREE_VENDOR;
 
 const TIPS = [8, 12, 16, 20];   // 食指、中指、无名指、小指指尖
 const PIPS = [6, 10, 14, 18];   // 对应的第二关节

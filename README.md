@@ -98,7 +98,8 @@
 
 ## 技术说明
 
-- 纯前端。`index.html` 是由 `src/` 合成的单文件，改代码请改 `src/` 里的文件，然后运行 `node tools/build.mjs` 重新生成。用 importmap 从 jsDelivr 加载 [Three.js 0.187.0](https://threejs.org/)（MIT）和 [MediaPipe Tasks Vision 1.2.3](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker)（Apache-2.0）。手部模型从 Google 的官方地址下载。
+- **第三方库都放在 `vendor/` 里**（Three.js、MediaPipe 和手部模型，共约 25 MB），网站和启动文件都从自己这里加载，不依赖国外 CDN，国内也能用手势。只有直接双击 `index.html`（地址栏是 `file://`）时会改从 jsDelivr 和谷歌加载，这种方式在国内手势可能用不了，请用启动文件。更新这些库的版本时运行 `node tools/vendor.mjs`。
+- 纯前端。`index.html` 是由 `src/` 合成的单文件，改代码请改 `src/` 里的文件，然后运行 `node tools/build.mjs` 重新生成。用到 [Three.js 0.187.0](https://threejs.org/)（MIT）和 [MediaPipe Tasks Vision 1.2.3](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) 及其手部模型（Apache-2.0），许可证见 `vendor/` 里的 LICENSE 和 NOTICE.txt。
 - `src/main.js`：场景、辉光、交互、动画循环、主题切换（先散开、换颜色和形状、再聚合）。
 - `src/themes.js`：所有季节和节日的配置，以及“今天该显示哪个主题”的规则。想加节日，在这里加一份配置即可。
 - `src/fonts.css`、`src/fonts/`：精简后的字体文件。

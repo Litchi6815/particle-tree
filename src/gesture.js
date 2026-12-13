@@ -2,8 +2,8 @@
 // 输出两件事：手的姿势（open 张开 / fist 握拳）和手掌中心位置（0~1，已镜像）。
 // MediaPipe 体积较大，点「手势控制」时才下载
 
-const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+// 文件地址由页面决定（见 page.html）：网站上从自带的 vendor/ 加载，国内也能用
+const { wasm: WASM, model: MODEL } = window.TREE_VENDOR;
 
 const TIPS = [8, 12, 16, 20];   // 食指、中指、无名指、小指指尖
 const PIPS = [6, 10, 14, 18];   // 对应的第二关节

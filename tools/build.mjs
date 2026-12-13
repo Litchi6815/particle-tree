@@ -1,7 +1,7 @@
 // 把 src/ 里的页面、样式和各个脚本合成一个 index.html：双击就能打开，也方便直接放到服务器上。
 // 用法：node tools/build.mjs
 // 做法：每个本地模块包进一个函数作用域，`import { a } from './x.js'` 改成从这个作用域取值；
-// three、MediaPipe 这类外部库的 import 原样保留，由页面里的 importmap 从 CDN 加载。
+// three、MediaPipe 这类外部库的 import 原样保留，由页面里动态生成的 importmap 加载（网站上用 vendor/，双击打开用 CDN）。
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';

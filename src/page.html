@@ -8,14 +8,23 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%23f2c76a%22 d=%22M16 2l4 9 10 1-8 7 3 10-9-5-9 5 3-10-8-7 10-1z%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-    "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs"
-  }
-}
+<script>
+// 第三方库从哪里加载：网站（服务器或启动文件）从自带的 vendor/ 文件夹加载，国内也能用；
+// 直接双击 index.html 打开时浏览器不允许读本地模块，只能用 CDN。
+(() => {
+  const local = location.protocol === 'http:' || location.protocol === 'https:';
+  const cdn = 'https://cdn.jsdelivr.net/npm/';
+  window.TREE_VENDOR = local
+    ? { wasm: new URL('vendor/mediapipe/wasm', location.href).href, model: new URL('vendor/mediapipe/hand_landmarker.task', location.href).href }
+    : { wasm: cdn + '@mediapipe/tasks-vision@1.2.3/wasm', model: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' };
+  const imports = local
+    ? { three: './vendor/three/build/three.module.js', 'three/addons/': './vendor/three/examples/jsm/', '@mediapipe/tasks-vision': './vendor/mediapipe/vision_bundle.mjs' }
+    : { three: cdn + 'three@0.187.0/build/three.module.js', 'three/addons/': cdn + 'three@0.187.0/examples/jsm/', '@mediapipe/tasks-vision': cdn + '@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs' };
+  const map = document.createElement('script');
+  map.type = 'importmap';
+  map.textContent = JSON.stringify({ imports });
+  document.currentScript.after(map);
+})();
 </script>
 </head>
 <body>
