@@ -11,7 +11,7 @@ import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } 
 import { buildTreeData, scatterPoint } from './tree.js';
 import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
 import { Sky, Stars, makeGround, makeGroundDust } from './sky.js';
-import { SceneSet, SCENES } from './scenes.js';
+import { SceneSet, SCENES, SCENE_IDS } from './scenes.js';
 import { openStore, processFile, samplePhotos, PhotoLayer, treeMax, isVideoFile } from './photos.js';
 import { FRAMES, frameOf, defaultFrame, setDefaultFrame } from './frames.js';
 import { MOODS, moodOf, fmtDate, ago, onThisDay, groupByMonth, monthName, toInputDate, fromInputDate, pickForTree } from './memories.js';
@@ -150,13 +150,17 @@ scene.add(weather, lanternLayer, moonLayer, milkyLayer);
 // ---------- 场景（星空 / 小屋 / 小镇 / 雪林） ----------
 const scenes = new SceneSet(uniforms, isSmall);
 scene.add(scenes.group);
+const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a', town: '#ffd27a', forest: '#6fdc9a' };
 function applyScene(id) {
   scenes.set(id);
+  try { localStorage.setItem('tree-scene', scenes.id); } catch {}
   const indoor = !!scenes.info.indoor;
   // 屋里看不到星空、银河、月亮，也不下雪（雪在窗外）
   for (const o of [sky.mesh, stars.group, weather, lanternLayer, moonLayer, milkyLayer]) o.visible = !indoor;
 }
-applyScene(new URLSearchParams(location.search).get('scene') || localStorage.getItem('tree-scene') || 'space');
+let savedScene = null;
+try { savedScene = localStorage.getItem('tree-scene'); } catch {}
+applyScene(new URLSearchParams(location.search).get('scene') || savedScene || 'space');
 const softLimit = (x, m) => m * Math.tanh(x / m);     // 月亮、孔明灯转到一定角度就慢下来，不会整个转出画面
 const fwInv = new THREE.Quaternion();
 
@@ -239,6 +243,7 @@ function renderThemeMenu() {
     const [a, b, c] = THEMES[id].leaf;
     return `<button type="button" data-theme="${id}" aria-pressed="${manual === id}"><i style="background:linear-gradient(135deg,${a},${b} 60%,${c});color:${b}"></i>${label}</button>`;
   };
+  $('sceneChips').innerHTML = SCENE_IDS.map((id) => `<button type="button" data-scene="${id}" aria-pressed="${scenes.id === id}" title="${SCENES[id].desc}"><i style="background:${SCENE_ICON[id]};color:${SCENE_ICON[id]}"></i>${SCENES[id].name}</button>`).join('');
   $('themeAuto').innerHTML = `<button type="button" data-theme="" aria-pressed="${!manual}"><span>跟随日期自动变化</span><small>今天 · ${auto.title}</small></button>`;
   $('seasonChips').innerHTML = SEASON_IDS.map((id) => chip(id, THEMES[id].name)).join('');
   $('festChips').innerHTML = FESTIVAL_IDS.map((id) => chip(id, THEMES[id].name)).join('');
@@ -250,6 +255,8 @@ btnTheme.addEventListener('click', () => {
   btnTheme.setAttribute('aria-expanded', String(!menu.hidden));
 });
 menu.addEventListener('click', (e) => {
+  const sb = e.target.closest('button[data-scene]');
+  if (sb) { applyScene(sb.dataset.scene); renderThemeMenu(); return; }
   const b = e.target.closest('button[data-theme]');
   if (!b) return;
   manual = b.dataset.theme || null;

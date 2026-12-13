@@ -106,7 +106,9 @@ svg{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-l
 #themeMenu h3{display:flex;align-items:center;gap:10px;margin:18px 0 10px;font-size:12px;font-weight:400;letter-spacing:.3em;color:var(--muted)}
 #themeMenu h3::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--hair),transparent)}
 .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
-#seasonChips{grid-template-columns:repeat(4,1fr)}
+#seasonChips,#sceneChips{grid-template-columns:repeat(4,1fr)}
+#sceneChips{margin-bottom:14px}
+#themeMenu h3:first-child{margin-top:0}
 .chips button,#themeAuto button{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:12px;
   font-size:15px;letter-spacing:.12em;color:var(--ink);background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);cursor:pointer;
   transition:border-color .2s,background .2s}
@@ -420,6 +422,8 @@ body.scattered #otd{opacity:0;transform:translateY(-8px);pointer-events:none}
 <input id="fileInput" type="file" accept="image/*,video/*,.mov,.mp4,.webm,.gif" multiple hidden>
 
 <section id="themeMenu" hidden aria-label="选择主题">
+  <h3>场景</h3>
+  <div class="chips" id="sceneChips"></div>
   <div id="themeAuto"></div>
   <h3>四季</h3>
   <div class="chips" id="seasonChips"></div>
@@ -1701,7 +1705,7 @@ function facing(cx, cz, w, y0, h) {
 function giftBoxes(pb, list) {
   for (const [x, z, w, h, d, body, ribbon] of list) {
     const bc = C(body), rc = C(ribbon), y0 = FLOOR;
-    const n = Math.round((w * h + w * d + h * d) * 220);
+    const n = Math.round((w * h + w * d + h * d) * 420);
     for (let i = 0; i < n; i++) {
       // 盒子表面
       const f = rand() * (w * h * 2 + w * d + h * d * 2), u = rand(), v = rand();
@@ -1711,7 +1715,7 @@ function giftBoxes(pb, list) {
       else p = [(f < w * h * 2 + w * d + h * d ? 0.5 : -0.5) * w, v * h, (u - 0.5) * d];
       const onRibbon = Math.abs(p[0]) < w * 0.07 || Math.abs(p[2]) < d * 0.07;
       const edge = [Math.abs(p[0]) > w * 0.46, p[1] > h * 0.94 || p[1] < h * 0.04, Math.abs(p[2]) > d * 0.46].filter(Boolean).length >= 2;
-      const c = onRibbon ? rc : bc.clone().multiplyScalar(edge ? 0.7 : 0.28);
+      const c = onRibbon ? rc : bc.clone().multiplyScalar(edge ? 1.0 : 0.5);
       pb.add(x + p[0], y0 + p[1], z + p[2], c, onRibbon ? 0.06 : 0.05, onRibbon ? 0 : 0);
     }
     // 蝴蝶结
@@ -1841,12 +1845,12 @@ function buildRoom(u, small) {
     void main(){
       vec3 col = mix(vec3(0.02, 0.05, 0.12), vec3(0.008, 0.015, 0.05), vUv.y);
       float hill = 0.22 + 0.06 * sin(vUv.x * 7.0 + 1.0) + 0.04 * nn(vec2(vUv.x * 9.0, 0.5));
-      col = mix(col, vec3(0.13, 0.17, 0.26), smoothstep(hill + 0.004, hill - 0.004, vUv.y));
+      col = mix(col, vec3(0.035, 0.05, 0.085), smoothstep(hill + 0.004, hill - 0.004, vUv.y));
       vec2 m = vUv - vec2(0.72, 0.78); m.x *= ${(WIN_W / WIN_H).toFixed(3)};
       col += vec3(1.0, 0.95, 0.8) * (smoothstep(0.065, 0.06, length(m)) * 0.55 + exp(-length(m) * 9.0) * 0.12);
       // 玻璃角落的霜
       float fr = smoothstep(0.28, 0.0, min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)) + nn(vUv * 30.0) * 0.08);
-      col += vec3(0.16, 0.2, 0.26) * fr * 0.6;
+      col += vec3(0.06, 0.08, 0.11) * fr;
       gl_FragColor = vec4(col * (1.0 - uProg * 0.4), 1.0);
     }`, uniforms);
   night.position.set(WIN_X, WIN_Y, WALL_Z - 0.05);
@@ -1963,11 +1967,11 @@ function buildRoom(u, small) {
 
   // 树下的礼物
   giftBoxes(pb, [
-    [-2.4, 1.6, 1.1, 0.9, 1.0, '#d9303a', '#ffd27a'],
-    [-1.2, 2.6, 0.8, 0.6, 0.8, '#2f9a5a', '#ffffff'],
-    [1.6, 2.2, 1.2, 0.75, 0.9, '#f0e6d0', '#d9303a'],
-    [2.8, 0.9, 0.9, 1.1, 0.9, '#3a5aa0', '#ffd27a'],
-    [0.4, 3.0, 0.7, 0.5, 0.7, '#ffcf6b', '#d9303a'],
+    [-3.0, 2.2, 1.1, 0.9, 1.0, '#d9303a', '#ffd27a'],
+    [-1.6, 3.3, 0.8, 0.6, 0.8, '#2f9a5a', '#ffffff'],
+    [2.1, 2.9, 1.2, 0.75, 0.9, '#f0e6d0', '#d9303a'],
+    [3.4, 1.4, 0.9, 1.1, 0.9, '#3a5aa0', '#ffd27a'],
+    [0.6, 3.8, 0.7, 0.5, 0.7, '#ffcf6b', '#d9303a'],
   ]);
 
   // 屋里漂着的一点暖色灰尘
@@ -2949,7 +2953,7 @@ const { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } =
 const { buildTreeData, scatterPoint } = __tree_js;
 const { Falling, Fireworks, makeMoon, makeMilkyWay } = __effects_js;
 const { Sky, Stars, makeGround, makeGroundDust } = __sky_js;
-const { SceneSet, SCENES } = __scenes_js;
+const { SceneSet, SCENES, SCENE_IDS } = __scenes_js;
 const { openStore, processFile, samplePhotos, PhotoLayer, treeMax, isVideoFile } = __photos_js;
 const { FRAMES, frameOf, defaultFrame, setDefaultFrame } = __frames_js;
 const { MOODS, moodOf, fmtDate, ago, onThisDay, groupByMonth, monthName, toInputDate, fromInputDate, pickForTree } = __memories_js;
@@ -3091,13 +3095,17 @@ scene.add(weather, lanternLayer, moonLayer, milkyLayer);
 // ---------- 场景（星空 / 小屋 / 小镇 / 雪林） ----------
 const scenes = new SceneSet(uniforms, isSmall);
 scene.add(scenes.group);
+const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a', town: '#ffd27a', forest: '#6fdc9a' };
 function applyScene(id) {
   scenes.set(id);
+  try { localStorage.setItem('tree-scene', scenes.id); } catch {}
   const indoor = !!scenes.info.indoor;
   // 屋里看不到星空、银河、月亮，也不下雪（雪在窗外）
   for (const o of [sky.mesh, stars.group, weather, lanternLayer, moonLayer, milkyLayer]) o.visible = !indoor;
 }
-applyScene(new URLSearchParams(location.search).get('scene') || localStorage.getItem('tree-scene') || 'space');
+let savedScene = null;
+try { savedScene = localStorage.getItem('tree-scene'); } catch {}
+applyScene(new URLSearchParams(location.search).get('scene') || savedScene || 'space');
 const softLimit = (x, m) => m * Math.tanh(x / m);     // 月亮、孔明灯转到一定角度就慢下来，不会整个转出画面
 const fwInv = new THREE.Quaternion();
 
@@ -3180,6 +3188,7 @@ function renderThemeMenu() {
     const [a, b, c] = THEMES[id].leaf;
     return `<button type="button" data-theme="${id}" aria-pressed="${manual === id}"><i style="background:linear-gradient(135deg,${a},${b} 60%,${c});color:${b}"></i>${label}</button>`;
   };
+  $('sceneChips').innerHTML = SCENE_IDS.map((id) => `<button type="button" data-scene="${id}" aria-pressed="${scenes.id === id}" title="${SCENES[id].desc}"><i style="background:${SCENE_ICON[id]};color:${SCENE_ICON[id]}"></i>${SCENES[id].name}</button>`).join('');
   $('themeAuto').innerHTML = `<button type="button" data-theme="" aria-pressed="${!manual}"><span>跟随日期自动变化</span><small>今天 · ${auto.title}</small></button>`;
   $('seasonChips').innerHTML = SEASON_IDS.map((id) => chip(id, THEMES[id].name)).join('');
   $('festChips').innerHTML = FESTIVAL_IDS.map((id) => chip(id, THEMES[id].name)).join('');
@@ -3191,6 +3200,8 @@ btnTheme.addEventListener('click', () => {
   btnTheme.setAttribute('aria-expanded', String(!menu.hidden));
 });
 menu.addEventListener('click', (e) => {
+  const sb = e.target.closest('button[data-scene]');
+  if (sb) { applyScene(sb.dataset.scene); renderThemeMenu(); return; }
   const b = e.target.closest('button[data-theme]');
   if (!b) return;
   manual = b.dataset.theme || null;

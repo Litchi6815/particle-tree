@@ -124,7 +124,7 @@ function facing(cx, cz, w, y0, h) {
 function giftBoxes(pb, list) {
   for (const [x, z, w, h, d, body, ribbon] of list) {
     const bc = C(body), rc = C(ribbon), y0 = FLOOR;
-    const n = Math.round((w * h + w * d + h * d) * 220);
+    const n = Math.round((w * h + w * d + h * d) * 420);
     for (let i = 0; i < n; i++) {
       // 盒子表面
       const f = rand() * (w * h * 2 + w * d + h * d * 2), u = rand(), v = rand();
@@ -134,7 +134,7 @@ function giftBoxes(pb, list) {
       else p = [(f < w * h * 2 + w * d + h * d ? 0.5 : -0.5) * w, v * h, (u - 0.5) * d];
       const onRibbon = Math.abs(p[0]) < w * 0.07 || Math.abs(p[2]) < d * 0.07;
       const edge = [Math.abs(p[0]) > w * 0.46, p[1] > h * 0.94 || p[1] < h * 0.04, Math.abs(p[2]) > d * 0.46].filter(Boolean).length >= 2;
-      const c = onRibbon ? rc : bc.clone().multiplyScalar(edge ? 0.7 : 0.28);
+      const c = onRibbon ? rc : bc.clone().multiplyScalar(edge ? 1.0 : 0.5);
       pb.add(x + p[0], y0 + p[1], z + p[2], c, onRibbon ? 0.06 : 0.05, onRibbon ? 0 : 0);
     }
     // 蝴蝶结
@@ -264,12 +264,12 @@ function buildRoom(u, small) {
     void main(){
       vec3 col = mix(vec3(0.02, 0.05, 0.12), vec3(0.008, 0.015, 0.05), vUv.y);
       float hill = 0.22 + 0.06 * sin(vUv.x * 7.0 + 1.0) + 0.04 * nn(vec2(vUv.x * 9.0, 0.5));
-      col = mix(col, vec3(0.13, 0.17, 0.26), smoothstep(hill + 0.004, hill - 0.004, vUv.y));
+      col = mix(col, vec3(0.035, 0.05, 0.085), smoothstep(hill + 0.004, hill - 0.004, vUv.y));
       vec2 m = vUv - vec2(0.72, 0.78); m.x *= ${(WIN_W / WIN_H).toFixed(3)};
       col += vec3(1.0, 0.95, 0.8) * (smoothstep(0.065, 0.06, length(m)) * 0.55 + exp(-length(m) * 9.0) * 0.12);
       // 玻璃角落的霜
       float fr = smoothstep(0.28, 0.0, min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)) + nn(vUv * 30.0) * 0.08);
-      col += vec3(0.16, 0.2, 0.26) * fr * 0.6;
+      col += vec3(0.06, 0.08, 0.11) * fr;
       gl_FragColor = vec4(col * (1.0 - uProg * 0.4), 1.0);
     }`, uniforms);
   night.position.set(WIN_X, WIN_Y, WALL_Z - 0.05);
@@ -386,11 +386,11 @@ function buildRoom(u, small) {
 
   // 树下的礼物
   giftBoxes(pb, [
-    [-2.4, 1.6, 1.1, 0.9, 1.0, '#d9303a', '#ffd27a'],
-    [-1.2, 2.6, 0.8, 0.6, 0.8, '#2f9a5a', '#ffffff'],
-    [1.6, 2.2, 1.2, 0.75, 0.9, '#f0e6d0', '#d9303a'],
-    [2.8, 0.9, 0.9, 1.1, 0.9, '#3a5aa0', '#ffd27a'],
-    [0.4, 3.0, 0.7, 0.5, 0.7, '#ffcf6b', '#d9303a'],
+    [-3.0, 2.2, 1.1, 0.9, 1.0, '#d9303a', '#ffd27a'],
+    [-1.6, 3.3, 0.8, 0.6, 0.8, '#2f9a5a', '#ffffff'],
+    [2.1, 2.9, 1.2, 0.75, 0.9, '#f0e6d0', '#d9303a'],
+    [3.4, 1.4, 0.9, 1.1, 0.9, '#3a5aa0', '#ffd27a'],
+    [0.6, 3.8, 0.7, 0.5, 0.7, '#ffcf6b', '#d9303a'],
   ]);
 
   // 屋里漂着的一点暖色灰尘
