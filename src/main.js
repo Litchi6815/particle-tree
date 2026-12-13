@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { startGesture } from './gesture.js';
 import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } from './themes.js';
-import { buildTreeData, scatterPoint } from './tree.js';
+import { buildTreeData, scatterPoint, BASE } from './tree.js';
 import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
 import { Sky, Stars, makeGround, makeGroundDust } from './sky.js';
 import { SceneSet, SCENES, SCENE_IDS } from './scenes.js';
@@ -124,6 +124,17 @@ tree.add(new THREE.Points(treeGeo, new THREE.ShaderMaterial({
   uniforms, vertexShader: particleVert, fragmentShader: particleFrag,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
 })));
+// 树在地板/冰面上的倒影：同一份粒子上下翻转，画得很淡（只在小屋、小镇、雪林里出现）
+const reflUniforms = Object.assign({}, uniforms, { uRefl: { value: 0 } });
+const reflection = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
+  uniforms: reflUniforms, vertexShader: particleVert,
+  fragmentShader: particleFrag.replace('uniform float', 'uniform float uRefl;\n  uniform float').replace('varying vec3 vColor;', 'uniform float uRefl;\n  varying vec3 vColor;').replace('vAlpha * glow);', 'vAlpha * glow) * uRefl;'),
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+}));
+reflection.scale.y = -1;
+reflection.position.y = 2 * (BASE - 0.15);
+reflection.visible = false;
+tree.add(reflection);
 
 // ---------- 背景和氛围 ----------
 const sky = new Sky(isSmall);
@@ -150,13 +161,14 @@ scene.add(weather, lanternLayer, moonLayer, milkyLayer);
 // ---------- 场景（星空 / 小屋 / 小镇 / 雪林） ----------
 const scenes = new SceneSet(uniforms, isSmall);
 scene.add(scenes.group);
+scene.fog = scenes.fog;
 const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a', town: '#ffd27a', forest: '#6fdc9a' };
 function applyScene(id) {
   scenes.set(id);
   try { localStorage.setItem('tree-scene', scenes.id); } catch {}
   const indoor = !!scenes.info.indoor;
   // 屋里看不到星空、银河、月亮，也不下雪（雪在窗外）
-  for (const o of [sky.mesh, stars.group, weather, lanternLayer, moonLayer, milkyLayer]) o.visible = !indoor;
+  for (const o of [sky.mesh, stars.group, weather, lanternLayer, moonLayer, milkyLayer, ground, groundDust]) o.visible = !indoor;
 }
 let savedScene = null;
 try { savedScene = localStorage.getItem('tree-scene'); } catch {}
@@ -1016,6 +1028,11 @@ function frame() {
   sky.update(dt, camera, bg, reduceMotion || state.theme?.calm, tilt);
   stars.update(bg, tilt);
   scenes.update(dt, state.viewRot, tilt);
+  {
+    const r = (scenes.current?.userData.reflect || 0) * scenes.u.uFade.value * (1 - state.prog);
+    reflUniforms.uRefl.value = r;
+    reflection.visible = r > 0.01;
+  }
   ground.material.uniforms.uColor.value.lerp(ground.userData.target, Math.min(1, dt * 2));
   groundDust.material.uniforms.uColor.value.lerp(groundDust.userData.target, Math.min(1, dt * 2));
   composer.render();
