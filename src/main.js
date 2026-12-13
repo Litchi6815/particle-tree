@@ -195,6 +195,7 @@ function applyTheme(t) {
   for (const k of ['aTree', 'aColor', 'aSize', 'aSeed', 'aTwinkle', 'aFace']) a[k].needsUpdate = true;
 
   sky.setTheme(t);
+  scenes.setTheme(t);
   ground.userData.target.set(t.leaf[1]).lerp(new THREE.Color(t.lights[0]), 0.3);
   groundDust.userData.target.set(t.leaf[2]);
   falling.set(t.fall, fallScale);
@@ -1035,6 +1036,7 @@ addEventListener('resize', () => {
   if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
   uniforms.uScale.value = renderer.getPixelRatio() * innerHeight * 0.5;
   updateFocal();
+  scenes.resize();
   camDist = fitDistance(); pan.set(0, 0);
 });
 

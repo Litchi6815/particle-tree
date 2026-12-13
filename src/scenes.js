@@ -16,19 +16,24 @@ export const SCENES = {
 export const SCENE_IDS = Object.keys(SCENES);
 
 // ---------- 粒子 ----------
-// aKind：0 静止（轻微呼吸）、1 闪烁的灯泡、2 火苗、3 炊烟、4 窗外的雪、5 大光晕
+// aKind：0 静止（轻微呼吸）、1 闪烁的灯泡、2 火苗、3 炊烟、4 窗外的雪、5 大光晕、
+// 6 地面（颜色跟季节走：冬天是雪，春天粉、秋天橙…）、7 只在冬天出现（雪人）、8 地面上闪光的点
 const envVert = /* glsl */`
   attribute vec3 aColor;
   attribute float aSize, aSeed, aKind;
   uniform float uTime, uScale, uProg, uFade;
   uniform vec4 uSnowBox;            // 窗外的雪：x 最小、x 最大、y 顶、y 高度
+  uniform vec3 uGround, uFallCol;
+  uniform float uWinter;
   varying vec3 vColor;
   varying float vA, vKind;
   void main(){
     vec3 p = position;
     float a = 1.0, s = aSize;
     float t = uTime;
-    if (aKind == 1.0) { a = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(t * (0.9 + aSeed * 1.6) + aSeed * 70.0), 2.0); }
+    vec3 col = aColor;
+    if (aKind == 6.0 || aKind == 8.0) col *= uGround;
+    if (aKind == 1.0 || aKind == 8.0) { a = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(t * (0.9 + aSeed * 1.6) + aSeed * 70.0), 2.0); }
     else if (aKind == 2.0) {
       float life = fract(t * (0.9 + aSeed * 0.8) + aSeed * 13.0);
       p.y += life * (0.5 + aSeed * 0.9);
@@ -47,13 +52,15 @@ const envVert = /* glsl */`
       p.x += sin(t * 0.8 + aSeed * 30.0) * 0.12;
       p.x = clamp(p.x, uSnowBox.x, uSnowBox.y);
       a = smoothstep(0.0, 0.25, uSnowBox.z - p.y) * smoothstep(0.0, 0.25, p.y - (uSnowBox.z - h));
-    } else if (aKind == 0.0) {
+      col *= uFallCol;
+    } else if (aKind != 5.0) {
       a = 0.8 + 0.2 * sin(t * (0.3 + aSeed) + aSeed * 50.0);
     }
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = s * uScale / -mv.z;
-    vColor = aColor;
+    if (aKind == 7.0) a *= uWinter;
+    vColor = col;
     vKind = aKind;
     vA = a * uFade * (1.0 - uProg * 0.55);
   }
@@ -69,6 +76,13 @@ const envFrag = /* glsl */`
     gl_FragColor = vec4(vColor * (g * 0.6 + core * 0.7) * vA, 1.0);
   }
 `;
+
+function envUniforms(u, extra = {}) {
+  return Object.assign({
+    uTime: u.uTime, uScale: u.uScale, uProg: u.uProg, uFade: { value: 1 }, uSnowBox: { value: new THREE.Vector4() },
+    uGround: u.uGround, uWinter: u.uWinter, uFallCol: u.uFallCol,
+  }, extra);
+}
 
 class PB {
   constructor() { this.p = []; this.c = []; this.s = []; this.e = []; this.k = []; }
@@ -145,7 +159,8 @@ function giftBoxes(pb, list) {
   }
 }
 
-function snowman(pb, x, z, s = 1, scarf = '#ff4a4a') {
+function snowman(pb0, x, z, s = 1, scarf = '#ff4a4a') {
+  const pb = { add: (a, b, c, col, size) => pb0.add(a, b, c, col, size * 1.3, 7) };   // 雪人只在冬天出现
   const white = C('#dfeaff'), y0 = FLOOR;
   const balls = [[0.75, 0.7], [0.55, 1.85], [0.4, 2.7]];
   for (const [r, cy] of balls) {
@@ -193,14 +208,14 @@ function smallTree(pb, x, z, h, leaf, light, lights = 0.04, k = 1) {
 }
 
 // 雪地：一圈闪着微光的雪粒，越远越稀
-function snowField(pb, n, rMax, tint = '#cfe0ff') {
-  const c = C(tint);
+function snowField(pb, n, rMax) {
+  const c = C('#ffffff');
   for (let i = 0; i < n; i++) {
     const a = rand() * Math.PI * 2, r = 2 + Math.pow(rand(), 0.7) * rMax;
     const sparkle = rand() < 0.04;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     const y = FLOOR + 0.03 + Math.sin(x * 0.18) * Math.cos(z * 0.21) * 0.25 * Math.min(1, r / 10);
-    pb.add(x, y, z, c.clone().multiplyScalar(sparkle ? 0.9 : 0.12 + rand() * 0.18), sparkle ? 0.09 : 0.07, sparkle ? 1 : 0);
+    pb.add(x, y, z, c.clone().multiplyScalar(sparkle ? 0.9 : 0.12 + rand() * 0.18), sparkle ? 0.09 : 0.07, sparkle ? 8 : 6);
   }
 }
 
@@ -222,9 +237,10 @@ const NOISE = /* glsl */`
 `;
 
 // ---------- 温暖小屋 ----------
-function buildRoom(u, small) {
+function buildRoom(u, small, portrait) {
   const g = new THREE.Group(), pb = new PB(), K = small ? 0.6 : 1;
-  const WALL_Z = -8, FIRE_X = -7.2, WIN_X = 7.2, WIN_Y = 2.6, WIN_W = 4.4, WIN_H = 5.4;
+  // 竖屏手机看到的墙窄，壁炉和窗户往中间收，窗户也小一点、高一点
+  const WALL_Z = -8, FIRE_X = portrait ? -4.3 : -7.2, WIN_X = portrait ? 4.5 : 7.2, WIN_Y = portrait ? 3.8 : 2.6, WIN_W = portrait ? 3.0 : 4.4, WIN_H = portrait ? 4.2 : 5.4;
   const uniforms = { uTime: u.uTime, uProg: u.uProg, uFire: { value: 1 } };
 
   // 后墙：暗暖色墙纸，壁炉和树照亮的地方暖一些，窗户处挖空
@@ -321,14 +337,14 @@ function buildRoom(u, small) {
   }
   uniforms.uSnowBox = { value: new THREE.Vector4(wl + 0.05, wr - 0.05, wt, WIN_H) };
   // 窗台上的小蜡烛
-  for (const dx of [-1.2, 0, 1.2]) {
+  for (const dx of portrait ? [-0.8, 0.8] : [-1.2, 0, 1.2]) {
     for (let i = 0; i < 80; i++) pb.add(WIN_X + dx + (rand() - 0.5) * 0.22, wb - 0.1 + rand() * 0.45, WALL_Z + 0.35 + (rand() - 0.5) * 0.15, dim('#fff0d8', 0.4), 0.05);
     for (let i = 0; i < 40; i++) pb.add(WIN_X + dx, wb + 0.45, WALL_Z + 0.35, C('#ffc060'), 0.07, 2);
     pb.add(WIN_X + dx, wb + 0.55, WALL_Z + 0.36, dim('#ff9a3c', 0.5), 1.6, 5);
   }
 
   // 壁炉：石砌外框 + 炉膛里的火
-  const FW = 5.2, FH = 4.4;
+  const FW = portrait ? 4.0 : 5.2, FH = 4.4;
   fromCanvas(pb, FW, FH, (c, w, h) => {
     c.fillStyle = '#6a4a3c'; c.fillRect(0, 0.5, w, h - 0.5);
     c.fillStyle = '#b07a58'; c.fillRect(-0.1, 0.25, w + 0.2, 0.4);           // 台面
@@ -349,7 +365,8 @@ function buildRoom(u, small) {
   for (let i = 0; i < 160; i++) pb.add(FIRE_X + (rand() - 0.5) * 2.4, FLOOR + 0.12 + rand() * 0.2, WALL_Z + 0.7 + (rand() - 0.5) * 0.5, C('#ff5a1a').multiplyScalar(0.7), 0.1, 1);  // 炭火
   pb.add(FIRE_X, FLOOR + 1.0, WALL_Z + 0.9, dim('#ff7a2a', 0.5), 7, 5);
   // 壁炉上挂三只袜子、摆一排小灯
-  for (const [k, col] of [[-1.6, '#d9303a'], [0, '#e8e8f0'], [1.6, '#2f9a5a']]) {
+  for (const [k0, col] of [[-1.6, '#d9303a'], [0, '#e8e8f0'], [1.6, '#2f9a5a']]) {
+    const k = k0 * FW / 5.2;
     fromCanvas(pb, 0.7, 1.1, (c) => {
       c.fillStyle = col; c.beginPath(); c.moveTo(0.15, 0.25); c.lineTo(0.5, 0.25); c.lineTo(0.5, 0.75);
       c.quadraticCurveTo(0.55, 1.05, 0.25, 1.05); c.lineTo(0.05, 1.05); c.quadraticCurveTo(0.0, 0.85, 0.15, 0.78); c.fill();
@@ -396,14 +413,14 @@ function buildRoom(u, small) {
   // 屋里漂着的一点暖色灰尘
   for (let i = 0; i < 300 * K; i++) pb.add((rand() - 0.5) * 26, FLOOR + rand() * 10, -7 + rand() * 12, dim('#ffd9a0', 0.4), 0.04, 1);
 
-  const pts = pb.build(Object.assign({ uScale: u.uScale, uFade: { value: 1 } }, uniforms));
+  const pts = pb.build(envUniforms(u, uniforms));
   g.add(pts);
   g.userData = { uniforms: pts.material.uniforms, rotK: 0.35, rotMax: 0.35 };
   return g;
 }
 
 // ---------- 户外：雪地底面 ----------
-function snowGround(u, tint) {
+function snowGround(u) {
   const m = shadedPlane(200, 200, /* glsl */`
     ${NOISE}
     uniform float uProg; uniform vec3 uTint;
@@ -414,7 +431,7 @@ function snowGround(u, tint) {
       vec3 col = uTint * (0.008 + 0.008 * drift) * (1.0 + 2.5 * exp(-r * r / 30.0));
       float a = 1.0 - smoothstep(20.0, 60.0, r);
       gl_FragColor = vec4(col * (1.0 - uProg * 0.4), a);
-    }`, { uProg: u.uProg, uTint: { value: C(tint) } });
+    }`, { uProg: u.uProg, uTint: u.uGround });
   m.rotation.x = -Math.PI / 2;
   m.position.y = FLOOR - 0.02;
   return m;
@@ -462,20 +479,20 @@ function lampPost(pb, x, z) {
 // ---------- 雪夜小镇 ----------
 function buildTown(u, small) {
   const g = new THREE.Group(), pb = new PB(), K = small ? 0.55 : 1;
-  g.add(snowGround(u, '#cfe0ff'));
+  g.add(snowGround(u));
   snowField(pb, 9000 * K, 30);
   const walls = ['#7a5a4a', '#5a6a8a', '#8a6a5a', '#6a5a7a', '#5a7a6a', '#8a7a6a'];
   // 房子围成一圈，正面朝着树；镜头正前方留出空地
   const N = 13;
   for (let i = 0; i < N; i++) {
     const a = Math.PI + (i / N) * Math.PI * 2 + (rand() - 0.5) * 0.15;
-    if (Math.abs(Math.sin(a / 2)) < 0.14) continue;              // 镜头背后（+z 方向）空着
     const r = 13 + rand() * 6, cx = Math.sin(a) * r, cz = -Math.cos(a) * r;
+    if (cz > 1) continue;                                         // 镜头这一侧不放，免得挡住镜头
     house(pb, cx, cz, 2.4 + rand() * 1.6, 2.2 + rand() * 1.4, walls[i % walls.length], rand());
   }
   for (let i = 0; i < 26 * K; i++) {
     const a = rand() * Math.PI * 2, r = 7 + rand() * 18, x = Math.sin(a) * r, z = -Math.cos(a) * r;
-    if (z > -2 && r < 14) continue;
+    if (z > 2 || (z > -2 && r < 14)) continue;
     smallTree(pb, x, z, 1.6 + rand() * 2.2, '#5fbf8a', ['#ffd27a', '#ff6a5a', '#9fd0ff'][i % 3], 0.05, K);
   }
   lampPost(pb, -5.5, 2.5); lampPost(pb, 5.8, -3.5); lampPost(pb, -6, -7);
@@ -484,24 +501,24 @@ function buildTown(u, small) {
   // 小路上的脚印
   for (let i = 0; i < 18; i++) {
     const t = i / 18, x = -1.2 - t * 10 + Math.sin(t * 5) * 0.8, z = 3 - t * 8, side = i % 2 ? 0.18 : -0.18;
-    for (let j = 0; j < 14; j++) pb.add(x + side + (rand() - 0.5) * 0.14, FLOOR + 0.04, z + (rand() - 0.5) * 0.25, dim('#9fb8e0', 0.35), 0.05);
+    for (let j = 0; j < 14; j++) pb.add(x + side + (rand() - 0.5) * 0.14, FLOOR + 0.04, z + (rand() - 0.5) * 0.25, dim('#ffffff', 0.3), 0.05, 6);
   }
-  const pts = pb.build({ uTime: u.uTime, uScale: u.uScale, uProg: u.uProg, uFade: { value: 1 }, uSnowBox: { value: new THREE.Vector4() } });
+  const pts = pb.build(envUniforms(u));
   g.add(pts);
-  g.userData = { uniforms: pts.material.uniforms, rotK: 1, rotMax: 0 };
+  g.userData = { uniforms: pts.material.uniforms, rotK: 0.6, rotMax: 0.7 };
   return g;
 }
 
 // ---------- 雪林 ----------
 function buildForest(u, small) {
   const g = new THREE.Group(), pb = new PB(), K = small ? 0.5 : 1;
-  g.add(snowGround(u, '#d8e4ff'));
+  g.add(snowGround(u));
   snowField(pb, 8000 * K, 30);
   const palettes = [['#4fbf9a', '#ffd27a'], ['#6fa8e6', '#eaf7ff'], ['#c98ae6', '#ffe0f0'], ['#e6b05a', '#fff0c8'], ['#5fcf7a', '#ff8a7a']];
   for (let i = 0; i < 70 * K; i++) {
     const a = rand() * Math.PI * 2, r = 6.5 + Math.pow(rand(), 0.8) * 24;
     const x = Math.sin(a) * r, z = -Math.cos(a) * r;
-    if (z > -2 || (Math.abs(x) < 4.5 && r < 16)) { if (r < 14) continue; }   // 镜头前面和树正后方近处空出来
+    if (z > 2 || (z > -2 && r < 14) || (Math.abs(x) < 4.5 && r < 16)) continue;   // 镜头这一侧和树正后方近处空出来
     const [leaf, light] = palettes[i % palettes.length];
     const h = (2 + rand() * 3.5) * (0.7 + r / 30);
     smallTree(pb, x, z, h, leaf, light, 0.06, K * (r < 14 ? 1 : 0.6));
@@ -523,23 +540,30 @@ function buildForest(u, small) {
     c.lineWidth = 0.05; c.strokeStyle = '#f0e0b0';
     c.beginPath(); c.moveTo(1.95, 0.6); c.lineTo(1.85, 0.25); c.lineTo(1.7, 0.15); c.moveTo(1.85, 0.25); c.lineTo(2.0, 0.1);
     c.moveTo(2.05, 0.6); c.lineTo(2.15, 0.3); c.lineTo(2.3, 0.2); c.stroke();
-  }, (uu, vv) => [4.6 + (uu - 0.5) * 2.4, FLOOR + vv * 2.4, 1.2 + (uu - 0.5) * -0.6], { density: 0.9, size: 0.06, bright: 0.55 });
+  }, (uu, vv) => [4.6 + (uu - 0.5) * 2.4, FLOOR + vv * 2.4, 1.2 + (uu - 0.5) * -0.6], { density: 1, size: 0.07, bright: 0.9 });
   giftBoxes(pb, [[-2.0, 2.0, 0.9, 0.7, 0.9, '#d9303a', '#ffd27a'], [2.2, 1.6, 1.0, 0.8, 0.9, '#2f9a5a', '#ffffff'], [0.3, 2.9, 0.7, 0.5, 0.7, '#f0e6d0', '#d9303a']]);
-  const pts = pb.build({ uTime: u.uTime, uScale: u.uScale, uProg: u.uProg, uFade: { value: 1 }, uSnowBox: { value: new THREE.Vector4() } });
+  const pts = pb.build(envUniforms(u));
   g.add(pts);
-  g.userData = { uniforms: pts.material.uniforms, rotK: 1, rotMax: 0 };
+  g.userData = { uniforms: pts.material.uniforms, rotK: 0.6, rotMax: 0.7 };
   return g;
 }
 
 const BUILDERS = { room: buildRoom, town: buildTown, forest: buildForest };
+// 冬天（下雪的主题和元旦、春节、元宵）地上是雪、有雪人；其它季节地面换成季节的颜色
+const WINTERY = new Set(['yuandan', 'chunjie', 'yuanxiao']);
 
-// 管理当前场景：按需生成，切换时淡入淡出
+// 管理当前场景：按需生成，切换时淡入
 export class SceneSet {
   constructor(uniforms, small) {
-    this.u = uniforms; this.small = small;
+    this.small = small;
+    this.u = Object.assign({}, uniforms, {
+      uGround: { value: C('#cfe0ff') }, uWinter: { value: 1 }, uFallCol: { value: C('#eaf4ff') },
+    });
+    this.target = { ground: C('#cfe0ff'), winter: 1, fall: C('#eaf4ff') };
     this.group = new THREE.Group();
     this.cache = {};
     this.id = 'space';
+    this.portrait = innerWidth / innerHeight < 0.8;
   }
   get info() { return SCENES[this.id] || SCENES.space; }
   set(id) {
@@ -547,13 +571,35 @@ export class SceneSet {
     this.id = id;
     for (const k in this.cache) this.cache[k].visible = false;
     if (id === 'space') return;
-    if (!this.cache[id]) { this.cache[id] = BUILDERS[id](this.u, this.small); this.group.add(this.cache[id]); }
+    if (!this.cache[id]) { this.cache[id] = BUILDERS[id](this.u, this.small, this.portrait); this.group.add(this.cache[id]); }
     const g = this.cache[id];
     g.visible = true;
     g.userData.uniforms.uFade.value = 0;
   }
-  // viewRot：用户转动的角度。小屋只能小幅度转（墙在后面），户外整圈都有东西
+  setTheme(t) {
+    const winter = t.fall?.kind === 'snow' || WINTERY.has(t.id), tg = this.target;
+    tg.winter = winter ? 1 : 0;
+    if (winter) tg.ground.set('#cfe0ff');
+    else tg.ground.set('#6a7f8a').lerp(C(t.leaf[1]), 0.45);
+    tg.fall.set(t.fall?.kind === 'rain' ? '#9fb8d0' : t.fall?.colors?.[0] || '#eaf4ff');
+  }
+  // 屏幕从横变竖（或反过来）时，小屋按新的宽度重新摆放
+  resize() {
+    const p = innerWidth / innerHeight < 0.8;
+    if (p === this.portrait) return;
+    this.portrait = p;
+    const room = this.cache.room;
+    if (!room) return;
+    room.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    this.group.remove(room);
+    delete this.cache.room;
+    if (this.id === 'room') { this.set('room'); this.cache.room.userData.uniforms.uFade.value = 1; }
+  }
+  // viewRot：用户转动的角度。场景只跟着转一部分、转到一定角度就停（镜头这一侧没放东西），树本身照常整圈转
   update(dt, viewRot, tilt) {
+    const u = this.u, tg = this.target, k = Math.min(1, dt * 1.5);
+    u.uGround.value.lerp(tg.ground, k); u.uFallCol.value.lerp(tg.fall, k);
+    u.uWinter.value += (tg.winter - u.uWinter.value) * k;
     const g = this.cache[this.id];
     if (!g || !g.visible) return;
     const f = g.userData.uniforms.uFade;
