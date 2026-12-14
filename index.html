@@ -511,6 +511,204 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
+const __interact_js = (() => {
+
+// 小屋里能点的东西：礼盒、壁炉、台灯、八音盒、小火车、熊、猫、雪人、窗帘……
+// 物体在 userData.tap = (ctx, hit) => {} 里写自己被点时做什么；userData.hoverK 是鼠标移上去时放大多少。
+// 这里负责：找到被点的物体、鼠标悬停提示、简单补间动画、金光粒子、合成的小音效（不用音频文件）。
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+
+// ---------- 补间动画 ----------
+const tweens = [];
+function tween(dur, fn, done) { tweens.push({ t: 0, dur, fn, done }); }
+const ease = { out: (t) => 1 - Math.pow(1 - t, 3), inOut: (t) => t * t * (3 - 2 * t), hop: (t) => Math.sin(Math.PI * t) };
+
+// ---------- 金光粒子：礼盒打开、壁炉点燃时冒出来 ----------
+class Burst {
+  constructor(max = 600) {
+    this.max = max; this.i = 0;
+    this.pos = new Float32Array(max * 3); this.vel = new Float32Array(max * 3); this.life = new Float32Array(max); this.col = new Float32Array(max * 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    g.setAttribute('aLife', new THREE.BufferAttribute(this.life, 1));
+    g.setAttribute('aColor', new THREE.BufferAttribute(this.col, 3));
+    this.points = new THREE.Points(g, new THREE.ShaderMaterial({
+      uniforms: { uScale: { value: 400 } },
+      vertexShader: `attribute float aLife; attribute vec3 aColor; varying float vL; varying vec3 vC; uniform float uScale;
+        void main(){ vL = aLife; vC = aColor; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+          gl_PointSize = aLife > 0.0 ? (0.05 + 0.1 * aLife) * uScale / -mv.z : 0.0; }`,
+      fragmentShader: `varying float vL; varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5 || vL <= 0.0) discard;
+          gl_FragColor = vec4(vC * smoothstep(0.5, 0.0, d) * min(1.0, vL * 2.0), 1.0); }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    this.points.frustumCulled = false; this.points.renderOrder = 6;
+  }
+  emit(p, n, col = '#ffd27a', speed = 2.5, up = 1.5) {
+    const c = new THREE.Color(col);
+    for (let k = 0; k < n; k++) {
+      const i = this.i = (this.i + 1) % this.max, a = Math.random() * 6.283, u = Math.random() * 2 - 1, s = speed * (0.3 + Math.random() * 0.7), q = Math.sqrt(1 - u * u);
+      this.pos.set([p.x, p.y, p.z], i * 3);
+      this.vel.set([Math.cos(a) * q * s, Math.abs(u) * s + up, Math.sin(a) * q * s], i * 3);
+      this.life[i] = 0.8 + Math.random() * 0.6;
+      const w = Math.random(); this.col.set([c.r + (1 - c.r) * w * 0.5, c.g + (1 - c.g) * w * 0.5, c.b + (1 - c.b) * w * 0.5], i * 3);
+    }
+  }
+  update(dt) {
+    let any = false;
+    for (let i = 0; i < this.max; i++) {
+      if (this.life[i] <= 0) continue;
+      any = true;
+      this.life[i] -= dt;
+      this.vel[i * 3 + 1] -= 2.2 * dt;
+      for (let j = 0; j < 3; j++) { this.vel[i * 3 + j] *= 1 - dt * 1.2; this.pos[i * 3 + j] += this.vel[i * 3 + j] * dt; }
+    }
+    if (any || this.dirty) {
+      this.points.geometry.attributes.position.needsUpdate = true; this.points.geometry.attributes.aLife.needsUpdate = true;
+      this.points.geometry.attributes.aColor.needsUpdate = true;
+    }
+    this.dirty = any;
+  }
+}
+
+// ---------- 合成的小音效 ----------
+let ac = null, master = null;
+function audio() {
+  if (!ac) {
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return null;
+    ac = new A(); master = ac.createGain(); master.gain.value = 0.5; master.connect(ac.destination);
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function tone(f, t0, dur, { type = 'sine', vol = 0.2, attack = 0.005, partials = null } = {}) {
+  const g = ac.createGain(); g.connect(master);
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+  for (const [m, v] of partials || [[1, 1]]) {
+    const o = ac.createOscillator(), og = ac.createGain(); o.type = type; o.frequency.value = f * m; og.gain.value = v;
+    o.connect(og); og.connect(g); o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+}
+const NOTE = { C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392, A4: 440, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880, C6: 1046.5 };
+// 《铃儿响叮当》副歌（1857 年的老歌，公有领域），八音盒音色：高八度、带金属泛音
+const JINGLE = 'E5 E5 E5- E5 E5 E5- E5 G5 C5 D5 E5-- F5 F5 F5 F5 F5 E5 E5 E5 E5 D5 D5 E5 D5- G5-';
+const sfx = {
+  musicBox() {
+    if (!audio()) return 0;
+    let t = ac.currentTime + 0.05; const beat = 0.24;
+    for (const tok of JINGLE.split(' ')) {
+      const n = tok.replace(/-/g, ''), len = 1 + (tok.length - n.length);
+      tone(NOTE[n] * 2, t, 1.6, { vol: 0.12, partials: [[1, 1], [2.76, 0.25], [5.4, 0.08]] });
+      t += beat * len;
+    }
+    return t - ac.currentTime;
+  },
+  whistle() {
+    if (!audio()) return;
+    const t = ac.currentTime + 0.02;
+    for (const [f, d] of [[620, 0], [740, 0], [930, 0]]) {
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(f * 0.96, t); o.frequency.linearRampToValueAtTime(f, t + 0.08);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.06, t + 0.06); g.gain.setValueAtTime(0.06, t + 0.5); g.gain.linearRampToValueAtTime(0, t + 0.75 + d);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.8);
+    }
+  },
+  chime() { if (!audio()) return; const t = ac.currentTime + 0.02; [NOTE.C6, NOTE.G5 * 2, NOTE.E5 * 2].forEach((f, i) => tone(f, t + i * 0.07, 1.2, { vol: 0.08, partials: [[1, 1], [2.4, 0.2]] })); },
+  pop() { if (!audio()) return; const t = ac.currentTime + 0.01; const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(220, t + 0.15);
+    g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.2); },
+  click() { if (!audio()) return; const t = ac.currentTime + 0.01; tone(1800, t, 0.05, { type: 'square', vol: 0.03 }); tone(900, t + 0.03, 0.05, { type: 'square', vol: 0.02 }); },
+  whoosh() {
+    if (!audio()) return;
+    const t = ac.currentTime + 0.01, n = ac.sampleRate * 0.8, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0.25;
+    s.connect(f); f.connect(g); g.connect(master); s.start(t);
+  },
+};
+
+// ---------- 找被点的物体 ----------
+class Interact {
+  constructor() { this.burst = new Burst(); this.hovered = null; this.lastHover = 0; }
+  // root 里所有看得见、带 tap 的物体
+  targets(root) {
+    const out = [];
+    if (!root) return out;
+    const visit = (o) => { if (!o.visible) return; if (o.userData.tap) out.push(o); for (const c of o.children) visit(c); };
+    visit(root);
+    return out;
+  }
+  hit(root, x, y, camera) {
+    const ts = this.targets(root);
+    if (!ts.length) return null;
+    ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    for (const h of ray.intersectObjects(ts, true)) {
+      let o = h.object, ok = true;
+      for (let p = o; p; p = p.parent) if (!p.visible && !p.userData.hitBox) { ok = false; break; }
+      if (!ok || h.object.isPoints || h.object.isLine) continue;
+      while (o && !o.userData.tap) o = o.parent;
+      if (o) return { obj: o, point: h.point };
+    }
+    return null;
+  }
+  tap(root, x, y, camera, ctx) {
+    const h = this.hit(root, x, y, camera);
+    if (!h) return false;
+    h.obj.userData.tap(ctx, h.point);
+    return true;
+  }
+  // 鼠标移上去：鼠标变成小手、物体稍微放大一点
+  hover(root, x, y, camera, el) {
+    const now = performance.now();
+    if (now - this.lastHover < 90) return;
+    this.lastHover = now;
+    const h = root ? this.hit(root, x, y, camera) : null, o = h ? h.obj : null;
+    if (o === this.hovered) return;
+    this.hovered = o;
+    el.style.cursor = o ? 'pointer' : '';
+  }
+  update(dt) {
+    for (let i = tweens.length - 1; i >= 0; i--) {
+      const w = tweens[i]; w.t = Math.min(1, w.t + dt / w.dur); w.fn(w.t);
+      if (w.t >= 1) { tweens.splice(i, 1); w.done?.(); }
+    }
+    this.burst.update(dt);
+  }
+  // 每帧：悬停的物体慢慢放大，其它的慢慢还原
+  pulse(root, dt) {
+    const set = this.pulsing ??= new Set();
+    if (this.hovered && !this.hovered.userData.noPulse) set.add(this.hovered);
+    for (const o of set) {
+      const s0 = o.userData.baseScale ??= o.scale.clone(), k = o === this.hovered ? (o.userData.hoverK || 1.06) : 1;
+      o.userData.pk = (o.userData.pk ?? 1) + (k - (o.userData.pk ?? 1)) * Math.min(1, dt * 10);
+      o.scale.copy(s0).multiplyScalar(o.userData.pk);
+      if (k === 1 && Math.abs(o.userData.pk - 1) < 1e-3) { o.scale.copy(s0); o.userData.pk = 1; set.delete(o); }
+    }
+  }
+}
+
+// 常用的几种反应
+function hop(o, height = 0.4, dur = 0.55, sound = true) {
+  if (o.userData.busy) return;
+  o.userData.busy = true;
+  const y0 = o.position.y, ry = o.rotation.y;
+  if (sound) sfx.pop();
+  tween(dur, (t) => {
+    o.position.y = y0 + ease.hop(t) * height;
+    o.rotation.y = ry + Math.sin(t * Math.PI * 2) * 0.25;
+  }, () => { o.position.y = y0; o.rotation.y = ry; o.userData.busy = false; });
+}
+function wiggle(o, amt = 0.25, dur = 0.7) {
+  if (o.userData.busy) return;
+  o.userData.busy = true;
+  const rz = o.rotation.z;
+  sfx.pop();
+  tween(dur, (t) => { o.rotation.z = rz + Math.sin(t * Math.PI * 5) * amt * (1 - t); }, () => { o.rotation.z = rz; o.userData.busy = false; });
+}
+
+return { tween, ease, sfx, Interact, hop, wiggle };
+})();
+
 const __calendar_js = (() => {
 
 // 由 tools/gen-calendar.mjs 生成，请勿手改。日期为 "月-日"。
@@ -1912,6 +2110,7 @@ return { ONLINE, placeModel, photoTex };
 
 const __room_js = (() => {
 const { placeModel, photoTex, ONLINE } = __models_js;
+const { tween, ease, sfx, hop, wiggle } = __interact_js;
 const { FLOOR, C, PB, envUniforms, fire, bulb, TEX, artTex, std, glow, box, roundBox, cyl, sphere, picture, mergeStatic } = __scenekit_js;
 // 温暖小屋：明亮、满满当当的冬日客厅。奶油色墙纸、白色护墙板、浅色木地板，灯都开着，
 // 书架、沙发、扶手椅、地毯、挂画墙、绿植、小火车、猫……炉火和树也会照亮周围。节日摆设在 props.js 里按主题换。
@@ -2109,6 +2308,93 @@ function train(R) {
   return { group: g, cars, R };
 }
 
+
+// ---------- 地上的小东西 ----------
+function rockingHorse() {
+  const g = new THREE.Group(), wood = std('#c8b494', { roughness: 0.6 }), red = std('#b01a24', { roughness: 0.45 }), dark = std('#5a3a22', { roughness: 0.7 }), gold = std('#d8a84a', { metalness: 0.6, roughness: 0.3 });
+  const horse = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.05, 6, 40, 1.4), red); r.rotation.z = Math.PI + (Math.PI - 1.4) / 2 + 0.0; r.position.set(0, 1.62, s * 0.28);
+    r.rotation.set(0, 0, -Math.PI / 2 - 0.7); horse.add(r);
+  }
+  for (const x of [-0.75, 0.75]) horse.add(box(0.08, 0.06, 0.6, red, x, 0.17, 0));
+  const body = roundBox(1.05, 0.42, 0.36, 0.15, wood); body.position.set(0, 0.95, 0); horse.add(body);
+  for (const [x, z] of [[-0.38, -0.12], [-0.38, 0.12], [0.38, -0.12], [0.38, 0.12]]) { const l = cyl(0.06, 0.05, 0.72, wood, 8); l.position.set(x, 0.52, z); l.rotation.z = x > 0 ? -0.18 : 0.18; horse.add(l); }
+  const neck = roundBox(0.28, 0.6, 0.26, 0.1, wood); neck.position.set(0.5, 1.28, 0); neck.rotation.z = -0.45; horse.add(neck);
+  const head = roundBox(0.48, 0.26, 0.24, 0.1, wood); head.position.set(0.74, 1.52, 0); head.rotation.z = -0.35; horse.add(head);
+  const mane = roundBox(0.12, 0.6, 0.1, 0.04, dark); mane.position.set(0.4, 1.4, 0); mane.rotation.z = -0.45; horse.add(mane);
+  const tail = cyl(0.05, 0.02, 0.45, dark, 6); tail.position.set(-0.6, 0.9, 0); tail.rotation.z = 0.9; horse.add(tail);
+  const saddle = roundBox(0.4, 0.06, 0.4, 0.02, red); saddle.position.set(-0.05, 1.18, 0); horse.add(saddle);
+  for (const s of [-1, 1]) { const e = sphere(0.03, std('#1a1010'), 6); e.position.set(0.82, 1.58, s * 0.12); horse.add(e); }
+  const handle = cyl(0.02, 0.02, 0.5, gold, 6); handle.rotation.x = Math.PI / 2; handle.position.set(0.62, 1.55, 0); horse.add(handle);
+  g.add(horse); g.userData.horse = horse;
+  return g;
+}
+function logBasket() {
+  const g = new THREE.Group(), wick = std('#8a6238', { roughness: 0.95 });
+  const b = cyl(0.62, 0.5, 0.7, wick, 20); b.position.y = 0.35; g.add(b);
+  for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.5 + i * 0.035, 0.025, 4, 24), std('#6a4826', { roughness: 1 })); r.rotation.x = Math.PI / 2; r.position.y = 0.1 + i * 0.18; g.add(r); }
+  const bark = std('#5a3c28', { roughness: 1 }), cut = std('#c8a070', { roughness: 0.9 });
+  for (let i = 0; i < 7; i++) {
+    const l = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 1.0, 8), [bark, cut, cut]);
+    l.position.set((i % 3 - 1) * 0.2 + (Math.random() - 0.5) * 0.06, 0.75 + Math.floor(i / 3) * 0.16, (Math.random() - 0.5) * 0.3); l.rotation.set(Math.PI / 2 + (Math.random() - 0.5) * 0.3, 0, (Math.random() - 0.5) * 0.4 + Math.PI / 2 * (i % 2)); g.add(l);
+  }
+  const cone = std('#6a4428', { roughness: 0.9 });
+  for (const [x, z] of [[0.85, 0.2], [0.95, -0.2], [0.7, 0.45]]) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.2, 8), cone); c.position.set(x, 0.08, z); c.rotation.z = Math.PI / 2; g.add(c); }
+  return g;
+}
+function blanketBasket() {
+  const g = new THREE.Group(), wick = std('#c8a878', { roughness: 0.95 });
+  const b = cyl(0.55, 0.48, 0.75, wick, 20); b.position.y = 0.37; g.add(b);
+  const k = std('#b8303a', { roughness: 1 }), k2 = std('#efe6d6', { roughness: 1 });
+  const bl = roundBox(0.9, 0.25, 0.8, 0.12, k); bl.position.set(0, 0.8, 0); bl.rotation.z = 0.2; g.add(bl);
+  const fold = roundBox(0.5, 0.9, 0.12, 0.05, k); fold.position.set(0.5, 0.55, 0.1); fold.rotation.z = -0.15; g.add(fold);
+  for (let i = 0; i < 3; i++) g.add(box(0.52, 0.04, 0.13, k2, 0.5, 0.25 + i * 0.25, 0.11));
+  return g;
+}
+function slippers() {
+  const g = new THREE.Group(), m = std('#d8c8b0', { roughness: 1 }), fur = std('#f4efe6', { roughness: 1 });
+  for (const s of [-1, 1]) {
+    const sole = roundBox(0.28, 0.08, 0.6, 0.04, m); sole.position.set(s * 0.2, 0.04, s * 0.05); sole.rotation.y = s * 0.15;
+    const top = sphere(0.16, fur, 10); top.scale.set(1, 0.6, 1.2); top.position.set(s * 0.2, 0.1, s * 0.05 + 0.15);
+    g.add(sole, top);
+  }
+  return g;
+}
+function bookStack(n = 5) {
+  const g = new THREE.Group(); let y = 0;
+  const cols = ['#6a1418', '#1f3a2a', '#d8ccb0', '#2a3a5a', '#8a5a2a', '#4a2a4a'];
+  for (let i = 0; i < n; i++) {
+    const h = 0.1 + Math.random() * 0.06, w = 0.7 + Math.random() * 0.25, d = 0.5 + Math.random() * 0.15;
+    const b = box(w, h, d, std(cols[i % cols.length], { roughness: 0.8 })); b.position.y = y + h / 2; b.rotation.y = (Math.random() - 0.5) * 0.5; g.add(b);
+    const pg = box(w - 0.04, h * 0.8, d - 0.06, std('#efe4cc', { roughness: 0.9 })); pg.position.set(0.02, y + h / 2, 0); pg.rotation.y = b.rotation.y; g.add(pg);
+    y += h;
+  }
+  return g;
+}
+function floorLantern(pb, x, z) {
+  const g = new THREE.Group(), metal = std('#2a2420', { metalness: 0.5, roughness: 0.4 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: C('#fff4e0'), roughness: 0.05, transmission: 0.9, thickness: 0.05, transparent: true, opacity: 0.25 });
+  g.add(box(0.5, 0.06, 0.5, metal, 0, 0.03, 0), box(0.54, 0.06, 0.54, metal, 0, 0.9, 0));
+  for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) g.add(box(0.04, 0.86, 0.04, metal, a * 0.23, 0.46, b * 0.23));
+  const gl = box(0.44, 0.82, 0.44, glass, 0, 0.46, 0); g.add(gl);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.25, 4), metal); roof.position.y = 1.05; roof.rotation.y = Math.PI / 4; g.add(roof);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.015, 6, 12), metal); ring.position.y = 1.24; g.add(ring);
+  const cnd = cyl(0.08, 0.08, 0.32, std('#f4ead8', { roughness: 0.6 }), 12); cnd.position.y = 0.22; g.add(cnd);
+  g.position.set(x, FLOOR, z);
+  for (let i = 0; i < 22; i++) pb.add(x + (Math.random() - 0.5) * 0.04, FLOOR + 0.43 + Math.random() * 0.08, z, C(Math.random() < 0.5 ? '#fff0b0' : '#ffb040'), 0.07, 2);
+  pb.add(x, FLOOR + 0.5, z, C('#ffa040').multiplyScalar(0.3), 1.6, 5);
+  return g;
+}
+function sleepingCat() {
+  const c = cat(); c.scale.setScalar(1.15);
+  const g = new THREE.Group(); g.add(c);
+  const bed = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.2, 10, 28), std('#7a8a6a', { roughness: 1 })); bed.rotation.x = Math.PI / 2; bed.position.y = 0.12; g.add(bed);
+  const cush = cyl(0.6, 0.6, 0.12, std('#d8ccb0', { roughness: 1 }), 24); cush.position.y = 0.06; g.add(cush);
+  c.position.set(-0.15, 0.08, -0.1);
+  return g;
+}
+
 // 假的环境光遮蔽：家具下面一团柔和的影子、墙角一道渐暗
 let blobTex = null, edgeTex = null;
 function softTex(radial) {
@@ -2273,6 +2559,7 @@ function buildRoom(u, small, portrait) {
   for (let i = 0; i < (small ? 160 : 300); i++) pb.add(WX + (rand() - 0.5) * WW * 1.4, rand() * WH * 1.5, WALL_Z - 1.2 - rand() * 2, C('#ffffff').multiplyScalar(0.5 + rand() * 0.4), 0.05 + rand() * 0.05, 4);
   const snowBox = new THREE.Vector4(WX - WW * 0.75, WX + WW * 0.75, WY + WH * 0.8, WH * 1.5);
   const velvet = new THREE.MeshPhysicalMaterial({ color: C('#6a0c14'), roughness: 0.75, sheen: 1, sheenColor: C('#ff4a5a'), sheenRoughness: 0.4, side: THREE.DoubleSide });
+  const curtains = [];
   for (const s of [-1, 1]) {
     const cw = 1.6, ch = WH + 2.2, geo = new THREE.PlaneGeometry(cw, ch, 40, 16), p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -2283,6 +2570,7 @@ function buildRoom(u, small, portrait) {
     }
     geo.computeVertexNormals();
     const c = new THREE.Mesh(geo, velvet); c.position.set(WX + s * (ar + 1.0), WY + 0.5, WALL_Z + 0.3); g.add(c);
+    c.userData.keep = true; c.userData.noPulse = true; curtains.push([c, s]);
     const tie = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 6, 16), std('#c9a24a', { metalness: 0.5, roughness: 0.35 }));
     tie.position.set(WX + s * (ar + 1.0) + s * 0.1, WY + 0.5 - ch / 2 + ch * 0.35, WALL_Z + 0.42); tie.rotation.x = Math.PI / 2; g.add(tie);
   }
@@ -2371,11 +2659,11 @@ function buildRoom(u, small, portrait) {
   else { const sl = tableLamp(pb); sl.position.y = 1.34; side.add(sl); }
   const sideX = cx + (portrait ? 1.3 : 1.7), sideZ = cz - (portrait ? 1.5 : 1.6);
   side.position.set(sideX, FLOOR, sideZ); g.add(side);
-  pb.add(sideX, FLOOR + 2.5, sideZ, C('#ffb060').multiplyScalar(0.3), 2.0, 5);
+  const pbLampA = new PB(); pbLampA.add(sideX, FLOOR + 2.5, sideZ, C('#ffb060').multiplyScalar(0.3), 2.0, 5);
   // 落地灯：书架旁，褶皱灯罩
   const flX = portrait ? -SIDE_X + 6.2 : -SIDE_X + 4.4, flZ = WALL_Z + 2.0;
   const fl = floorLamp(); fl.position.set(flX, FLOOR, flZ); g.add(fl);
-  pb.add(flX, FLOOR + 4.4, flZ, C('#ffb060').multiplyScalar(0.4), 3.0, 5);
+  const pbLampB = new PB(); pbLampB.add(flX, FLOOR + 4.4, flZ, C('#ffb060').multiplyScalar(0.4), 3.0, 5);
 
   // ---------- 绿植、泰迪熊、脚凳 ----------
   const figPos = new THREE.Vector3(portrait ? 6.5 : WX + WW / 2 + 2.8, FLOOR, WALL_Z + 1.6);
@@ -2385,6 +2673,17 @@ function buildRoom(u, small, portrait) {
   const bear2 = teddy('#c89a62'); bear2.position.set(WX + 1.1, FLOOR + wb + 0.05, WALL_Z + 0.25); bear2.rotation.y = -0.3; bear2.scale.setScalar(0.9); g.add(bear2);
   if (ONLINE) placeModel(g, 'SpecularSilkPouf', { pos: new THREE.Vector3(cx - 1.6, FLOOR, cz + 1.4), size: 1.3, by: 'w' });
   const tr = train(4.7); g.add(tr.group);
+  // ---------- 地上补的东西：柴筐、摇马、睡觉的猫、毯篮、拖鞋、书、地灯 ----------
+  const px = (x) => (portrait ? x * 0.62 : x);
+  const logs = logBasket(); logs.position.set(FX + FW / 2 + 0.35, FLOOR, WALL_Z + 2.4); logs.rotation.y = 0.4; g.add(logs);
+  const horse = rockingHorse(); horse.position.set(px(5.4), FLOOR, -2.6); horse.rotation.y = -0.35; g.add(horse);
+  const kitty = sleepingCat(); kitty.position.set(px(6.4), FLOOR, 3.7); kitty.rotation.y = 2.6; g.add(kitty);
+  const bb = blanketBasket(); bb.position.set(portrait ? sx + 1.6 : sx + 1.5, FLOOR, portrait ? sz - 1.6 : sz - 1.9); g.add(bb);
+  const sl = slippers(); sl.position.set(portrait ? -3.2 : -4.4, FLOOR, portrait ? 6.0 : 5.6); sl.rotation.y = 0.5; g.add(sl);
+  const books = bookStack(6); books.position.set(px(7.6), FLOOR, -1.0); g.add(books);
+  const books2 = bookStack(3); books2.position.set(px(7.9), FLOOR, -0.2); books2.rotation.y = 0.8; g.add(books2);
+  const lantA = floorLantern(pb, px(4.2), -4.8), lantB = floorLantern(pb, FX + FW / 2 + 1.4, WALL_Z + 3.6); g.add(lantA, lantB);
+  for (const o of [logs, horse, kitty, bb, sl, books, books2, lantA, lantB]) o.userData.keep = true;
   for (let i = 0; i < (small ? 100 : 200); i++) pb.add((rand() - 0.5) * 22, FLOOR + rand() * 9, WALL_Z + 1 + rand() * 12, C('#ffd0a0').multiplyScalar(0.18), 0.035, 1);
 
   // ---------- 灯光：夜里，炉火、落地灯、台灯、树各照亮一圈 ----------
@@ -2440,10 +2739,12 @@ function buildRoom(u, small, portrait) {
   const daylight = (day, dusk, dimK) => {
     const lit = Math.max(day, dusk);
     moon.color.copy(nightCol).lerp(dayCol, day).lerp(duskCol, dusk);
-    moon.intensity = (0.5 + day * 2.0 + dusk * 2.2) * dimK;
+    moon.intensity = (0.5 + day * 1.2 + dusk * 1.8) * dimK;
     hemi.color.copy(hemiSkyN).lerp(hemiSkyD, day); hemi.groundColor.copy(hemiGrN).lerp(hemiGrD, day);
-    hemi.intensity = (0.22 + day * 0.9 + dusk * 0.35) * dimK;
+    hemi.intensity = (0.22 + day * 0.6 + dusk * 0.3) * dimK;
     for (const l of [lampA, lampB, picLight]) l.intensity *= 1 - 0.7 * day;
+    for (const k in sw) swCur[k] += (sw[k] - swCur[k]) * 0.2;
+    lampA.intensity *= swCur.lampA; lampB.intensity *= swCur.lampB;
     treeLight.intensity *= 1 - 0.4 * day;
     if (Math.abs(day - lastK[0]) + Math.abs(dusk - lastK[1]) > 0.01) {
       lastK[0] = day; lastK[1] = dusk;
@@ -2474,6 +2775,52 @@ function buildRoom(u, small, portrait) {
     put(blob(1.4, 1.4, 0.5), 3.6, F, 4.6);
   }
 
+  // ---------- 能点的东西 ----------
+  const sw = { lampA: 1, lampB: 1 }, swCur = { lampA: 1, lampB: 1 };
+  const haloA = pbLampA.build(envUniforms(u)), haloB = pbLampB.build(envUniforms(u)); g.add(haloA, haloB);
+  const shadeMats = []; fl.traverse((o) => { if (o.material?.emissive) shadeMats.push([o.material, o.material.emissiveIntensity]); });
+  const lampTap = (key, halo, mats) => () => {
+    sw[key] = sw[key] ? 0 : 1; sfx.click();
+    halo.visible = !!sw[key];
+    for (const [m, e] of mats) m.emissiveIntensity = sw[key] ? e : 0.02;
+  };
+  side.userData.keep = true; side.userData.tap = lampTap('lampA', haloA, []);
+  fl.userData.keep = true; fl.userData.tap = lampTap('lampB', haloB, shadeMats);
+  // 壁炉：炉口前放一个看不见的“按钮”
+  const fireBtn = new THREE.Mesh(new THREE.BoxGeometry(ow, oh, 0.6), new THREE.MeshBasicMaterial({ visible: false }));
+  fireBtn.position.set(FX, FLOOR + oh / 2, fz + 0.4); fireBtn.userData.keep = true; fireBtn.userData.noPulse = true;
+  fireBtn.userData.tap = (ctx) => {
+    const on = ctx.scenes.toggleFire();
+    if (on) { sfx.whoosh(); for (let i = 0; i < 3; i++) setTimeout(() => ctx.burst.emit(new THREE.Vector3(FX, FLOOR + 0.6, fz + 0.5), 60, '#ffa040', 2.2, 2.5), i * 120); }
+    else sfx.whoosh();
+  };
+  g.add(fireBtn);
+  // 窗帘：拉上 / 拉开（白天拉上，阳光也会被挡住）
+  let closed = false;
+  for (const [c] of curtains) c.userData.tap = () => {
+    closed = !closed; sfx.whoosh();
+    for (const [cc, s] of curtains) {
+      const x0 = cc.position.x, x1 = WX + s * (closed ? ar * 0.5 : ar + 1.0), k0 = cc.scale.x, k1 = closed ? 1.3 : 1;
+      tween(0.9, (t) => { const e = ease.inOut(t); cc.position.x = x0 + (x1 - x0) * e; cc.scale.x = k0 + (k1 - k0) * e; });
+    }
+  };
+  // 熊、猫、摇马：蹦一下、摇一摇
+  for (const b of [bear1, bear2]) { b.userData.keep = true; b.userData.tap = () => hop(b, 0.35); }
+  kitty.userData.tap = () => {
+    if (kitty.userData.busy) return;
+    kitty.userData.busy = true; sfx.pop();
+    const c = kitty.children[0], s0 = c.scale.y;
+    tween(1.2, (t) => { c.scale.y = s0 * (1 + 0.12 * Math.sin(t * Math.PI * 4) * (1 - t)); c.rotation.y = Math.sin(t * Math.PI * 2) * 0.15; }, () => { c.scale.y = s0; c.rotation.y = 0; kitty.userData.busy = false; });
+  };
+  horse.userData.tap = () => {
+    const hz = horse.userData.horse;
+    if (horse.userData.busy) return;
+    horse.userData.busy = true; sfx.pop();
+    tween(2.4, (t) => { hz.rotation.z = Math.sin(t * Math.PI * 6) * 0.18 * (1 - t); }, () => { hz.rotation.z = 0; horse.userData.busy = false; });
+  };
+  // 小火车：点一下停 / 开，开动时鸣笛
+  tr.cars.userData.noPulse = true;
+  tr.cars.userData.tap = (ctx) => { const go = ctx.scenes.toggleTrain(); if (go) sfx.whistle(); else sfx.click(); };
   mergeStatic(g);
   g.traverse((o) => { if (o.isMesh && !o.material.transparent && !o.material.isShaderMaterial) { o.castShadow = true; o.receiveShadow = true; } });
   floor.castShadow = false; rug.castShadow = false; sky.castShadow = false;
@@ -2492,6 +2839,7 @@ return { roomLayout, plant, teddy, buildRoom };
 
 const __props_js = (() => {
 const { plant } = __room_js;
+const { tween, ease, sfx, hop } = __interact_js;
 const { FLOOR, C, PB, envUniforms, bulb, std, glow, box, roundBox, cyl, sphere, picture, canvasTex } = __scenekit_js;
 // 小屋里的节日摆设：每个主题一套，换主题时整套换掉。
 // 圣诞：袜子、松枝花环、灯串、礼盒、蜡烛；春节：灯笼、春联、福字、鞭炮、橘子红包；中秋：月饼、兔子灯、桂花……
@@ -2511,7 +2859,7 @@ function candyCane(h = 0.9) {                 // 红白拐杖糖：螺旋条纹�
   return new THREE.Mesh(new THREE.TubeGeometry(path, 40, h * 0.045, 10), m);
 }
 function plushSnowman(s = 1) {                // 毛绒雪人：两团白、红围巾、黑纽扣、橙鼻子
-  const g = new THREE.Group(), fur = std('#f4f1ec', { roughness: 1 });
+  const g = new THREE.Group(), fur = std('#d8d4cc', { roughness: 1 });
   const b = sphere(0.42 * s, fur, 20); b.position.y = 0.4 * s; b.scale.y = 0.92;
   const h = sphere(0.3 * s, fur, 20); h.position.y = 0.98 * s;
   const sc = new THREE.Mesh(new THREE.TorusGeometry(0.25 * s, 0.07 * s, 8, 20), std('#b0141c', { roughness: 1 })); sc.rotation.x = Math.PI / 2; sc.position.y = 0.74 * s;
@@ -2525,7 +2873,8 @@ function plushSnowman(s = 1) {                // 毛绒雪人：两团白、红�
   return g;
 }
 function carousel(pb, s = 1) {                // 旋转木马八音盒：金顶红棚，小马，顶上一圈灯
-  const g = new THREE.Group(), gold = std('#d8a84a', { metalness: 0.7, roughness: 0.3 }), cream = std('#f2e6d0', { roughness: 0.5 });
+  const root = new THREE.Group(), g = new THREE.Group(), gold = std('#d8a84a', { metalness: 0.5, roughness: 0.5 }), cream = std('#f2e6d0', { roughness: 0.5 });
+  root.add(g); root.userData.spin = g;
   const base = cyl(0.55 * s, 0.6 * s, 0.16 * s, std('#7a1018', { roughness: 0.5 }), 32); base.position.y = 0.08 * s;
   const deck = cyl(0.5 * s, 0.5 * s, 0.05 * s, gold, 32); deck.position.y = 0.18 * s;
   const pole = cyl(0.05 * s, 0.05 * s, 0.9 * s, gold, 10); pole.position.y = 0.6 * s;
@@ -2538,10 +2887,11 @@ function carousel(pb, s = 1) {                // 旋转木马八音盒：金顶�
     const rod = cyl(0.012 * s, 0.012 * s, 0.82 * s, gold, 6); rod.position.set(x, 0.6 * s, z); g.add(rod);
     const horse = box(0.08 * s, 0.12 * s, 0.22 * s, cream); horse.position.set(x, 0.5 * s + (i % 2) * 0.08 * s, z); horse.rotation.y = -a; g.add(horse);
     const head = box(0.06 * s, 0.12 * s, 0.07 * s, cream); head.position.set(x - Math.sin(a) * 0.1 * s, 0.6 * s + (i % 2) * 0.08 * s, z + Math.cos(a) * 0.1 * s); head.rotation.y = -a; g.add(head);
+    horse.userData.bob = horse.position.y; head.userData.bob = head.position.y;
   }
-  g.userData.bulbs = [];
-  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; g.userData.bulbs.push([Math.cos(a) * 0.62 * s, 1.0 * s, Math.sin(a) * 0.62 * s]); }
-  return g;
+  root.userData.bulbs = [];
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; root.userData.bulbs.push([Math.cos(a) * 0.62 * s, 1.0 * s, Math.sin(a) * 0.62 * s]); }
+  return root;
 }
 function catenary(x1, y1, z1, x2, y2, z2, sag, n = 40) {
   const pts = [];
@@ -2591,14 +2941,30 @@ function gift(w, h, d, paper, ribbon, pattern = 0) {
     if (pattern === 2) for (let x = -W; x < W; x += 24) { c.save(); c.translate(x, 0); c.rotate(0.6); c.fillRect(0, -H, 8, H * 3); c.restore(); }
     if (pattern === 3) for (let y = 8; y < H; y += 32) for (let x = 8; x < W; x += 32) { c.font = '20px serif'; c.fillText('✦', x, y + 12); }
   }, { repeat: [Math.max(1, w), Math.max(1, h)] });
-  const g = new THREE.Group(), rm = std(ribbon, { roughness: 0.35, metalness: 0.15 });
-  const b = roundBox(w, h, d, 0.03, std('#ffffff', { map: tex, roughness: 0.55 })); b.position.y = h / 2; g.add(b);
-  g.add(box(w + 0.02, h + 0.02, 0.12, rm, 0, h / 2, 0));
-  g.add(box(0.12, h + 0.02, d + 0.02, rm, 0, h / 2, 0));
+  const g = new THREE.Group(), rm = std(ribbon, { roughness: 0.35, metalness: 0.15 }), pm = std('#ffffff', { map: tex, roughness: 0.55 });
+  // 盒身 + 单独的盖子（点了会弹开）
+  const bh = h * 0.84, lh = h * 0.2;
+  const b = roundBox(w, bh, d, 0.03, pm); b.position.y = bh / 2; g.add(b);
+  g.add(box(w + 0.02, bh, 0.12, rm, 0, bh / 2, 0));
+  g.add(box(0.12, bh, d + 0.02, rm, 0, bh / 2, 0));
+  const lid = new THREE.Group(); lid.position.set(0, h - lh, -d / 2 - 0.03);   // 绕后边沿翻开
+  const lb = roundBox(w + 0.06, lh, d + 0.06, 0.03, pm); lb.position.set(0, lh / 2, d / 2 + 0.03); lid.add(lb);
+  lid.add(box(w + 0.08, lh + 0.01, 0.12, rm, 0, lh / 2, d / 2 + 0.03), box(0.12, lh + 0.01, d + 0.08, rm, 0, lh / 2, d / 2 + 0.03));
   for (const s of [-1, 1]) {
     const loop = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 16), rm);
-    loop.position.set(s * 0.13, h + 0.09, 0); loop.rotation.set(0, 0, s * 0.45); loop.scale.set(1, 0.65, 1); g.add(loop);
+    loop.position.set(s * 0.13, lh + 0.09, d / 2 + 0.03); loop.rotation.set(0, 0, s * 0.45); loop.scale.set(1, 0.65, 1); lid.add(loop);
   }
+  g.add(lid);
+  // 点一下：盖子弹开、冒金光，然后随机打开一张照片；过一会儿盖子自己合上
+  g.userData.tap = (ctx) => {
+    if (g.userData.busy) return;
+    g.userData.busy = true; sfx.chime();
+    tween(0.45, (t) => { lid.rotation.x = -ease.out(t) * 1.9; lid.position.y = h - lh + ease.hop(Math.min(1, t * 1.4)) * 0.25; });
+    const p = new THREE.Vector3(0, h + 0.2, 0); g.localToWorld(p);
+    ctx.burst.emit(p, 120, '#ffd27a', 2.6, 2.2);
+    setTimeout(() => ctx.openPhoto(), 650);
+    setTimeout(() => tween(0.5, (t) => { lid.rotation.x = -1.9 * (1 - ease.inOut(t)); }, () => { lid.rotation.x = 0; lid.position.y = h - lh; g.userData.busy = false; }), 2500);
+  };
   return g;
 }
 function candle(pb, x, y, z, h = 0.6, col = '#f4ead8') {
@@ -2740,8 +3106,15 @@ const SETS = {
       }
       for (const x of [-0.18, 0.18]) { const cc = candyCane(0.55); cc.rotation.y = Math.PI; cc.rotation.z = Math.PI; cc.position.set(L.FX + x * L.FW, L.mantelY + 0.45, mZ + 0.05); g.add(cc); }
       // 毛绒雪人坐在礼盒旁，旋转木马八音盒放在茶几上
-      const sm = plushSnowman(1.1); sm.position.set(3.6, FLOOR, 3.2); sm.rotation.y = -0.5; g.add(sm);
+      const sm = plushSnowman(1.1); sm.position.set(4.3, FLOOR, 3.5); sm.rotation.y = -0.5; g.add(sm);
       const cr = carousel(pb, 0.7); cr.position.set(t.x + 0.1, t.y, t.z - 0.45); g.add(cr);
+      cr.userData.tap = () => {
+        if (cr.userData.busy) return;
+        cr.userData.busy = true;
+        const len = sfx.musicBox() || 6, spin = cr.userData.spin, ry = spin.rotation.y;
+        tween(len, (k) => { spin.rotation.y = ry + k * len * 1.2; spin.children.forEach((c, i) => { if (c.userData.bob) c.position.y = c.userData.bob + Math.sin(k * len * 4 + i) * 0.05; }); }, () => { cr.userData.busy = false; });
+      };
+      sm.userData.tap = () => hop(sm, 0.4);
       cr.updateMatrixWorld(true);
       for (const [bx, by, bz] of cr.userData.bulbs) { const v = new THREE.Vector3(bx, by, bz).applyMatrix4(cr.matrixWorld); pb.add(v.x, v.y, v.z, C('#ffd88a').multiplyScalar(0.55), 0.13, 1); }
     }
@@ -2752,7 +3125,26 @@ const SETS = {
       [1.4, 3.4, 1.1, 0.7, 0.8, '#f0e8d8', '#b0101c', 0, 0.4], [2.9, 2.2, 0.8, 1.0, 0.8, '#2a4a8a', '#e8c45a', 3, -0.3],
       [0.2, 3.7, 0.6, 0.45, 0.6, '#e8c45a', '#a8141c', 1, 0.8], [-3.3, 1.0, 0.7, 0.6, 0.7, '#6a2a5a', '#f4f0e8', 2, 0.1],
     ].slice(0, full ? 6 : 3);
+    if (full) gifts.push(      // 礼物堆成小山：再加几个小的，有的叠在大盒子上
+      [-1.9, 1.6, 0.55, 0.4, 0.5, '#c8a050', '#1f5a34', 0, 0.6], [2.2, 1.2, 0.5, 0.5, 0.5, '#a8141c', '#f4f0e8', 3, -0.5],
+      [-1.0, 3.3, 0.8, 0.5, 0.6, '#f4f0e8', '#1f5a34', 1, 0.2], [3.6, 1.4, 0.6, 0.7, 0.6, '#1f5a34', '#c8a050', 0, 0.3],
+      [-4.7, 3.5, 0.9, 0.6, 0.8, '#b8303a', '#f4f0e8', 2, -0.4]);
     for (const [x, z, w, h, d, p, r, pat, ry] of gifts) { const b = gift(w, h, d, p, r, pat); b.position.set(x, FLOOR, z); b.rotation.y = ry; g.add(b); }
+    if (full) {
+      // 叠在大礼盒上的小礼盒
+      for (const [x, z, y, w, p, r] of [[-2.6, 2.6, 0.8, 0.45, '#2a4a8a', '#e8c45a'], [2.9, 2.2, 1.0, 0.4, '#e8c45a', '#a8141c']]) { const b = gift(w, w * 0.8, w, p, r, 0); b.position.set(x, FLOOR + y, z); b.rotation.y = 0.7; g.add(b); }
+      // 散落的圣诞球、积木
+      const orn = ['#b0101c', '#e8c45a', '#2a6a4a', '#c0c8d8', '#a8141c'];
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.1 + 0.4, r = 2.4 + (i % 3) * 0.7, o = sphere(0.14 + (i % 2) * 0.04, std(orn[i % orn.length], { metalness: 0.6, roughness: 0.2 }), 14);
+        o.position.set(Math.cos(a) * r, FLOOR + 0.15, Math.sin(a) * r * 0.8 + 1.6);
+        const dr = Math.hypot(o.position.x, o.position.z); if (dr > 4.2 && dr < 5.3) continue;   // 别压在小火车轨道上
+        g.add(o);
+        o.userData.tap = () => hop(o, 0.5, 0.45);
+      }
+      const bc = ['#c8302a', '#2a5a9a', '#e8b830', '#3a8a4a'];
+      [[1.2, 5.7, 0], [1.55, 5.75, 0], [1.38, 5.7, 0.3]].forEach(([x, z, y], i) => { const b = box(0.32, 0.3, 0.32, std(bc[i], { roughness: 0.5 })); b.position.set(x, FLOOR + 0.15 + y, z); b.rotation.y = i * 0.4; g.add(b); });
+    }
   },
   lightsTop(g, pb, L, colors) {
     for (let s = 0; s < 4; s++) {
@@ -3473,6 +3865,7 @@ class SceneSet {
   setTheme(t) {
     const winter = t.fall?.kind === 'snow' || WINTERY.has(t.id), tg = this.target;
     this.themeId = t.id;
+    this.fireOverride = null;
     tg.winter = winter ? 1 : 0;
     tg.moon = ['zhongqiu', 'yuanxiao'].includes(t.id) ? 1 : 0;
     if (winter) tg.ground.set('#cfe0ff');
@@ -3481,6 +3874,9 @@ class SceneSet {
     tg.light.set('#ffe6c4').lerp(C(t.lights[0]), 0.35);
     this.applyDecor();
   }
+  // 点壁炉：灭火 / 点火；点火车：停 / 开。返回操作后的状态（true = 着了 / 开了）
+  toggleFire() { const on = (this.fireOverride ?? this.target.fire) > 0.5; this.fireOverride = on ? 0 : 1; return !on; }
+  toggleTrain() { this.trainOn = this.trainOn === false; return this.trainOn; }
   // 小屋的节日摆设：每个主题一套，第一次用到时才生成
   applyDecor() {
     const room = this.cache.room;
@@ -3516,14 +3912,16 @@ class SceneSet {
     u.uGround.value.lerp(tg.ground, k); u.uFallCol.value.lerp(tg.fall, k);
     u.uWinter.value += (tg.winter - u.uWinter.value) * k;
     u.uMoon.value += (tg.moon - u.uMoon.value) * k;
-    u.uFireFade.value += (tg.fire - u.uFireFade.value) * k;
+    u.uFireFade.value += ((this.fireOverride ?? tg.fire) - u.uFireFade.value) * k;
     const g = this.current;
     if (!g) { this.fog.density = 0; return; }
     u.uFade.value = Math.min(1, u.uFade.value + dt * 0.8);
     const { rotK = 0.6, rotMax = 0.7, lights, fog, winterOnly, tint, train, backdrop } = g.userData;
     if (backdrop && camera) backdrop(camera, viewRot, u.uProg.value);
+    this.trainV = (this.trainV ?? 1) + ((this.trainOn === false ? 0 : 1) - (this.trainV ?? 1)) * Math.min(1, dt * 1.5);
+    this.trainA = (this.trainA || 0) + dt * 0.32 * this.trainV;
     if (train) train.cars.children.forEach((car) => {
-      const a = this.t * 0.32 + car.userData.offset;
+      const a = this.trainA + car.userData.offset;
       car.position.set(Math.cos(a) * train.R, -3.75, Math.sin(a) * train.R);
       car.rotation.y = -a;
     });
@@ -4358,7 +4756,8 @@ class Polaroids {
     this.group = new THREE.Group();
     this.cards = [];
     this.lit = 0.7;
-    this.paper = new THREE.MeshStandardMaterial({ color: C3('#f2ede2'), roughness: 0.85, emissive: C3('#f2ede2'), emissiveIntensity: 0.45, transparent: true });
+    // 不受灯光影响（树里面有一盏点光源，离得太近会把相纸照成一片白），亮度按场景手调
+    this.paper = new THREE.MeshBasicMaterial({ color: C3('#f2ede2'), transparent: true });
     this.string = new THREE.LineBasicMaterial({ color: C3('#d8b870'), transparent: true, opacity: 0.8 });
   }
   // layer：PhotoLayer（用它的贴图集），items 和 layer.items 一致
@@ -4373,7 +4772,7 @@ class Polaroids {
       const map = layer.tex.clone(); map.needsUpdate = true;
       map.repeat.set(step * 0.92, step * 0.92);
       map.offset.set((i % cells) * step + step * 0.04, (cells - 1 - Math.floor(i / cells)) * step + step * 0.04);
-      const photoMat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: C3('#ffffff'), emissiveIntensity: 0.45, roughness: 0.6, transparent: true });
+      const photoMat = new THREE.MeshBasicMaterial({ map, transparent: true });
       const g = new THREE.Group(), card = new THREE.Group();
       const paper = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.74, 0.012), this.paper); paper.position.y = -0.37;
       const pic = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.52), photoMat); pic.position.set(0, -0.32, 0.008);
@@ -4393,14 +4792,14 @@ class Polaroids {
     }
   }
   // lit：场景有没有真实灯光（小屋里靠灯照亮，星空里自己微微发亮）
-  setLit(real) { this.lit = real ? 0.18 : 0.32; }
+  setLit(real) { this.lit = real ? 0.62 : 0.5; }
   update(prog, time) {
     const a = Math.max(0, 1 - prog * 2.5);
     this.group.visible = a > 0.01;
     this.paper.opacity = a; this.string.opacity = a * 0.8;
-    this.paper.emissiveIntensity = this.lit;
+    this.paper.color.set('#f2ede2').multiplyScalar(this.lit);
     for (const c of this.cards) {
-      c.photoMat.opacity = a; c.photoMat.emissiveIntensity = this.lit + 0.15;
+      c.photoMat.opacity = a; c.photoMat.color.setScalar(this.lit + 0.1);
       c.card.rotation.z = Math.sin(time * 1.1 + c.ph) * 0.06;
       c.card.rotation.x = 0.12 + Math.sin(time * 0.8 + c.ph * 2) * 0.04;
     }
@@ -4412,6 +4811,7 @@ return { MAX_ON_TREE, treeMax, batchSize, openStore, isVideoFile, isGifFile, MAX
 })();
 
 const __main_js = (() => {
+const { Interact } = __interact_js;
 const { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } = __themes_js;
 const { buildTreeData, scatterPoint, BASE } = __tree_js;
 const { Falling, Fireworks, makeMoon, makeMilkyWay } = __effects_js;
@@ -4468,6 +4868,8 @@ function panBy(dx, dy) {
 }
 
 const tree = new THREE.Group();
+const interact = new Interact();               // 小屋里能点的东西
+scene.add(interact.burst.points);
 const polaroids = new Polaroids(isSmall);   // 树上挂的拍立得
 tree.add(polaroids.group);
 scene.add(tree);
@@ -4629,7 +5031,7 @@ photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
 composer.addPass(photoPass);
 composer.addPass(new OutputPass());
-if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera };
+if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
@@ -4751,11 +5153,17 @@ const zoomedIn = () => state.scattered && camDist < fitDistance() * 0.75;
 el.addEventListener('pointerdown', (e) => {
   el.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+  if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0 };
   if (pointers.size === 2) { pinchStart = pinchSpan(); pinchMid = pinchCenter(); down = null; }
   if (!menu.hidden) closeMenu();
 });
+// 点小屋里的东西时能用到的：金光、随机打开一张照片
+const tapCtx = {
+  scenes, burst: interact.burst,
+  openPhoto() { if (allItems.length) openViewer(Math.floor(Math.random() * allItems.length), allItems); },
+};
 el.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse' && !pointers.size) interact.hover(!state.scattered && state.prog < 0.05 ? scenes.current : null, e.clientX, e.clientY, camera, el);
   const p = pointers.get(e.pointerId);
   if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -4780,9 +5188,11 @@ el.addEventListener('pointermove', (e) => {
 });
 const up = (e) => {
   pointers.delete(e.pointerId);
-  if (down && pointers.size === 0 && down.moved < 10 && performance.now() - down.t < 350) {
+  if (down && pointers.size === 0 && down.moved < 10 && e.timeStamp - down.t < 350) {
     const hit = photos.pick(e.clientX, e.clientY, camera);
-    if (hit >= 0) openViewer(hit, items); else setScattered(!state.scattered);
+    if (hit >= 0) openViewer(hit, items);
+    else if (!state.scattered && state.prog < 0.05 && interact.tap(scenes.current, e.clientX, e.clientY, camera, tapCtx)) state.lastInput = performance.now();
+    else setScattered(!state.scattered);
   }
   if (pointers.size === 0) down = null;
 };
@@ -5375,6 +5785,7 @@ function frame() {
   if (fireworks.points.visible) fireworks.update(uniforms.uTime.value, fwInv.copy(weather.quaternion).invert());
   photos.update(dt);
   polaroids.update(state.prog, uniforms.uTime.value);
+  interact.update(dt); interact.pulse(scenes.current, dt);
 
   const idle = now - state.lastInput > 2500 && !zoomedIn();
   state.targetRotY += (state.spin + (idle && !state.spin ? (reduceMotion ? 0.05 : 0.22) : 0)) * dt;

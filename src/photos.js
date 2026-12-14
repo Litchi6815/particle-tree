@@ -636,7 +636,8 @@ export class Polaroids {
     this.group = new THREE.Group();
     this.cards = [];
     this.lit = 0.7;
-    this.paper = new THREE.MeshStandardMaterial({ color: C3('#f2ede2'), roughness: 0.85, emissive: C3('#f2ede2'), emissiveIntensity: 0.45, transparent: true });
+    // 不受灯光影响（树里面有一盏点光源，离得太近会把相纸照成一片白），亮度按场景手调
+    this.paper = new THREE.MeshBasicMaterial({ color: C3('#f2ede2'), transparent: true });
     this.string = new THREE.LineBasicMaterial({ color: C3('#d8b870'), transparent: true, opacity: 0.8 });
   }
   // layer：PhotoLayer（用它的贴图集），items 和 layer.items 一致
@@ -651,7 +652,7 @@ export class Polaroids {
       const map = layer.tex.clone(); map.needsUpdate = true;
       map.repeat.set(step * 0.92, step * 0.92);
       map.offset.set((i % cells) * step + step * 0.04, (cells - 1 - Math.floor(i / cells)) * step + step * 0.04);
-      const photoMat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: C3('#ffffff'), emissiveIntensity: 0.45, roughness: 0.6, transparent: true });
+      const photoMat = new THREE.MeshBasicMaterial({ map, transparent: true });
       const g = new THREE.Group(), card = new THREE.Group();
       const paper = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.74, 0.012), this.paper); paper.position.y = -0.37;
       const pic = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.52), photoMat); pic.position.set(0, -0.32, 0.008);
@@ -671,14 +672,14 @@ export class Polaroids {
     }
   }
   // lit：场景有没有真实灯光（小屋里靠灯照亮，星空里自己微微发亮）
-  setLit(real) { this.lit = real ? 0.18 : 0.32; }
+  setLit(real) { this.lit = real ? 0.62 : 0.5; }
   update(prog, time) {
     const a = Math.max(0, 1 - prog * 2.5);
     this.group.visible = a > 0.01;
     this.paper.opacity = a; this.string.opacity = a * 0.8;
-    this.paper.emissiveIntensity = this.lit;
+    this.paper.color.set('#f2ede2').multiplyScalar(this.lit);
     for (const c of this.cards) {
-      c.photoMat.opacity = a; c.photoMat.emissiveIntensity = this.lit + 0.15;
+      c.photoMat.opacity = a; c.photoMat.color.setScalar(this.lit + 0.1);
       c.card.rotation.z = Math.sin(time * 1.1 + c.ph) * 0.06;
       c.card.rotation.x = 0.12 + Math.sin(time * 0.8 + c.ph * 2) * 0.04;
     }

@@ -2,6 +2,7 @@
 // 圣诞：袜子、松枝花环、灯串、礼盒、蜡烛；春节：灯笼、春联、福字、鞭炮、橘子红包；中秋：月饼、兔子灯、桂花……
 import * as THREE from 'three';
 import { plant } from './room.js';
+import { tween, ease, sfx, hop } from './interact.js';
 import { FLOOR, C, PB, envUniforms, bulb, std, glow, box, roundBox, cyl, sphere, picture, canvasTex } from './scenekit.js';
 
 const rand = Math.random;
@@ -19,7 +20,7 @@ function candyCane(h = 0.9) {                 // 红白拐杖糖：螺旋条纹�
   return new THREE.Mesh(new THREE.TubeGeometry(path, 40, h * 0.045, 10), m);
 }
 function plushSnowman(s = 1) {                // 毛绒雪人：两团白、红围巾、黑纽扣、橙鼻子
-  const g = new THREE.Group(), fur = std('#f4f1ec', { roughness: 1 });
+  const g = new THREE.Group(), fur = std('#d8d4cc', { roughness: 1 });
   const b = sphere(0.42 * s, fur, 20); b.position.y = 0.4 * s; b.scale.y = 0.92;
   const h = sphere(0.3 * s, fur, 20); h.position.y = 0.98 * s;
   const sc = new THREE.Mesh(new THREE.TorusGeometry(0.25 * s, 0.07 * s, 8, 20), std('#b0141c', { roughness: 1 })); sc.rotation.x = Math.PI / 2; sc.position.y = 0.74 * s;
@@ -33,7 +34,8 @@ function plushSnowman(s = 1) {                // 毛绒雪人：两团白、红�
   return g;
 }
 function carousel(pb, s = 1) {                // 旋转木马八音盒：金顶红棚，小马，顶上一圈灯
-  const g = new THREE.Group(), gold = std('#d8a84a', { metalness: 0.7, roughness: 0.3 }), cream = std('#f2e6d0', { roughness: 0.5 });
+  const root = new THREE.Group(), g = new THREE.Group(), gold = std('#d8a84a', { metalness: 0.5, roughness: 0.5 }), cream = std('#f2e6d0', { roughness: 0.5 });
+  root.add(g); root.userData.spin = g;
   const base = cyl(0.55 * s, 0.6 * s, 0.16 * s, std('#7a1018', { roughness: 0.5 }), 32); base.position.y = 0.08 * s;
   const deck = cyl(0.5 * s, 0.5 * s, 0.05 * s, gold, 32); deck.position.y = 0.18 * s;
   const pole = cyl(0.05 * s, 0.05 * s, 0.9 * s, gold, 10); pole.position.y = 0.6 * s;
@@ -46,10 +48,11 @@ function carousel(pb, s = 1) {                // 旋转木马八音盒：金顶�
     const rod = cyl(0.012 * s, 0.012 * s, 0.82 * s, gold, 6); rod.position.set(x, 0.6 * s, z); g.add(rod);
     const horse = box(0.08 * s, 0.12 * s, 0.22 * s, cream); horse.position.set(x, 0.5 * s + (i % 2) * 0.08 * s, z); horse.rotation.y = -a; g.add(horse);
     const head = box(0.06 * s, 0.12 * s, 0.07 * s, cream); head.position.set(x - Math.sin(a) * 0.1 * s, 0.6 * s + (i % 2) * 0.08 * s, z + Math.cos(a) * 0.1 * s); head.rotation.y = -a; g.add(head);
+    horse.userData.bob = horse.position.y; head.userData.bob = head.position.y;
   }
-  g.userData.bulbs = [];
-  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; g.userData.bulbs.push([Math.cos(a) * 0.62 * s, 1.0 * s, Math.sin(a) * 0.62 * s]); }
-  return g;
+  root.userData.bulbs = [];
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; root.userData.bulbs.push([Math.cos(a) * 0.62 * s, 1.0 * s, Math.sin(a) * 0.62 * s]); }
+  return root;
 }
 function catenary(x1, y1, z1, x2, y2, z2, sag, n = 40) {
   const pts = [];
@@ -99,14 +102,30 @@ function gift(w, h, d, paper, ribbon, pattern = 0) {
     if (pattern === 2) for (let x = -W; x < W; x += 24) { c.save(); c.translate(x, 0); c.rotate(0.6); c.fillRect(0, -H, 8, H * 3); c.restore(); }
     if (pattern === 3) for (let y = 8; y < H; y += 32) for (let x = 8; x < W; x += 32) { c.font = '20px serif'; c.fillText('✦', x, y + 12); }
   }, { repeat: [Math.max(1, w), Math.max(1, h)] });
-  const g = new THREE.Group(), rm = std(ribbon, { roughness: 0.35, metalness: 0.15 });
-  const b = roundBox(w, h, d, 0.03, std('#ffffff', { map: tex, roughness: 0.55 })); b.position.y = h / 2; g.add(b);
-  g.add(box(w + 0.02, h + 0.02, 0.12, rm, 0, h / 2, 0));
-  g.add(box(0.12, h + 0.02, d + 0.02, rm, 0, h / 2, 0));
+  const g = new THREE.Group(), rm = std(ribbon, { roughness: 0.35, metalness: 0.15 }), pm = std('#ffffff', { map: tex, roughness: 0.55 });
+  // 盒身 + 单独的盖子（点了会弹开）
+  const bh = h * 0.84, lh = h * 0.2;
+  const b = roundBox(w, bh, d, 0.03, pm); b.position.y = bh / 2; g.add(b);
+  g.add(box(w + 0.02, bh, 0.12, rm, 0, bh / 2, 0));
+  g.add(box(0.12, bh, d + 0.02, rm, 0, bh / 2, 0));
+  const lid = new THREE.Group(); lid.position.set(0, h - lh, -d / 2 - 0.03);   // 绕后边沿翻开
+  const lb = roundBox(w + 0.06, lh, d + 0.06, 0.03, pm); lb.position.set(0, lh / 2, d / 2 + 0.03); lid.add(lb);
+  lid.add(box(w + 0.08, lh + 0.01, 0.12, rm, 0, lh / 2, d / 2 + 0.03), box(0.12, lh + 0.01, d + 0.08, rm, 0, lh / 2, d / 2 + 0.03));
   for (const s of [-1, 1]) {
     const loop = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 16), rm);
-    loop.position.set(s * 0.13, h + 0.09, 0); loop.rotation.set(0, 0, s * 0.45); loop.scale.set(1, 0.65, 1); g.add(loop);
+    loop.position.set(s * 0.13, lh + 0.09, d / 2 + 0.03); loop.rotation.set(0, 0, s * 0.45); loop.scale.set(1, 0.65, 1); lid.add(loop);
   }
+  g.add(lid);
+  // 点一下：盖子弹开、冒金光，然后随机打开一张照片；过一会儿盖子自己合上
+  g.userData.tap = (ctx) => {
+    if (g.userData.busy) return;
+    g.userData.busy = true; sfx.chime();
+    tween(0.45, (t) => { lid.rotation.x = -ease.out(t) * 1.9; lid.position.y = h - lh + ease.hop(Math.min(1, t * 1.4)) * 0.25; });
+    const p = new THREE.Vector3(0, h + 0.2, 0); g.localToWorld(p);
+    ctx.burst.emit(p, 120, '#ffd27a', 2.6, 2.2);
+    setTimeout(() => ctx.openPhoto(), 650);
+    setTimeout(() => tween(0.5, (t) => { lid.rotation.x = -1.9 * (1 - ease.inOut(t)); }, () => { lid.rotation.x = 0; lid.position.y = h - lh; g.userData.busy = false; }), 2500);
+  };
   return g;
 }
 function candle(pb, x, y, z, h = 0.6, col = '#f4ead8') {
@@ -248,8 +267,15 @@ const SETS = {
       }
       for (const x of [-0.18, 0.18]) { const cc = candyCane(0.55); cc.rotation.y = Math.PI; cc.rotation.z = Math.PI; cc.position.set(L.FX + x * L.FW, L.mantelY + 0.45, mZ + 0.05); g.add(cc); }
       // 毛绒雪人坐在礼盒旁，旋转木马八音盒放在茶几上
-      const sm = plushSnowman(1.1); sm.position.set(3.6, FLOOR, 3.2); sm.rotation.y = -0.5; g.add(sm);
+      const sm = plushSnowman(1.1); sm.position.set(4.3, FLOOR, 3.5); sm.rotation.y = -0.5; g.add(sm);
       const cr = carousel(pb, 0.7); cr.position.set(t.x + 0.1, t.y, t.z - 0.45); g.add(cr);
+      cr.userData.tap = () => {
+        if (cr.userData.busy) return;
+        cr.userData.busy = true;
+        const len = sfx.musicBox() || 6, spin = cr.userData.spin, ry = spin.rotation.y;
+        tween(len, (k) => { spin.rotation.y = ry + k * len * 1.2; spin.children.forEach((c, i) => { if (c.userData.bob) c.position.y = c.userData.bob + Math.sin(k * len * 4 + i) * 0.05; }); }, () => { cr.userData.busy = false; });
+      };
+      sm.userData.tap = () => hop(sm, 0.4);
       cr.updateMatrixWorld(true);
       for (const [bx, by, bz] of cr.userData.bulbs) { const v = new THREE.Vector3(bx, by, bz).applyMatrix4(cr.matrixWorld); pb.add(v.x, v.y, v.z, C('#ffd88a').multiplyScalar(0.55), 0.13, 1); }
     }
@@ -260,7 +286,26 @@ const SETS = {
       [1.4, 3.4, 1.1, 0.7, 0.8, '#f0e8d8', '#b0101c', 0, 0.4], [2.9, 2.2, 0.8, 1.0, 0.8, '#2a4a8a', '#e8c45a', 3, -0.3],
       [0.2, 3.7, 0.6, 0.45, 0.6, '#e8c45a', '#a8141c', 1, 0.8], [-3.3, 1.0, 0.7, 0.6, 0.7, '#6a2a5a', '#f4f0e8', 2, 0.1],
     ].slice(0, full ? 6 : 3);
+    if (full) gifts.push(      // 礼物堆成小山：再加几个小的，有的叠在大盒子上
+      [-1.9, 1.6, 0.55, 0.4, 0.5, '#c8a050', '#1f5a34', 0, 0.6], [2.2, 1.2, 0.5, 0.5, 0.5, '#a8141c', '#f4f0e8', 3, -0.5],
+      [-1.0, 3.3, 0.8, 0.5, 0.6, '#f4f0e8', '#1f5a34', 1, 0.2], [3.6, 1.4, 0.6, 0.7, 0.6, '#1f5a34', '#c8a050', 0, 0.3],
+      [-4.7, 3.5, 0.9, 0.6, 0.8, '#b8303a', '#f4f0e8', 2, -0.4]);
     for (const [x, z, w, h, d, p, r, pat, ry] of gifts) { const b = gift(w, h, d, p, r, pat); b.position.set(x, FLOOR, z); b.rotation.y = ry; g.add(b); }
+    if (full) {
+      // 叠在大礼盒上的小礼盒
+      for (const [x, z, y, w, p, r] of [[-2.6, 2.6, 0.8, 0.45, '#2a4a8a', '#e8c45a'], [2.9, 2.2, 1.0, 0.4, '#e8c45a', '#a8141c']]) { const b = gift(w, w * 0.8, w, p, r, 0); b.position.set(x, FLOOR + y, z); b.rotation.y = 0.7; g.add(b); }
+      // 散落的圣诞球、积木
+      const orn = ['#b0101c', '#e8c45a', '#2a6a4a', '#c0c8d8', '#a8141c'];
+      for (let i = 0; i < 9; i++) {
+        const a = i * 2.1 + 0.4, r = 2.4 + (i % 3) * 0.7, o = sphere(0.14 + (i % 2) * 0.04, std(orn[i % orn.length], { metalness: 0.6, roughness: 0.2 }), 14);
+        o.position.set(Math.cos(a) * r, FLOOR + 0.15, Math.sin(a) * r * 0.8 + 1.6);
+        const dr = Math.hypot(o.position.x, o.position.z); if (dr > 4.2 && dr < 5.3) continue;   // 别压在小火车轨道上
+        g.add(o);
+        o.userData.tap = () => hop(o, 0.5, 0.45);
+      }
+      const bc = ['#c8302a', '#2a5a9a', '#e8b830', '#3a8a4a'];
+      [[1.2, 5.7, 0], [1.55, 5.75, 0], [1.38, 5.7, 0.3]].forEach(([x, z, y], i) => { const b = box(0.32, 0.3, 0.32, std(bc[i], { roughness: 0.5 })); b.position.set(x, FLOOR + 0.15 + y, z); b.rotation.y = i * 0.4; g.add(b); });
+    }
   },
   lightsTop(g, pb, L, colors) {
     for (let s = 0; s < 4; s++) {

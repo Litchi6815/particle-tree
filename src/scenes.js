@@ -70,6 +70,7 @@ export class SceneSet {
   setTheme(t) {
     const winter = t.fall?.kind === 'snow' || WINTERY.has(t.id), tg = this.target;
     this.themeId = t.id;
+    this.fireOverride = null;
     tg.winter = winter ? 1 : 0;
     tg.moon = ['zhongqiu', 'yuanxiao'].includes(t.id) ? 1 : 0;
     if (winter) tg.ground.set('#cfe0ff');
@@ -78,6 +79,9 @@ export class SceneSet {
     tg.light.set('#ffe6c4').lerp(C(t.lights[0]), 0.35);
     this.applyDecor();
   }
+  // 点壁炉：灭火 / 点火；点火车：停 / 开。返回操作后的状态（true = 着了 / 开了）
+  toggleFire() { const on = (this.fireOverride ?? this.target.fire) > 0.5; this.fireOverride = on ? 0 : 1; return !on; }
+  toggleTrain() { this.trainOn = this.trainOn === false; return this.trainOn; }
   // 小屋的节日摆设：每个主题一套，第一次用到时才生成
   applyDecor() {
     const room = this.cache.room;
@@ -113,14 +117,16 @@ export class SceneSet {
     u.uGround.value.lerp(tg.ground, k); u.uFallCol.value.lerp(tg.fall, k);
     u.uWinter.value += (tg.winter - u.uWinter.value) * k;
     u.uMoon.value += (tg.moon - u.uMoon.value) * k;
-    u.uFireFade.value += (tg.fire - u.uFireFade.value) * k;
+    u.uFireFade.value += ((this.fireOverride ?? tg.fire) - u.uFireFade.value) * k;
     const g = this.current;
     if (!g) { this.fog.density = 0; return; }
     u.uFade.value = Math.min(1, u.uFade.value + dt * 0.8);
     const { rotK = 0.6, rotMax = 0.7, lights, fog, winterOnly, tint, train, backdrop } = g.userData;
     if (backdrop && camera) backdrop(camera, viewRot, u.uProg.value);
+    this.trainV = (this.trainV ?? 1) + ((this.trainOn === false ? 0 : 1) - (this.trainV ?? 1)) * Math.min(1, dt * 1.5);
+    this.trainA = (this.trainA || 0) + dt * 0.32 * this.trainV;
     if (train) train.cars.children.forEach((car) => {
-      const a = this.t * 0.32 + car.userData.offset;
+      const a = this.trainA + car.userData.offset;
       car.position.set(Math.cos(a) * train.R, -3.75, Math.sin(a) * train.R);
       car.rotation.y = -a;
     });

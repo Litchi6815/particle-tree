@@ -2,6 +2,7 @@
 // 书架、沙发、扶手椅、地毯、挂画墙、绿植、小火车、猫……炉火和树也会照亮周围。节日摆设在 props.js 里按主题换。
 import * as THREE from 'three';
 import { placeModel, photoTex, ONLINE } from './models.js';
+import { tween, ease, sfx, hop, wiggle } from './interact.js';
 import { FLOOR, C, PB, envUniforms, fire, bulb, TEX, artTex, std, glow, box, roundBox, cyl, sphere, picture, mergeStatic } from './scenekit.js';
 
 const rand = Math.random;
@@ -197,6 +198,93 @@ function train(R) {
   return { group: g, cars, R };
 }
 
+
+// ---------- 地上的小东西 ----------
+function rockingHorse() {
+  const g = new THREE.Group(), wood = std('#c8b494', { roughness: 0.6 }), red = std('#b01a24', { roughness: 0.45 }), dark = std('#5a3a22', { roughness: 0.7 }), gold = std('#d8a84a', { metalness: 0.6, roughness: 0.3 });
+  const horse = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.05, 6, 40, 1.4), red); r.rotation.z = Math.PI + (Math.PI - 1.4) / 2 + 0.0; r.position.set(0, 1.62, s * 0.28);
+    r.rotation.set(0, 0, -Math.PI / 2 - 0.7); horse.add(r);
+  }
+  for (const x of [-0.75, 0.75]) horse.add(box(0.08, 0.06, 0.6, red, x, 0.17, 0));
+  const body = roundBox(1.05, 0.42, 0.36, 0.15, wood); body.position.set(0, 0.95, 0); horse.add(body);
+  for (const [x, z] of [[-0.38, -0.12], [-0.38, 0.12], [0.38, -0.12], [0.38, 0.12]]) { const l = cyl(0.06, 0.05, 0.72, wood, 8); l.position.set(x, 0.52, z); l.rotation.z = x > 0 ? -0.18 : 0.18; horse.add(l); }
+  const neck = roundBox(0.28, 0.6, 0.26, 0.1, wood); neck.position.set(0.5, 1.28, 0); neck.rotation.z = -0.45; horse.add(neck);
+  const head = roundBox(0.48, 0.26, 0.24, 0.1, wood); head.position.set(0.74, 1.52, 0); head.rotation.z = -0.35; horse.add(head);
+  const mane = roundBox(0.12, 0.6, 0.1, 0.04, dark); mane.position.set(0.4, 1.4, 0); mane.rotation.z = -0.45; horse.add(mane);
+  const tail = cyl(0.05, 0.02, 0.45, dark, 6); tail.position.set(-0.6, 0.9, 0); tail.rotation.z = 0.9; horse.add(tail);
+  const saddle = roundBox(0.4, 0.06, 0.4, 0.02, red); saddle.position.set(-0.05, 1.18, 0); horse.add(saddle);
+  for (const s of [-1, 1]) { const e = sphere(0.03, std('#1a1010'), 6); e.position.set(0.82, 1.58, s * 0.12); horse.add(e); }
+  const handle = cyl(0.02, 0.02, 0.5, gold, 6); handle.rotation.x = Math.PI / 2; handle.position.set(0.62, 1.55, 0); horse.add(handle);
+  g.add(horse); g.userData.horse = horse;
+  return g;
+}
+function logBasket() {
+  const g = new THREE.Group(), wick = std('#8a6238', { roughness: 0.95 });
+  const b = cyl(0.62, 0.5, 0.7, wick, 20); b.position.y = 0.35; g.add(b);
+  for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.5 + i * 0.035, 0.025, 4, 24), std('#6a4826', { roughness: 1 })); r.rotation.x = Math.PI / 2; r.position.y = 0.1 + i * 0.18; g.add(r); }
+  const bark = std('#5a3c28', { roughness: 1 }), cut = std('#c8a070', { roughness: 0.9 });
+  for (let i = 0; i < 7; i++) {
+    const l = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 1.0, 8), [bark, cut, cut]);
+    l.position.set((i % 3 - 1) * 0.2 + (Math.random() - 0.5) * 0.06, 0.75 + Math.floor(i / 3) * 0.16, (Math.random() - 0.5) * 0.3); l.rotation.set(Math.PI / 2 + (Math.random() - 0.5) * 0.3, 0, (Math.random() - 0.5) * 0.4 + Math.PI / 2 * (i % 2)); g.add(l);
+  }
+  const cone = std('#6a4428', { roughness: 0.9 });
+  for (const [x, z] of [[0.85, 0.2], [0.95, -0.2], [0.7, 0.45]]) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.2, 8), cone); c.position.set(x, 0.08, z); c.rotation.z = Math.PI / 2; g.add(c); }
+  return g;
+}
+function blanketBasket() {
+  const g = new THREE.Group(), wick = std('#c8a878', { roughness: 0.95 });
+  const b = cyl(0.55, 0.48, 0.75, wick, 20); b.position.y = 0.37; g.add(b);
+  const k = std('#b8303a', { roughness: 1 }), k2 = std('#efe6d6', { roughness: 1 });
+  const bl = roundBox(0.9, 0.25, 0.8, 0.12, k); bl.position.set(0, 0.8, 0); bl.rotation.z = 0.2; g.add(bl);
+  const fold = roundBox(0.5, 0.9, 0.12, 0.05, k); fold.position.set(0.5, 0.55, 0.1); fold.rotation.z = -0.15; g.add(fold);
+  for (let i = 0; i < 3; i++) g.add(box(0.52, 0.04, 0.13, k2, 0.5, 0.25 + i * 0.25, 0.11));
+  return g;
+}
+function slippers() {
+  const g = new THREE.Group(), m = std('#d8c8b0', { roughness: 1 }), fur = std('#f4efe6', { roughness: 1 });
+  for (const s of [-1, 1]) {
+    const sole = roundBox(0.28, 0.08, 0.6, 0.04, m); sole.position.set(s * 0.2, 0.04, s * 0.05); sole.rotation.y = s * 0.15;
+    const top = sphere(0.16, fur, 10); top.scale.set(1, 0.6, 1.2); top.position.set(s * 0.2, 0.1, s * 0.05 + 0.15);
+    g.add(sole, top);
+  }
+  return g;
+}
+function bookStack(n = 5) {
+  const g = new THREE.Group(); let y = 0;
+  const cols = ['#6a1418', '#1f3a2a', '#d8ccb0', '#2a3a5a', '#8a5a2a', '#4a2a4a'];
+  for (let i = 0; i < n; i++) {
+    const h = 0.1 + Math.random() * 0.06, w = 0.7 + Math.random() * 0.25, d = 0.5 + Math.random() * 0.15;
+    const b = box(w, h, d, std(cols[i % cols.length], { roughness: 0.8 })); b.position.y = y + h / 2; b.rotation.y = (Math.random() - 0.5) * 0.5; g.add(b);
+    const pg = box(w - 0.04, h * 0.8, d - 0.06, std('#efe4cc', { roughness: 0.9 })); pg.position.set(0.02, y + h / 2, 0); pg.rotation.y = b.rotation.y; g.add(pg);
+    y += h;
+  }
+  return g;
+}
+function floorLantern(pb, x, z) {
+  const g = new THREE.Group(), metal = std('#2a2420', { metalness: 0.5, roughness: 0.4 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: C('#fff4e0'), roughness: 0.05, transmission: 0.9, thickness: 0.05, transparent: true, opacity: 0.25 });
+  g.add(box(0.5, 0.06, 0.5, metal, 0, 0.03, 0), box(0.54, 0.06, 0.54, metal, 0, 0.9, 0));
+  for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) g.add(box(0.04, 0.86, 0.04, metal, a * 0.23, 0.46, b * 0.23));
+  const gl = box(0.44, 0.82, 0.44, glass, 0, 0.46, 0); g.add(gl);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.25, 4), metal); roof.position.y = 1.05; roof.rotation.y = Math.PI / 4; g.add(roof);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.015, 6, 12), metal); ring.position.y = 1.24; g.add(ring);
+  const cnd = cyl(0.08, 0.08, 0.32, std('#f4ead8', { roughness: 0.6 }), 12); cnd.position.y = 0.22; g.add(cnd);
+  g.position.set(x, FLOOR, z);
+  for (let i = 0; i < 22; i++) pb.add(x + (Math.random() - 0.5) * 0.04, FLOOR + 0.43 + Math.random() * 0.08, z, C(Math.random() < 0.5 ? '#fff0b0' : '#ffb040'), 0.07, 2);
+  pb.add(x, FLOOR + 0.5, z, C('#ffa040').multiplyScalar(0.3), 1.6, 5);
+  return g;
+}
+function sleepingCat() {
+  const c = cat(); c.scale.setScalar(1.15);
+  const g = new THREE.Group(); g.add(c);
+  const bed = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.2, 10, 28), std('#7a8a6a', { roughness: 1 })); bed.rotation.x = Math.PI / 2; bed.position.y = 0.12; g.add(bed);
+  const cush = cyl(0.6, 0.6, 0.12, std('#d8ccb0', { roughness: 1 }), 24); cush.position.y = 0.06; g.add(cush);
+  c.position.set(-0.15, 0.08, -0.1);
+  return g;
+}
+
 // 假的环境光遮蔽：家具下面一团柔和的影子、墙角一道渐暗
 let blobTex = null, edgeTex = null;
 function softTex(radial) {
@@ -361,6 +449,7 @@ export function buildRoom(u, small, portrait) {
   for (let i = 0; i < (small ? 160 : 300); i++) pb.add(WX + (rand() - 0.5) * WW * 1.4, rand() * WH * 1.5, WALL_Z - 1.2 - rand() * 2, C('#ffffff').multiplyScalar(0.5 + rand() * 0.4), 0.05 + rand() * 0.05, 4);
   const snowBox = new THREE.Vector4(WX - WW * 0.75, WX + WW * 0.75, WY + WH * 0.8, WH * 1.5);
   const velvet = new THREE.MeshPhysicalMaterial({ color: C('#6a0c14'), roughness: 0.75, sheen: 1, sheenColor: C('#ff4a5a'), sheenRoughness: 0.4, side: THREE.DoubleSide });
+  const curtains = [];
   for (const s of [-1, 1]) {
     const cw = 1.6, ch = WH + 2.2, geo = new THREE.PlaneGeometry(cw, ch, 40, 16), p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -371,6 +460,7 @@ export function buildRoom(u, small, portrait) {
     }
     geo.computeVertexNormals();
     const c = new THREE.Mesh(geo, velvet); c.position.set(WX + s * (ar + 1.0), WY + 0.5, WALL_Z + 0.3); g.add(c);
+    c.userData.keep = true; c.userData.noPulse = true; curtains.push([c, s]);
     const tie = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 6, 16), std('#c9a24a', { metalness: 0.5, roughness: 0.35 }));
     tie.position.set(WX + s * (ar + 1.0) + s * 0.1, WY + 0.5 - ch / 2 + ch * 0.35, WALL_Z + 0.42); tie.rotation.x = Math.PI / 2; g.add(tie);
   }
@@ -459,11 +549,11 @@ export function buildRoom(u, small, portrait) {
   else { const sl = tableLamp(pb); sl.position.y = 1.34; side.add(sl); }
   const sideX = cx + (portrait ? 1.3 : 1.7), sideZ = cz - (portrait ? 1.5 : 1.6);
   side.position.set(sideX, FLOOR, sideZ); g.add(side);
-  pb.add(sideX, FLOOR + 2.5, sideZ, C('#ffb060').multiplyScalar(0.3), 2.0, 5);
+  const pbLampA = new PB(); pbLampA.add(sideX, FLOOR + 2.5, sideZ, C('#ffb060').multiplyScalar(0.3), 2.0, 5);
   // 落地灯：书架旁，褶皱灯罩
   const flX = portrait ? -SIDE_X + 6.2 : -SIDE_X + 4.4, flZ = WALL_Z + 2.0;
   const fl = floorLamp(); fl.position.set(flX, FLOOR, flZ); g.add(fl);
-  pb.add(flX, FLOOR + 4.4, flZ, C('#ffb060').multiplyScalar(0.4), 3.0, 5);
+  const pbLampB = new PB(); pbLampB.add(flX, FLOOR + 4.4, flZ, C('#ffb060').multiplyScalar(0.4), 3.0, 5);
 
   // ---------- 绿植、泰迪熊、脚凳 ----------
   const figPos = new THREE.Vector3(portrait ? 6.5 : WX + WW / 2 + 2.8, FLOOR, WALL_Z + 1.6);
@@ -473,6 +563,17 @@ export function buildRoom(u, small, portrait) {
   const bear2 = teddy('#c89a62'); bear2.position.set(WX + 1.1, FLOOR + wb + 0.05, WALL_Z + 0.25); bear2.rotation.y = -0.3; bear2.scale.setScalar(0.9); g.add(bear2);
   if (ONLINE) placeModel(g, 'SpecularSilkPouf', { pos: new THREE.Vector3(cx - 1.6, FLOOR, cz + 1.4), size: 1.3, by: 'w' });
   const tr = train(4.7); g.add(tr.group);
+  // ---------- 地上补的东西：柴筐、摇马、睡觉的猫、毯篮、拖鞋、书、地灯 ----------
+  const px = (x) => (portrait ? x * 0.62 : x);
+  const logs = logBasket(); logs.position.set(FX + FW / 2 + 0.35, FLOOR, WALL_Z + 2.4); logs.rotation.y = 0.4; g.add(logs);
+  const horse = rockingHorse(); horse.position.set(px(5.4), FLOOR, -2.6); horse.rotation.y = -0.35; g.add(horse);
+  const kitty = sleepingCat(); kitty.position.set(px(6.4), FLOOR, 3.7); kitty.rotation.y = 2.6; g.add(kitty);
+  const bb = blanketBasket(); bb.position.set(portrait ? sx + 1.6 : sx + 1.5, FLOOR, portrait ? sz - 1.6 : sz - 1.9); g.add(bb);
+  const sl = slippers(); sl.position.set(portrait ? -3.2 : -4.4, FLOOR, portrait ? 6.0 : 5.6); sl.rotation.y = 0.5; g.add(sl);
+  const books = bookStack(6); books.position.set(px(7.6), FLOOR, -1.0); g.add(books);
+  const books2 = bookStack(3); books2.position.set(px(7.9), FLOOR, -0.2); books2.rotation.y = 0.8; g.add(books2);
+  const lantA = floorLantern(pb, px(4.2), -4.8), lantB = floorLantern(pb, FX + FW / 2 + 1.4, WALL_Z + 3.6); g.add(lantA, lantB);
+  for (const o of [logs, horse, kitty, bb, sl, books, books2, lantA, lantB]) o.userData.keep = true;
   for (let i = 0; i < (small ? 100 : 200); i++) pb.add((rand() - 0.5) * 22, FLOOR + rand() * 9, WALL_Z + 1 + rand() * 12, C('#ffd0a0').multiplyScalar(0.18), 0.035, 1);
 
   // ---------- 灯光：夜里，炉火、落地灯、台灯、树各照亮一圈 ----------
@@ -528,10 +629,12 @@ export function buildRoom(u, small, portrait) {
   const daylight = (day, dusk, dimK) => {
     const lit = Math.max(day, dusk);
     moon.color.copy(nightCol).lerp(dayCol, day).lerp(duskCol, dusk);
-    moon.intensity = (0.5 + day * 2.0 + dusk * 2.2) * dimK;
+    moon.intensity = (0.5 + day * 1.2 + dusk * 1.8) * dimK;
     hemi.color.copy(hemiSkyN).lerp(hemiSkyD, day); hemi.groundColor.copy(hemiGrN).lerp(hemiGrD, day);
-    hemi.intensity = (0.22 + day * 0.9 + dusk * 0.35) * dimK;
+    hemi.intensity = (0.22 + day * 0.6 + dusk * 0.3) * dimK;
     for (const l of [lampA, lampB, picLight]) l.intensity *= 1 - 0.7 * day;
+    for (const k in sw) swCur[k] += (sw[k] - swCur[k]) * 0.2;
+    lampA.intensity *= swCur.lampA; lampB.intensity *= swCur.lampB;
     treeLight.intensity *= 1 - 0.4 * day;
     if (Math.abs(day - lastK[0]) + Math.abs(dusk - lastK[1]) > 0.01) {
       lastK[0] = day; lastK[1] = dusk;
@@ -562,6 +665,52 @@ export function buildRoom(u, small, portrait) {
     put(blob(1.4, 1.4, 0.5), 3.6, F, 4.6);
   }
 
+  // ---------- 能点的东西 ----------
+  const sw = { lampA: 1, lampB: 1 }, swCur = { lampA: 1, lampB: 1 };
+  const haloA = pbLampA.build(envUniforms(u)), haloB = pbLampB.build(envUniforms(u)); g.add(haloA, haloB);
+  const shadeMats = []; fl.traverse((o) => { if (o.material?.emissive) shadeMats.push([o.material, o.material.emissiveIntensity]); });
+  const lampTap = (key, halo, mats) => () => {
+    sw[key] = sw[key] ? 0 : 1; sfx.click();
+    halo.visible = !!sw[key];
+    for (const [m, e] of mats) m.emissiveIntensity = sw[key] ? e : 0.02;
+  };
+  side.userData.keep = true; side.userData.tap = lampTap('lampA', haloA, []);
+  fl.userData.keep = true; fl.userData.tap = lampTap('lampB', haloB, shadeMats);
+  // 壁炉：炉口前放一个看不见的“按钮”
+  const fireBtn = new THREE.Mesh(new THREE.BoxGeometry(ow, oh, 0.6), new THREE.MeshBasicMaterial({ visible: false }));
+  fireBtn.position.set(FX, FLOOR + oh / 2, fz + 0.4); fireBtn.userData.keep = true; fireBtn.userData.noPulse = true;
+  fireBtn.userData.tap = (ctx) => {
+    const on = ctx.scenes.toggleFire();
+    if (on) { sfx.whoosh(); for (let i = 0; i < 3; i++) setTimeout(() => ctx.burst.emit(new THREE.Vector3(FX, FLOOR + 0.6, fz + 0.5), 60, '#ffa040', 2.2, 2.5), i * 120); }
+    else sfx.whoosh();
+  };
+  g.add(fireBtn);
+  // 窗帘：拉上 / 拉开（白天拉上，阳光也会被挡住）
+  let closed = false;
+  for (const [c] of curtains) c.userData.tap = () => {
+    closed = !closed; sfx.whoosh();
+    for (const [cc, s] of curtains) {
+      const x0 = cc.position.x, x1 = WX + s * (closed ? ar * 0.5 : ar + 1.0), k0 = cc.scale.x, k1 = closed ? 1.3 : 1;
+      tween(0.9, (t) => { const e = ease.inOut(t); cc.position.x = x0 + (x1 - x0) * e; cc.scale.x = k0 + (k1 - k0) * e; });
+    }
+  };
+  // 熊、猫、摇马：蹦一下、摇一摇
+  for (const b of [bear1, bear2]) { b.userData.keep = true; b.userData.tap = () => hop(b, 0.35); }
+  kitty.userData.tap = () => {
+    if (kitty.userData.busy) return;
+    kitty.userData.busy = true; sfx.pop();
+    const c = kitty.children[0], s0 = c.scale.y;
+    tween(1.2, (t) => { c.scale.y = s0 * (1 + 0.12 * Math.sin(t * Math.PI * 4) * (1 - t)); c.rotation.y = Math.sin(t * Math.PI * 2) * 0.15; }, () => { c.scale.y = s0; c.rotation.y = 0; kitty.userData.busy = false; });
+  };
+  horse.userData.tap = () => {
+    const hz = horse.userData.horse;
+    if (horse.userData.busy) return;
+    horse.userData.busy = true; sfx.pop();
+    tween(2.4, (t) => { hz.rotation.z = Math.sin(t * Math.PI * 6) * 0.18 * (1 - t); }, () => { hz.rotation.z = 0; horse.userData.busy = false; });
+  };
+  // 小火车：点一下停 / 开，开动时鸣笛
+  tr.cars.userData.noPulse = true;
+  tr.cars.userData.tap = (ctx) => { const go = ctx.scenes.toggleTrain(); if (go) sfx.whistle(); else sfx.click(); };
   mergeStatic(g);
   g.traverse((o) => { if (o.isMesh && !o.material.transparent && !o.material.isShaderMaterial) { o.castShadow = true; o.receiveShadow = true; } });
   floor.castShadow = false; rug.castShadow = false; sky.castShadow = false;
