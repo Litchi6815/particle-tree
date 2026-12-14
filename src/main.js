@@ -142,7 +142,7 @@ treeBody.visible = false;
 treeBody.renderOrder = -1;
 tree.add(treeBody);
 tree.add(new THREE.Points(treeGeo, treeMat));
-// 树在地板/冰面上的倒影：同一份粒子上下翻转，画得很淡（只在小屋、雪林里出现）
+// 树在地板/冰面上的倒影：同一份粒子上下翻转，画得很淡（只在小屋里出现）
 const reflUniforms = Object.assign({}, uniforms, { uRefl: { value: 0 } });
 const reflection = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
   uniforms: reflUniforms, vertexShader: particleVert,
@@ -176,11 +176,11 @@ lanternLayer.add(skyLanterns.points);
 moonLayer.add(moon);
 milkyLayer.add(milky);
 scene.add(weather, lanternLayer, moonLayer, milkyLayer);
-// ---------- 场景（星空 / 小屋 / 雪林） ----------
+// ---------- 场景（星空 / 小屋） ----------
 const scenes = new SceneSet(uniforms, isSmall);
 scene.add(scenes.group);
 scene.fog = scenes.fog;
-const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a', forest: '#6fdc9a' };
+const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a' };
 let roomEnv = null;
 function applyScene(id) {
   scenes.set(id);

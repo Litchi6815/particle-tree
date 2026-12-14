@@ -1,20 +1,18 @@
 // 场景：让树不再孤零零地漂在星空里。
-// 星空（默认，什么都不加）/ 温暖小屋 / 雪林。
+// 星空（默认，什么都不加）/ 温暖小屋。
 // 房间、房子、雪人、松树都是立体的，被炉火、树和路灯真正照亮；火光、灯泡、雪这些发光的东西还是粒子，和树一个画风。
 import * as THREE from 'three';
 import { C } from './scenekit.js';
 import { buildRoom } from './room.js';
 import { buildDecor } from './props.js';
-import { buildForest } from './outdoor.js';
 
 export const SCENES = {
   space: { name: '星空', desc: '树漂在星河里' },
   room: { name: '小屋', desc: '壁炉、窗外的雪、节日摆设', indoor: true },
-  forest: { name: '雪林', desc: '一片雪松林' },
 };
 export const SCENE_IDS = Object.keys(SCENES);
 
-const BUILDERS = { room: buildRoom, forest: buildForest };
+const BUILDERS = { room: buildRoom };
 // 冬天（下雪的主题和元旦、春节、元宵）地上是雪、有雪人；其它季节地面换成季节的颜色
 const WINTERY = new Set(['yuandan', 'chunjie', 'yuanxiao']);
 
