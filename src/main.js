@@ -142,7 +142,7 @@ treeBody.visible = false;
 treeBody.renderOrder = -1;
 tree.add(treeBody);
 tree.add(new THREE.Points(treeGeo, treeMat));
-// 树在地板/冰面上的倒影：同一份粒子上下翻转，画得很淡（只在小屋、小镇、雪林里出现）
+// 树在地板/冰面上的倒影：同一份粒子上下翻转，画得很淡（只在小屋、雪林里出现）
 const reflUniforms = Object.assign({}, uniforms, { uRefl: { value: 0 } });
 const reflection = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
   uniforms: reflUniforms, vertexShader: particleVert,
@@ -176,11 +176,11 @@ lanternLayer.add(skyLanterns.points);
 moonLayer.add(moon);
 milkyLayer.add(milky);
 scene.add(weather, lanternLayer, moonLayer, milkyLayer);
-// ---------- 场景（星空 / 小屋 / 小镇 / 雪林） ----------
+// ---------- 场景（星空 / 小屋 / 雪林） ----------
 const scenes = new SceneSet(uniforms, isSmall);
 scene.add(scenes.group);
 scene.fog = scenes.fog;
-const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a', anime: '#ffc89a', town: '#ffd27a', forest: '#6fdc9a' };
+const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a', forest: '#6fdc9a' };
 let roomEnv = null;
 function applyScene(id) {
   scenes.set(id);
@@ -993,13 +993,12 @@ function frame() {
   photoGroup.matrix.copy(tree.matrix);
   photoGroup.matrixWorldNeedsUpdate = true;
 
-  // 画中屋在竖屏上：镜头拉近并往上抬，树变大、站到画面下半部，上面露出房间（散开看照片时恢复）
   // 竖屏进屋：镜头拉近一点、抬高一点，让树占满画面（场景里 userData.portraitZoom 定拉近多少）
-  const pz = scenes.current?.userData.portraitZoom ?? (scenes.current?.userData.backdrop ? 0.34 : 0);
+  const pz = scenes.current?.userData.portraitZoom ?? 0;
   const portraitBg = pz && camera.aspect < 0.8 ? (1 - state.prog) * scenes.u.uFade.value : 0;
   camera.position.z += (camDist * (1 - pz * portraitBg) - camera.position.z) * Math.min(1, dt * 5);
   panCur.lerp(pan, Math.min(1, dt * 6));
-  const lift = (scenes.current?.userData.portraitLift ?? 2.0) * portraitBg;
+  const lift = (scenes.current?.userData.portraitLift ?? 0) * portraitBg;
   camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y + lift;
   camera.lookAt(panCur.x, 0.2 + panCur.y + lift, 0);
   // 背景转角：主要来自用户的转动，树自转只带一点点，让星空保持缓慢流动

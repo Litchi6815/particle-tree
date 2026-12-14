@@ -1,23 +1,20 @@
 // 场景：让树不再孤零零地漂在星空里。
-// 星空（默认，什么都不加）/ 温暖小屋 / 雪夜小镇 / 雪林。
+// 星空（默认，什么都不加）/ 温暖小屋 / 雪林。
 // 房间、房子、雪人、松树都是立体的，被炉火、树和路灯真正照亮；火光、灯泡、雪这些发光的东西还是粒子，和树一个画风。
 import * as THREE from 'three';
 import { C } from './scenekit.js';
 import { buildRoom } from './room.js';
 import { buildDecor } from './props.js';
-import { buildTown, buildForest } from './outdoor.js';
-import { buildBackdrop } from './backdrop.js';
+import { buildForest } from './outdoor.js';
 
 export const SCENES = {
   space: { name: '星空', desc: '树漂在星河里' },
   room: { name: '小屋', desc: '壁炉、窗外的雪、节日摆设', indoor: true },
-  anime: { name: '画中屋', desc: '动画画风的阳光客厅', indoor: true },
-  town: { name: '小镇', desc: '雪夜里亮着灯的小镇' },
   forest: { name: '雪林', desc: '一片雪松林' },
 };
 export const SCENE_IDS = Object.keys(SCENES);
 
-const BUILDERS = { room: buildRoom, anime: buildBackdrop, town: buildTown, forest: buildForest };
+const BUILDERS = { room: buildRoom, forest: buildForest };
 // 冬天（下雪的主题和元旦、春节、元宵）地上是雪、有雪人；其它季节地面换成季节的颜色
 const WINTERY = new Set(['yuandan', 'chunjie', 'yuanxiao']);
 
@@ -121,8 +118,7 @@ export class SceneSet {
     const g = this.current;
     if (!g) { this.fog.density = 0; return; }
     u.uFade.value = Math.min(1, u.uFade.value + dt * 0.8);
-    const { rotK = 0.6, rotMax = 0.7, lights, fog, winterOnly, tint, train, backdrop } = g.userData;
-    if (backdrop && camera) backdrop(camera, viewRot, u.uProg.value);
+    const { rotK = 0.6, rotMax = 0.7, lights, fog, winterOnly, tint, train } = g.userData;
     this.trainV = (this.trainV ?? 1) + ((this.trainOn === false ? 0 : 1) - (this.trainV ?? 1)) * Math.min(1, dt * 1.5);
     this.trainA = (this.trainA || 0) + dt * 0.32 * this.trainV;
     if (train) train.cars.children.forEach((car) => {

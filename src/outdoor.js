@@ -1,4 +1,4 @@
-// 户外场景：雪夜小镇、雪林。立体的房子、松树、雪人、路灯，远处有山和雾，树和路灯把雪地照亮。
+// 户外场景：雪林。立体的房子、松树、雪人、路灯，远处有山和雾，树和路灯把雪地照亮。
 import * as THREE from 'three';
 import { FLOOR, C, PB, envUniforms, bulb, TEX, std, glow, box, roundBox, cyl, sphere, canvasTex } from './scenekit.js';
 
@@ -236,62 +236,6 @@ function lampPost(pb) {
   const glass = cyl(0.2, 0.15, 0.45, glow('#ffd59a', 1.2), 6); glass.position.y = 3.3; g.add(glass);
   const roof = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.3, 6), iron); roof.position.y = 3.75; g.add(roof);
   const snowCap = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.14, 6), std('#eef3fb', { roughness: 0.7 })); snowCap.position.y = 3.86; snowCap.userData.winterOnly = true; g.add(snowCap);
-  return g;
-}
-
-// ---------- 雪夜小镇 ----------
-export function buildTown(u, small) {
-  const g = new THREE.Group(), pb = new PB();
-  g.add(ground(u), mountains(u));
-  const walls = ['#b84a3a', '#3a6a8a', '#e0d0a8', '#4a7a5a', '#8a5a7a', '#d0a060', '#5a5a7a'];
-  const roofs = ['#3a2626', '#263240', '#2a3a2a', '#40302a'];
-  const lightSets = [['#ff5a4a', '#ffd27a', '#5ad07a', '#5a9aff'], ['#ffe0a0'], ['#ffd27a', '#ffffff'], null];
-  // 房子：后面一弧 + 左右两侧各一两栋，正面都朝着树
-  const spots = small
-    ? [[-9, -10], [-3.5, -14], [3.5, -14], [9, -10], [-13, -2.5], [13, -2.5]]
-    : [[-15, -9], [-9.5, -12.5], [-3.6, -15], [2.4, -15.5], [8.2, -13], [14, -9.5], [-15.5, -1.5], [16, -1.0], [-20, -14], [19.5, -15]];
-  spots.forEach(([x, z], i) => {
-    const w = 2.8 + rand() * 1.4, h = rand() < 0.5 ? 2.6 + rand() * 0.5 : 3.4 + rand() * 0.6, d = 2.6 + rand() * 1.2;
-    const hs = house(u, w, h, d, walls[i % walls.length], roofs[i % roofs.length], rand(), lightSets[i % lightSets.length]);
-    hs.position.set(x, FLOOR - 0.05, z);
-    hs.rotation.y = Math.atan2(-x, -z + 4);
-    g.add(hs);
-  });
-  // 松树：房子之间和后面
-  const list = [];
-  for (let i = 0; i < (small ? 40 : 90); i++) {
-    const a = rand() * Math.PI * 2, r = 9 + Math.pow(rand(), 0.7) * 30, x = Math.sin(a) * r, z = -Math.cos(a) * r;
-    if (z > 0 || spots.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 3.2)) continue;
-    list.push([x, z, 2.5 + rand() * 3.5 + r * 0.06]);
-  }
-  g.add(pines(list));
-  // 路灯（两盏真的照亮雪地）
-  const lamps = [[-6.2, 3.2], [6.4, -4.5], [-8.5, -6]];
-  const lights = {};
-  lamps.forEach(([x, z], i) => {
-    const l = lampPost(pb); l.position.set(x, FLOOR, z); g.add(l);
-    bulb(pb, x, FLOOR + 3.3, z, '#ffd59a', 0.4, 3.0);
-    if (i < 2) { const pl = new THREE.PointLight(C('#ffc070'), 14, 16, 1.6); pl.position.set(x, FLOOR + 3.2, z); g.add(pl); lights['lamp' + i] = [pl, 14]; }
-  });
-  const sm = snowman(pb); sm.position.set(4.6, FLOOR, 2.6); sm.rotation.y = -0.5; g.add(sm);
-  // 长椅
-  const bench = new THREE.Group(), bw = std('#ffffff', { map: TEX.wood([1, 0.3]), color: C('#8a5a3a'), roughness: 0.7 }), bi = std('#1c1e24', { metalness: 0.5, roughness: 0.5 });
-  for (let k = 0; k < 3; k++) bench.add(box(2.2, 0.06, 0.16, bw, 0, 0.62, -0.2 + k * 0.2));
-  for (let k = 0; k < 2; k++) { const b = box(2.2, 0.16, 0.06, bw, 0, 0.95 + k * 0.22, -0.35); b.rotation.x = -0.15; bench.add(b); }
-  for (const s of [-1, 1]) bench.add(box(0.08, 0.62, 0.5, bi, s * 0.95, 0.31, -0.05));
-  const bs = box(2.25, 0.12, 0.55, std('#eef3fb', { roughness: 0.7 }), 0, 0.7, -0.02); bs.userData.winterOnly = true; bench.add(bs);
-  bench.position.set(-6.0, FLOOR, -1.8); bench.rotation.y = 0.9; g.add(bench);
-  // 雪地闪光
-  for (let i = 0; i < (small ? 800 : 1600); i++) {
-    const a = rand() * 6.28, r = 2 + Math.pow(rand(), 0.6) * 20;
-    pb.add(Math.sin(a) * r, FLOOR + 0.05, -Math.cos(a) * r, C('#ffffff').multiplyScalar(0.5 + rand() * 0.5), 0.05, 1);
-  }
-  const tree = new THREE.PointLight(C('#ffe2b8'), 14, 26, 1.6); tree.position.set(0, FLOOR + 4.5, 2.5);
-  const hemi = new THREE.HemisphereLight(C('#2a3a6a'), C('#0a0c14'), 0.3);
-  const moon = new THREE.DirectionalLight(C('#9ab0ff'), 0.3); moon.position.set(-20, 30, -30);
-  g.add(tree, hemi, moon);
-  g.add(pb.build(envUniforms(u)));
-  g.userData = { rotK: 0.6, rotMax: 0.7, reflect: 0, fog: [C('#0b1224'), 0.022], lights: Object.assign(lights, { tree: [tree, 14], hemi: [hemi, 0.3], moon: [moon, 0.3] }) };
   return g;
 }
 
