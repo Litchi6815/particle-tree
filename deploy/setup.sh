@@ -15,7 +15,7 @@ ENVF=/etc/particle-tree.env       # 邀请码、管理码等设置
 NODE_VER=v22.12.0
 DOMAIN="${1:-}"
 
-for f in index.html server/server.mjs vendor/three/build/three.module.js vendor/mediapipe/hand_landmarker.task; do
+for f in index.html server/server.mjs vendor/three/build/three.module.js; do
   [ -e "$SRC/$f" ] || { echo "缺少文件 $f：请在解压出来的 particle-tree 文件夹里运行本脚本"; exit 1; }
 done
 

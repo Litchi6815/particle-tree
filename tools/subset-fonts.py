@@ -17,7 +17,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 def page_chars():
     text = ''
-    for f in ['page.html', 'themes.js', 'main.js', 'photos.js', 'gesture.js', 'memories.js']:
+    for f in ['page.html', 'themes.js', 'main.js', 'photos.js', 'memories.js', 'scenes.js', 'props.js']:
         for line in (ROOT / 'src' / f).read_text('utf-8').splitlines():
             if line.strip().startswith('//'):
                 continue

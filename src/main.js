@@ -6,12 +6,14 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { startGesture } from './gesture.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Interact } from './interact.js';
 import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } from './themes.js';
-import { buildTreeData, scatterPoint } from './tree.js';
+import { buildTreeData, scatterPoint, BASE } from './tree.js';
 import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
 import { Sky, Stars, makeGround, makeGroundDust } from './sky.js';
-import { openStore, processFile, samplePhotos, PhotoLayer, treeMax, isVideoFile } from './photos.js';
+import { SceneSet, SCENES, SCENE_IDS } from './scenes.js';
+import { openStore, processFile, samplePhotos, PhotoLayer, Polaroids, treeMax, isVideoFile } from './photos.js';
 import { FRAMES, frameOf, defaultFrame, setDefaultFrame } from './frames.js';
 import { MOODS, moodOf, fmtDate, ago, onThisDay, groupByMonth, monthName, toInputDate, fromInputDate, pickForTree } from './memories.js';
 
@@ -24,6 +26,8 @@ const N = isSmall ? 14000 : 26000;
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, isSmall ? 1.75 : 2));
 renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;          // 只有小屋里的灯投影，其它场景没有投影灯，不花这个开销
+renderer.shadowMap.type = THREE.PCFShadowMap;
 $('stage').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -57,6 +61,10 @@ function panBy(dx, dy) {
 }
 
 const tree = new THREE.Group();
+const interact = new Interact();               // 小屋里能点的东西
+scene.add(interact.burst.points);
+const polaroids = new Polaroids(isSmall);   // 树上挂的拍立得
+tree.add(polaroids.group);
 scene.add(tree);
 
 const uniforms = {
@@ -119,10 +127,32 @@ const treeGeo = new THREE.BufferGeometry();
   treeGeo.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
   treeGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 30);
 }
-tree.add(new THREE.Points(treeGeo, new THREE.ShaderMaterial({
+const treeMat = new THREE.ShaderMaterial({
   uniforms, vertexShader: particleVert, fragmentShader: particleFrag,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-})));
+});
+// 树身：亮背景下垫在发光的树下面的一层实色（颜色和不透明度按场景调，小屋里是深绿的“真树”）
+const bodyUni = Object.assign({}, uniforms, { uBodyK: { value: new THREE.Vector3(0.75, 0.75, 0.75) }, uBodyA: { value: 0.75 } });
+const treeBody = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
+  uniforms: bodyUni, vertexShader: particleVert,
+  fragmentShader: particleFrag.replace('varying vec3 vColor;', 'uniform vec3 uBodyK;\n  uniform float uBodyA;\n  varying vec3 vColor;').replace('vAlpha * glow);', 'vAlpha * glow * uBodyA);').replace('vColor * (glow * 0.55 + core * 0.9)', 'vColor * uBodyK'),
+  transparent: true, depthWrite: false,
+}));
+treeBody.visible = false;
+treeBody.renderOrder = -1;
+tree.add(treeBody);
+tree.add(new THREE.Points(treeGeo, treeMat));
+// 树在地板/冰面上的倒影：同一份粒子上下翻转，画得很淡（只在小屋、小镇、雪林里出现）
+const reflUniforms = Object.assign({}, uniforms, { uRefl: { value: 0 } });
+const reflection = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
+  uniforms: reflUniforms, vertexShader: particleVert,
+  fragmentShader: particleFrag.replace('uniform float', 'uniform float uRefl;\n  uniform float').replace('varying vec3 vColor;', 'uniform float uRefl;\n  varying vec3 vColor;').replace('vAlpha * glow);', 'vAlpha * glow) * uRefl;'),
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+}));
+reflection.scale.y = -1;
+reflection.position.y = 2 * (BASE - 0.15);
+reflection.visible = false;
+tree.add(reflection);
 
 // ---------- 背景和氛围 ----------
 const sky = new Sky(isSmall);
@@ -137,7 +167,7 @@ const skyLanterns = new Falling(uniforms, 120);
 const moon = makeMoon();
 const milky = makeMilkyWay(isSmall ? 4000 : 8000);
 const fireworks = new Fireworks(uniforms);
-// 背景分层：越近转得越多。用户拖动/手势转动 = 镜头绕树转，近处的雪和烟花跟着整圈转，
+// 背景分层：越近转得越多。用户拖动 = 镜头绕树转，近处的雪和烟花跟着整圈转，
 // 远处的孔明灯、月亮、银河、星空按距离只转一部分（视差），这样背景有纵深，不像一张贴图。
 // 树自己慢慢自转（无人操作时）只转树，背景不动。
 const weather = new THREE.Group(), lanternLayer = new THREE.Group(), moonLayer = new THREE.Group(), milkyLayer = new THREE.Group();
@@ -146,6 +176,32 @@ lanternLayer.add(skyLanterns.points);
 moonLayer.add(moon);
 milkyLayer.add(milky);
 scene.add(weather, lanternLayer, moonLayer, milkyLayer);
+// ---------- 场景（星空 / 小屋 / 小镇 / 雪林） ----------
+const scenes = new SceneSet(uniforms, isSmall);
+scene.add(scenes.group);
+scene.fog = scenes.fog;
+const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a', anime: '#ffc89a', town: '#ffd27a', forest: '#6fdc9a' };
+let roomEnv = null;
+function applyScene(id) {
+  scenes.set(id);
+  try { localStorage.setItem('tree-scene', scenes.id); } catch {}
+  const indoor = !!scenes.info.indoor;
+  // 屋里看不到星空、银河、月亮，也不下雪（雪在窗外）
+  for (const o of [sky.mesh, stars.group, weather, lanternLayer, moonLayer, milkyLayer, ground, groundDust]) o.visible = !indoor;
+  // 小屋：室内环境反光 + 电影感色调，让木头、丝绒、金属有质感
+  const real = !!scenes.current?.userData.realistic;
+  if (real && !roomEnv) roomEnv = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = real ? roomEnv : null;
+  polaroids.setLit(real);
+  scene.environmentIntensity = real ? 0.1 : 1;
+  renderer.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+  renderer.toneMappingExposure = real ? 1.25 : 1;
+  const body = scenes.current?.userData.body;
+  bodyUni.uBodyK.value.set(...(body ? body[0] : [0.75, 0.75, 0.75])); bodyUni.uBodyA.value = body ? body[1] : 0.75;
+}
+let savedScene = null;
+try { savedScene = localStorage.getItem('tree-scene'); } catch {}
+applyScene(new URLSearchParams(location.search).get('scene') || savedScene || 'space');
 const softLimit = (x, m) => m * Math.tanh(x / m);     // 月亮、孔明灯转到一定角度就慢下来，不会整个转出画面
 const fwInv = new THREE.Quaternion();
 
@@ -168,6 +224,7 @@ photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
 composer.addPass(photoPass);
 composer.addPass(new OutputPass());
+if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
@@ -180,6 +237,7 @@ function applyTheme(t) {
   for (const k of ['aTree', 'aColor', 'aSize', 'aSeed', 'aTwinkle', 'aFace']) a[k].needsUpdate = true;
 
   sky.setTheme(t);
+  scenes.setTheme(t);
   ground.userData.target.set(t.leaf[1]).lerp(new THREE.Color(t.lights[0]), 0.3);
   groundDust.userData.target.set(t.leaf[2]);
   falling.set(t.fall, fallScale);
@@ -228,6 +286,7 @@ function renderThemeMenu() {
     const [a, b, c] = THEMES[id].leaf;
     return `<button type="button" data-theme="${id}" aria-pressed="${manual === id}"><i style="background:linear-gradient(135deg,${a},${b} 60%,${c});color:${b}"></i>${label}</button>`;
   };
+  $('sceneChips').innerHTML = SCENE_IDS.map((id) => `<button type="button" data-scene="${id}" aria-pressed="${scenes.id === id}" title="${SCENES[id].desc}"><i style="background:${SCENE_ICON[id]};color:${SCENE_ICON[id]}"></i>${SCENES[id].name}</button>`).join('');
   $('themeAuto').innerHTML = `<button type="button" data-theme="" aria-pressed="${!manual}"><span>跟随日期自动变化</span><small>今天 · ${auto.title}</small></button>`;
   $('seasonChips').innerHTML = SEASON_IDS.map((id) => chip(id, THEMES[id].name)).join('');
   $('festChips').innerHTML = FESTIVAL_IDS.map((id) => chip(id, THEMES[id].name)).join('');
@@ -239,6 +298,8 @@ btnTheme.addEventListener('click', () => {
   btnTheme.setAttribute('aria-expanded', String(!menu.hidden));
 });
 menu.addEventListener('click', (e) => {
+  const sb = e.target.closest('button[data-scene]');
+  if (sb) { applyScene(sb.dataset.scene); renderThemeMenu(); return; }
   const b = e.target.closest('button[data-theme]');
   if (!b) return;
   manual = b.dataset.theme || null;
@@ -285,11 +346,17 @@ const zoomedIn = () => state.scattered && camDist < fitDistance() * 0.75;
 el.addEventListener('pointerdown', (e) => {
   el.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
+  if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0 };
   if (pointers.size === 2) { pinchStart = pinchSpan(); pinchMid = pinchCenter(); down = null; }
   if (!menu.hidden) closeMenu();
 });
+// 点小屋里的东西时能用到的：金光、随机打开一张照片
+const tapCtx = {
+  scenes, burst: interact.burst,
+  openPhoto() { if (allItems.length) openViewer(Math.floor(Math.random() * allItems.length), allItems); },
+};
 el.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse' && !pointers.size) interact.hover(!state.scattered && state.prog < 0.05 ? scenes.current : null, e.clientX, e.clientY, camera, el);
   const p = pointers.get(e.pointerId);
   if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -314,9 +381,11 @@ el.addEventListener('pointermove', (e) => {
 });
 const up = (e) => {
   pointers.delete(e.pointerId);
-  if (down && pointers.size === 0 && down.moved < 10 && performance.now() - down.t < 350) {
+  if (down && pointers.size === 0 && down.moved < 10 && e.timeStamp - down.t < 350) {
     const hit = photos.pick(e.clientX, e.clientY, camera);
-    if (hit >= 0) openViewer(hit, items); else setScattered(!state.scattered);
+    if (hit >= 0) openViewer(hit, items);
+    else if (!state.scattered && state.prog < 0.05 && interact.tap(scenes.current, e.clientX, e.clientY, camera, tapCtx)) state.lastInput = performance.now();
+    else setScattered(!state.scattered);
   }
   if (pointers.size === 0) down = null;
 };
@@ -352,6 +421,7 @@ async function loadPhotos() {
   allItems = real.length ? real : samplePhotos();
   items = pickForTree(allItems, treeMax(isSmall));
   await photos.setPhotos(items, photoGroup, tree);
+  polaroids.set(photos);
   updateBatchNav();
   thumbCache.sweep(allItems);
   showOnThisDay();
@@ -863,66 +933,6 @@ $('bookRandom').addEventListener('click', () => {
   if (list.length) openViewer(Math.floor(Math.random() * list.length), list);
 });
 
-// ---------- 手势（按需开启） ----------
-const btnGesture = $('btnGesture');
-const swipe = Object.assign([], { last: 0 });
-let gesture = null;
-const hintBase = $('hint').textContent;
-btnGesture.addEventListener('click', async () => {
-  if (gesture) { gesture.stop(); gesture = null; onGestureOff(); return; }
-  btnGesture.disabled = true;
-  $('cam').hidden = false;
-  try {
-    gesture = await startGesture({
-      video: $('camVideo'), canvas: $('camDots'), label: $('camLabel'),
-      onPose: (pose, hand) => {
-        if (pose === 'open') setScattered(true);
-        if (pose === 'fist') { if (!viewer.hidden) closeViewer(); else setScattered(false); }
-        if (pose === 'pinch' && viewer.hidden && state.prog > 0.8) {
-          const i = photos.pick(hand.x * innerWidth, hand.y * innerHeight, camera, true);
-          if (i >= 0) openViewer(i, items);
-        }
-      },
-      onHand: (hand) => {
-        // 挥手换一批：手在 0.3 秒内横向移动超过屏幕的 30%
-        const now = performance.now();
-        if (hand && state.scattered && viewer.hidden) {
-          swipe.push([now, hand.x]);
-          while (swipe.length && now - swipe[0][0] > 300) swipe.shift();
-          const dx = hand.x - swipe[0][1];
-          if (Math.abs(dx) > 0.3 && now - swipe.last > 1200) { swipe.last = now; swipe.length = 0; turnBatch(dx < 0 ? 1 : -1); }
-        } else swipe.length = 0;
-        state.spin = hand && viewer.hidden ? (hand.x - 0.5) * 2.4 : 0;
-        if (hand) { state.targetTilt = THREE.MathUtils.clamp((hand.y - 0.5) * 0.9, -0.45, 0.45); state.lastInput = performance.now(); }
-      },
-    });
-    btnGesture.setAttribute('aria-pressed', 'true');
-    btnGesture.querySelector('.lbl').textContent = '关闭';
-    $('hint').classList.remove('fade');
-    $('hint').textContent = '张开手掌：散开 · 握拳：聚合 · 捏合：打开照片 · 手左右移：旋转 · 快速挥手：换一批';
-  } catch (err) {
-    console.error(err);
-    onGestureOff();
-    toast(cameraMessage(err));
-  } finally {
-    btnGesture.disabled = false;
-  }
-});
-function onGestureOff() {
-  $('cam').hidden = true;
-  state.spin = 0;
-  btnGesture.setAttribute('aria-pressed', 'false');
-  btnGesture.querySelector('.lbl').textContent = '手势';
-  $('hint').textContent = hintBase;
-}
-function cameraMessage(err) {
-  const n = err && err.name;
-  if (n === 'NotAllowedError' || n === 'SecurityError') return '没有拿到摄像头权限。请在浏览器地址栏允许摄像头后再试；如果是在预览窗口里打开的，请用启动文件或正式网址打开。';
-  if (n === 'NotFoundError' || n === 'OverconstrainedError') return '没有找到摄像头。你仍然可以用鼠标或手指拖动、点击来控制。';
-  if (!navigator.mediaDevices) return '当前页面不是 https 或 localhost，浏览器不允许使用摄像头。';
-  return '手势模型加载失败，请检查网络后重试。鼠标和触屏操作不受影响。';
-}
-
 // 邀请码 / 管理码输入框
 function askCode(kind) {
   const dlg = $('codeDialog'), input = $('codeInput');
@@ -967,12 +977,14 @@ function frame() {
 
   if (fireworks.points.visible) fireworks.update(uniforms.uTime.value, fwInv.copy(weather.quaternion).invert());
   photos.update(dt);
+  polaroids.update(state.prog, uniforms.uTime.value);
+  interact.update(dt); interact.pulse(scenes.current, dt);
 
   const idle = now - state.lastInput > 2500 && !zoomedIn();
   state.targetRotY += (state.spin + (idle && !state.spin ? (reduceMotion ? 0.05 : 0.22) : 0)) * dt;
   state.targetViewRot += state.spin * dt;
   state.viewRot += (state.targetViewRot - state.viewRot) * Math.min(1, dt * 6);
-  if (idle && !gesture) state.targetTilt *= 0.98;
+  if (idle) state.targetTilt *= 0.98;
   state.rotY += (state.targetRotY - state.rotY) * Math.min(1, dt * 6);
   state.tilt += (state.targetTilt - state.tilt) * Math.min(1, dt * 4);
   tree.rotation.set(state.tilt * 0.6, state.rotY, 0);
@@ -981,10 +993,15 @@ function frame() {
   photoGroup.matrix.copy(tree.matrix);
   photoGroup.matrixWorldNeedsUpdate = true;
 
-  camera.position.z += (camDist - camera.position.z) * Math.min(1, dt * 5);
+  // 画中屋在竖屏上：镜头拉近并往上抬，树变大、站到画面下半部，上面露出房间（散开看照片时恢复）
+  // 竖屏进屋：镜头拉近一点、抬高一点，让树占满画面（场景里 userData.portraitZoom 定拉近多少）
+  const pz = scenes.current?.userData.portraitZoom ?? (scenes.current?.userData.backdrop ? 0.34 : 0);
+  const portraitBg = pz && camera.aspect < 0.8 ? (1 - state.prog) * scenes.u.uFade.value : 0;
+  camera.position.z += (camDist * (1 - pz * portraitBg) - camera.position.z) * Math.min(1, dt * 5);
   panCur.lerp(pan, Math.min(1, dt * 6));
-  camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y;
-  camera.lookAt(panCur.x, 0.2 + panCur.y, 0);
+  const lift = (scenes.current?.userData.portraitLift ?? 2.0) * portraitBg;
+  camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y + lift;
+  camera.lookAt(panCur.x, 0.2 + panCur.y + lift, 0);
   // 背景转角：主要来自用户的转动，树自转只带一点点，让星空保持缓慢流动
   const tilt = state.tilt * 0.6, bg = state.viewRot + (state.rotY - state.viewRot) * 0.12;
   weather.rotation.set(tilt, state.viewRot, 0);
@@ -996,6 +1013,21 @@ function frame() {
   milkyLayer.rotation.set(tilt * 0.08, bg * 0.08, 0);
   sky.update(dt, camera, bg, reduceMotion || state.theme?.calm, tilt);
   stars.update(bg, tilt);
+  scenes.update(dt, state.viewRot, tilt, camera);
+  if (scene.environment) {
+    // 白天：屋里环境光亮一点，但整体曝光和辉光收一收，不刺眼
+    const day = scenes.u.uDay.value;
+    scene.environmentIntensity = 0.1 + 0.12 * day;
+    renderer.toneMappingExposure = 1.25 - 0.3 * day;
+  }
+  {
+    const r = (scenes.current?.userData.reflect || 0) * scenes.u.uFade.value * (1 - state.prog);
+    reflUniforms.uRefl.value = r;
+    reflection.visible = r > 0.01;
+    bloom.threshold = (scenes.current?.userData.bloom ?? 0.18) + (scene.environment ? 0.25 * scenes.u.uDay.value : 0);   // 白天辉光只留给真正亮的灯
+    // 明亮的房间里，发光粒子叠加会把树冲成一片白：在下面垫一层普通混合的“树身”，让树的颜色和形状立得住
+    treeBody.visible = !!scenes.current?.userData.bright && state.prog < 0.99;
+  }
   ground.material.uniforms.uColor.value.lerp(ground.userData.target, Math.min(1, dt * 2));
   groundDust.material.uniforms.uColor.value.lerp(groundDust.userData.target, Math.min(1, dt * 2));
   composer.render();
@@ -1016,6 +1048,7 @@ addEventListener('resize', () => {
   if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
   uniforms.uScale.value = renderer.getPixelRatio() * innerHeight * 0.5;
   updateFocal();
+  scenes.resize();
   camDist = fitDistance(); pan.set(0, 0);
 });
 

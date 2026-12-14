@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>四季粒子树</title>
-<meta name="claude:search" content="一棵由数万个发光粒子组成的 3D 树，会随四季和节日换装：春天开樱花、秋天落叶、冬天下雪，春节挂红灯笼和福字，中秋有月亮和桂花。上传的照片像拍立得一样挂在树上，散开时可以点开看大图。可以拖动旋转、点一下散开或聚合，也可以用摄像头手势控制。">
+<meta name="claude:search" content="一棵由数万个发光粒子组成的 3D 树，会随四季和节日换装：春天开樱花、秋天落叶、冬天下雪，春节挂红灯笼和福字，中秋有月亮和桂花。上传的照片像拍立得一样挂在树上，散开时可以点开看大图。可以拖动旋转、点一下散开或聚合。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%23f2c76a%22 d=%22M16 2l4 9 10 1-8 7 3 10-9-5-9 5 3-10-8-7 10-1z%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
@@ -14,12 +14,9 @@
 (() => {
   const local = location.protocol === 'http:' || location.protocol === 'https:';
   const cdn = 'https://cdn.jsdelivr.net/npm/';
-  window.TREE_VENDOR = local
-    ? { wasm: new URL('vendor/mediapipe/wasm', location.href).href, model: new URL('vendor/mediapipe/hand_landmarker.task', location.href).href }
-    : { wasm: cdn + '@mediapipe/tasks-vision@1.2.3/wasm', model: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' };
   const imports = local
-    ? { three: './vendor/three/build/three.module.js', 'three/addons/': './vendor/three/examples/jsm/', '@mediapipe/tasks-vision': './vendor/mediapipe/vision_bundle.mjs' }
-    : { three: cdn + 'three@0.187.0/build/three.module.js', 'three/addons/': cdn + 'three@0.187.0/examples/jsm/', '@mediapipe/tasks-vision': cdn + '@mediapipe/tasks-vision@1.2.3/vision_bundle.mjs' };
+    ? { three: './vendor/three/build/three.module.js', 'three/addons/': './vendor/three/examples/jsm/' }
+    : { three: cdn + 'three@0.187.0/build/three.module.js', 'three/addons/': cdn + 'three@0.187.0/examples/jsm/' };
   const map = document.createElement('script');
   map.type = 'importmap';
   map.textContent = JSON.stringify({ imports });
@@ -56,10 +53,6 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z"/><path d="M5 17.5l.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9zM18.5 15l.7 1.5 1.5.7-1.5.7-.7 1.5-.7-1.5-1.5-.7 1.5-.7z"/></svg>
     <span class="lbl">主题</span>
   </button>
-  <button id="btnGesture" type="button">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12.5V5.8a1.5 1.5 0 013 0V11m0-6.7a1.5 1.5 0 013 0V11m0-5a1.5 1.5 0 013 0v7.5c0 4.2-2.9 7.5-6.6 7.5-2.6 0-4.4-1.4-5.6-3.6l-2-3.6a1.5 1.5 0 012.5-1.6L8 12.5"/></svg>
-    <span class="lbl">手势</span>
-  </button>
 </nav>
 <div id="batchNav" hidden>
   <button id="batchPrev" type="button" aria-label="上一批"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -70,6 +63,8 @@
 <input id="fileInput" type="file" accept="image/*,video/*,.mov,.mp4,.webm,.gif" multiple hidden>
 
 <section id="themeMenu" hidden aria-label="选择主题">
+  <h3>场景</h3>
+  <div class="chips" id="sceneChips"></div>
   <div id="themeAuto"></div>
   <h3>四季</h3>
   <div class="chips" id="seasonChips"></div>
@@ -146,11 +141,6 @@
   </form>
 </section>
 
-<aside id="cam" hidden>
-  <video id="camVideo" playsinline muted></video>
-  <canvas id="camDots"></canvas>
-  <span id="camLabel">正在加载手势模型…</span>
-</aside>
 
 <section id="codeDialog" hidden role="dialog" aria-modal="true" aria-labelledby="codeTitle">
   <form id="codeForm">
