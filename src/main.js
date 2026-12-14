@@ -40,7 +40,8 @@ camera.position.set(0, 0.6, camDist);
 const pan = new THREE.Vector2(), panCur = new THREE.Vector2();
 const CARD_Z = 1.5;
 const minDist = () => (state.scattered ? 3 : 8);
-const maxDist = () => Math.max(30, fitDistance() * 1.3);
+const maxDist = () => { const k = scenes?.current?.userData.maxZoom; return k ? fitDistance() * k : Math.max(30, fitDistance() * 1.3); };
+const tiltMin = () => scenes?.current?.userData.tiltMin ?? -0.5;
 function panLimit(d) { return THREE.MathUtils.clamp((fitDistance() - d) / (fitDistance() - 3), 0, 1) * 7; }
 function zoomAt(factor, sx, sy) {
   const d0 = camDist, d1 = THREE.MathUtils.clamp(d0 * factor, minDist(), maxDist());
@@ -142,7 +143,7 @@ treeBody.visible = false;
 treeBody.renderOrder = -1;
 tree.add(treeBody);
 tree.add(new THREE.Points(treeGeo, treeMat));
-// 树在地板/冰面上的倒影：同一份粒子上下翻转，画得很淡（只在小屋、小镇、雪林里出现）
+// 树在地板/冰面上的倒影：同一份粒子上下翻转，画得很淡（只在小屋里出现）
 const reflUniforms = Object.assign({}, uniforms, { uRefl: { value: 0 } });
 const reflection = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
   uniforms: reflUniforms, vertexShader: particleVert,
@@ -176,11 +177,11 @@ lanternLayer.add(skyLanterns.points);
 moonLayer.add(moon);
 milkyLayer.add(milky);
 scene.add(weather, lanternLayer, moonLayer, milkyLayer);
-// ---------- 场景（星空 / 小屋 / 小镇 / 雪林） ----------
+// ---------- 场景（星空 / 小屋） ----------
 const scenes = new SceneSet(uniforms, isSmall);
 scene.add(scenes.group);
 scene.fog = scenes.fog;
-const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a', anime: '#ffc89a', town: '#ffd27a', forest: '#6fdc9a' };
+const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a' };
 let roomEnv = null;
 function applyScene(id) {
   scenes.set(id);
@@ -224,7 +225,7 @@ photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
 composer.addPass(photoPass);
 composer.addPass(new OutputPass());
-if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact };
+if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
@@ -346,7 +347,7 @@ const zoomedIn = () => state.scattered && camDist < fitDistance() * 0.75;
 el.addEventListener('pointerdown', (e) => {
   el.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0 };
+  if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0, drag: false };
   if (pointers.size === 2) { pinchStart = pinchSpan(); pinchMid = pinchCenter(); down = null; }
   if (!menu.hidden) closeMenu();
 });
@@ -369,19 +370,25 @@ el.addEventListener('pointermove', (e) => {
     pinchStart = span; pinchMid = mid;
     state.lastInput = performance.now();
   } else if (down) {
-    down.moved += Math.abs(dx) + Math.abs(dy);
+    // 手指/鼠标离按下的地方超过一小段距离才算拖动；之前的细小抖动不转树，松手时仍算“点”
+    down.moved = Math.max(down.moved, Math.hypot(e.clientX - down.x, e.clientY - down.y));
+    if (!down.drag) {
+      if (down.moved < (e.pointerType === 'mouse' ? 8 : 16)) return;
+      down.drag = true;
+      return;
+    }
     if (zoomedIn()) panBy(dx, dy);                 // 拉近以后，拖动是平移，方便看旁边的照片
     else {
       state.targetRotY += dx * 0.008;
       state.targetViewRot += dx * 0.008;
-      state.targetTilt = THREE.MathUtils.clamp(state.targetTilt + dy * 0.004, -0.5, 0.5);
+      state.targetTilt = THREE.MathUtils.clamp(state.targetTilt + dy * 0.004, tiltMin(), 0.5);
     }
     state.lastInput = performance.now();
   }
 });
 const up = (e) => {
   pointers.delete(e.pointerId);
-  if (down && pointers.size === 0 && down.moved < 10 && e.timeStamp - down.t < 350) {
+  if (down && pointers.size === 0 && !down.drag && e.timeStamp - down.t < 700) {
     const hit = photos.pick(e.clientX, e.clientY, camera);
     if (hit >= 0) openViewer(hit, items);
     else if (!state.scattered && state.prog < 0.05 && interact.tap(scenes.current, e.clientX, e.clientY, camera, tapCtx)) state.lastInput = performance.now();
@@ -993,13 +1000,14 @@ function frame() {
   photoGroup.matrix.copy(tree.matrix);
   photoGroup.matrixWorldNeedsUpdate = true;
 
-  // 画中屋在竖屏上：镜头拉近并往上抬，树变大、站到画面下半部，上面露出房间（散开看照片时恢复）
   // 竖屏进屋：镜头拉近一点、抬高一点，让树占满画面（场景里 userData.portraitZoom 定拉近多少）
-  const pz = scenes.current?.userData.portraitZoom ?? (scenes.current?.userData.backdrop ? 0.34 : 0);
+  const pz = scenes.current?.userData.portraitZoom ?? 0;
   const portraitBg = pz && camera.aspect < 0.8 ? (1 - state.prog) * scenes.u.uFade.value : 0;
+  camDist = Math.min(camDist, maxDist());                    // 换到小屋时，原来拉得太远的镜头收回屋里
+  state.targetTilt = Math.max(state.targetTilt, tiltMin());
   camera.position.z += (camDist * (1 - pz * portraitBg) - camera.position.z) * Math.min(1, dt * 5);
   panCur.lerp(pan, Math.min(1, dt * 6));
-  const lift = (scenes.current?.userData.portraitLift ?? 2.0) * portraitBg;
+  const lift = (scenes.current?.userData.portraitLift ?? 0) * portraitBg;
   camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y + lift;
   camera.lookAt(panCur.x, 0.2 + panCur.y + lift, 0);
   // 背景转角：主要来自用户的转动，树自转只带一点点，让星空保持缓慢流动

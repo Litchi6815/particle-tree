@@ -102,6 +102,11 @@ export const sfx = {
   chime() { if (!audio()) return; const t = ac.currentTime + 0.02; [NOTE.C6, NOTE.G5 * 2, NOTE.E5 * 2].forEach((f, i) => tone(f, t + i * 0.07, 1.2, { vol: 0.08, partials: [[1, 1], [2.4, 0.2]] })); },
   pop() { if (!audio()) return; const t = ac.currentTime + 0.01; const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(220, t + 0.15);
     g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.2); },
+  boop(size = 1) {   // 普通物件被点：一声木质的“咚”，东西越大音越低
+    if (!audio()) return;
+    const t = ac.currentTime + 0.01, f = 520 / Math.max(0.6, Math.min(3, size)) * (0.9 + Math.random() * 0.2);
+    tone(f, t, 0.35, { vol: 0.09, partials: [[1, 1], [2.3, 0.3], [4.1, 0.1]] });
+  },
   click() { if (!audio()) return; const t = ac.currentTime + 0.01; tone(1800, t, 0.05, { type: 'square', vol: 0.03 }); tone(900, t + 0.03, 0.05, { type: 'square', vol: 0.02 }); },
   whoosh() {
     if (!audio()) return;
@@ -190,4 +195,36 @@ export function wiggle(o, amt = 0.25, dur = 0.7) {
   const rz = o.rotation.z;
   sfx.pop();
   tween(dur, (t) => { o.rotation.z = rz + Math.sin(t * Math.PI * 5) * amt * (1 - t); }, () => { o.rotation.z = rz; o.userData.busy = false; });
+}
+
+// ---------- 让一件普通物件也能点 ----------
+// 按它的大小和位置选反应：挂在墙上的（画、相框、钟、袜子）左右摆；大件家具（书架、沙发）轻轻晃；地上和桌上的小东西蹦一下。
+const _b = new THREE.Box3(), _t = new THREE.Box3(), _s = new THREE.Vector3();
+export function makeTappable(o, floorY) {
+  if (o.userData.tap || o.userData.noTap) return false;
+  // 只按看得见的实体网格量大小（粒子、线不算），免得被一团光晕撑大
+  o.updateMatrixWorld(true); _b.makeEmpty();
+  o.traverse((m) => { if (m.isMesh && m.visible) { m.geometry.boundingBox || m.geometry.computeBoundingBox(); _t.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld); _b.union(_t); } });
+  if (_b.isEmpty()) return false;
+  _b.getSize(_s);
+  const big = Math.max(_s.x, _s.y, _s.z);
+  if (big > 12) return false;                                  // 墙、地板、天花板这类结构不算
+  const kind = _b.min.y > floorY + 1.2 && _s.y < 3.5 ? 'swing' : big > 2.4 ? 'shake' : 'bounce';
+  o.userData.keep = true;
+  o.userData.tap = (ctx, p) => { react(o, kind, big); if (p) ctx.burst.emit(p, 16, '#ffe2a0', 1.3, 0.8); };
+  return true;
+}
+function react(o, kind, size) {
+  if (o.userData.busy) return;
+  o.userData.busy = true;
+  const p0 = o.position.clone(), r0 = o.rotation.clone();
+  sfx.boop(size);
+  if (kind === 'swing') {
+    tween(1.4, (t) => { o.rotation.z = r0.z + Math.sin(t * Math.PI * 5) * 0.16 * (1 - t); }, () => { o.rotation.copy(r0); o.userData.busy = false; });
+  } else if (kind === 'shake') {
+    tween(0.7, (t) => { o.rotation.y = r0.y + Math.sin(t * Math.PI * 6) * 0.035 * (1 - t); o.position.y = p0.y + ease.hop(t) * 0.06; }, () => { o.rotation.copy(r0); o.position.copy(p0); o.userData.busy = false; });
+  } else {
+    const h = Math.min(0.5, 0.2 + size * 0.15);
+    tween(0.6, (t) => { o.position.y = p0.y + ease.hop(t) * h; o.rotation.y = r0.y + Math.sin(t * Math.PI * 2) * 0.3; }, () => { o.position.copy(p0); o.rotation.copy(r0); o.userData.busy = false; });
+  }
 }

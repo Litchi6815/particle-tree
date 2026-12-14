@@ -2,7 +2,7 @@
 // 圣诞：袜子、松枝花环、灯串、礼盒、蜡烛；春节：灯笼、春联、福字、鞭炮、橘子红包；中秋：月饼、兔子灯、桂花……
 import * as THREE from 'three';
 import { plant } from './room.js';
-import { tween, ease, sfx, hop } from './interact.js';
+import { tween, ease, sfx, hop, makeTappable } from './interact.js';
 import { FLOOR, C, PB, envUniforms, bulb, std, glow, box, roundBox, cyl, sphere, picture, canvasTex } from './scenekit.js';
 
 const rand = Math.random;
@@ -526,6 +526,8 @@ export function buildDecor(id, L, u) {
   const [fn, fireAmt] = PLAN[id] || PLAN.winter;
   const g = new THREE.Group(), pb = new PB();
   fn(g, pb, L);
+  // 每件节日摆设都能点
+  for (const o of [...g.children]) if ((o.isGroup || o.isMesh) && !o.isPoints) makeTappable(o, FLOOR);
   if (pb.size) g.add(pb.build(envUniforms(u)));
   g.userData.fire = fireAmt;
   return g;

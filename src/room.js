@@ -2,7 +2,7 @@
 // 书架、沙发、扶手椅、地毯、挂画墙、绿植、小火车、猫……炉火和树也会照亮周围。节日摆设在 props.js 里按主题换。
 import * as THREE from 'three';
 import { placeModel, photoTex, ONLINE } from './models.js';
-import { tween, ease, sfx, hop, wiggle } from './interact.js';
+import { tween, ease, sfx, hop, wiggle, makeTappable } from './interact.js';
 import { FLOOR, C, PB, envUniforms, fire, bulb, TEX, artTex, std, glow, box, roundBox, cyl, sphere, picture, mergeStatic } from './scenekit.js';
 
 const rand = Math.random;
@@ -382,7 +382,7 @@ function nightSky(u, w, h) {
 export function buildRoom(u, small, portrait) {
   const L = roomLayout(portrait), g = new THREE.Group(), pb = new PB();
   const { WALL_Z, SIDE_X, CEIL, FX, FW, FH, FD, WX, WW, WH, WY } = L;
-  const H = CEIL - FLOOR, DEPTH = 28, WAIN = 2.6;
+  const H = CEIL - FLOOR, DEPTH = 44, WAIN = 2.6;   // 房间往镜头这边做得很深：拉远镜头时镜头始终在屋里，看不到屋外
   const darkWood = (rep = [1, 1]) => { const m = photoTex('floor.jpg', rep); return m ? new THREE.MeshStandardMaterial({ color: C('#5a3a2a'), map: m, roughness: 0.55 }) : std('#4a2e20', { roughness: 0.55 }); };
 
   // ---------- 地板：深色木地板 + 深红波斯地毯 ----------
@@ -562,7 +562,7 @@ export function buildRoom(u, small, portrait) {
   const bear1 = teddy(); bear1.position.set(3.6, FLOOR, 4.6); bear1.rotation.y = -0.5; bear1.scale.setScalar(1.3); g.add(bear1);
   const bear2 = teddy('#c89a62'); bear2.position.set(WX + 1.1, FLOOR + wb + 0.05, WALL_Z + 0.25); bear2.rotation.y = -0.3; bear2.scale.setScalar(0.9); g.add(bear2);
   if (ONLINE) placeModel(g, 'SpecularSilkPouf', { pos: new THREE.Vector3(cx - 1.6, FLOOR, cz + 1.4), size: 1.3, by: 'w' });
-  const tr = train(4.7); g.add(tr.group);
+  const tr = train(4.7); g.add(tr.group); tr.group.userData.noTap = true;
   // ---------- 地上补的东西：柴筐、摇马、睡觉的猫、毯篮、拖鞋、书、地灯 ----------
   const px = (x) => (portrait ? x * 0.62 : x);
   const logs = logBasket(); logs.position.set(FX + FW / 2 + 0.35, FLOOR, WALL_Z + 2.4); logs.rotation.y = 0.4; g.add(logs);
@@ -711,12 +711,18 @@ export function buildRoom(u, small, portrait) {
   // 小火车：点一下停 / 开，开动时鸣笛
   tr.cars.userData.noPulse = true;
   tr.cars.userData.tap = (ctx) => { const go = ctx.scenes.toggleTrain(); if (go) sfx.whistle(); else sfx.click(); };
+  // 其余每一件家具、摆件也都能点：各自合并成一组网格（保持渲染开销低），整件一起动
+  for (const o of [...g.children]) {
+    if (!o.isGroup || o.userData.tap) continue;
+    if (makeTappable(o, FLOOR)) mergeStatic(o);
+  }
   mergeStatic(g);
   g.traverse((o) => { if (o.isMesh && !o.material.transparent && !o.material.isShaderMaterial) { o.castShadow = true; o.receiveShadow = true; } });
   floor.castShadow = false; rug.castShadow = false; sky.castShadow = false;
   g.add(pb.build(envUniforms(u, { uSnowBox: { value: snowBox } })), pbFire.build(envUniforms(u, { uFade: u.uFireFade })));
   g.userData = {
-    L, portraitZoom: 0.25, portraitLift: 0.4, rotK: 0.3, rotMax: 0.3, reflect: 0.2, bloom: 0.62, bright: true, realistic: ONLINE, train: tr,
+    L, portraitZoom: 0.25, portraitLift: 0.4, maxZoom: 1.1, tiltMin: -0.05, rotK: 0.3, rotMax: 0.3, reflect: 0.2, bloom: 0.62, bright: true, realistic: ONLINE, train: tr,
+    // maxZoom/tiltMin：屋里只能稍微拉远、不能从地板下往上看
     body: [[0.22, 0.4, 0.24], 1.0],                        // 树身：深绿、更实，像一棵真树
     daylight,
     lights: { fire: [fireLight, 30], tree: [treeLight, 16], lampA: [lampA, 10], lampB: [lampB, 16], pic: [picLight, 10], hemi: [hemi, 0.22], moon: [moon, 0.5] },
