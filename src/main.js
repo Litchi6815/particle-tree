@@ -1014,12 +1014,17 @@ function frame() {
   sky.update(dt, camera, bg, reduceMotion || state.theme?.calm, tilt);
   stars.update(bg, tilt);
   scenes.update(dt, state.viewRot, tilt, camera);
-  if (scene.environment) scene.environmentIntensity = 0.1 + 0.3 * scenes.u.uDay.value;   // 白天屋里整体亮一些
+  if (scene.environment) {
+    // 白天：屋里环境光亮一点，但整体曝光和辉光收一收，不刺眼
+    const day = scenes.u.uDay.value;
+    scene.environmentIntensity = 0.1 + 0.12 * day;
+    renderer.toneMappingExposure = 1.25 - 0.3 * day;
+  }
   {
     const r = (scenes.current?.userData.reflect || 0) * scenes.u.uFade.value * (1 - state.prog);
     reflUniforms.uRefl.value = r;
     reflection.visible = r > 0.01;
-    bloom.threshold = scenes.current?.userData.bloom ?? 0.18;
+    bloom.threshold = (scenes.current?.userData.bloom ?? 0.18) + (scene.environment ? 0.25 * scenes.u.uDay.value : 0);   // 白天辉光只留给真正亮的灯
     // 明亮的房间里，发光粒子叠加会把树冲成一片白：在下面垫一层普通混合的“树身”，让树的颜色和形状立得住
     treeBody.visible = !!scenes.current?.userData.bright && state.prog < 0.99;
   }

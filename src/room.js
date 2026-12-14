@@ -345,7 +345,7 @@ function nightSky(u, w, h) {
         float st = step(0.993, hh(sg)) * (0.6 + 0.4 * sin(uTime * 2.0 + hh(sg + 3.0) * 30.0));
         float night = (1.0 - uDay) * (1.0 - uDusk);
         // 白天：晴空，靠近地平线发白；黄昏：橙粉色晚霞、太阳贴着远山
-        vec3 dayC = mix(vec3(0.5, 0.58, 0.68), vec3(0.16, 0.32, 0.6), smoothstep(0.3, 1.0, p.y));
+        vec3 dayC = mix(vec3(0.4, 0.47, 0.56), vec3(0.14, 0.28, 0.52), smoothstep(0.3, 1.0, p.y));
         vec3 duskC = mix(vec3(0.8, 0.36, 0.14), vec3(0.26, 0.18, 0.4), smoothstep(0.3, 0.95, p.y));
         duskC += vec3(1.0, 0.75, 0.4) * 0.7 * exp(-length((p - vec2(0.72, 0.38)) * vec2(1.0, 1.6)) * 9.0);
         col = mix(col, dayC, uDay); col = mix(col, duskC, uDusk);
@@ -366,7 +366,7 @@ function nightSky(u, w, h) {
         // 远山、雪地、雪松
         float hz = 0.33 + 0.05 * n1(p.x * 5.0) + 0.02 * n1(p.x * 17.0);
         vec3 snow = mix(vec3(0.16, 0.2, 0.32), vec3(0.3, 0.36, 0.5), uWinter);
-        snow = mix(snow, mix(vec3(0.3, 0.38, 0.28), vec3(0.6, 0.64, 0.7), uWinter), uDay);
+        snow = mix(snow, mix(vec3(0.26, 0.33, 0.24), vec3(0.46, 0.5, 0.56), uWinter), uDay);
         snow = mix(snow, vec3(0.6, 0.42, 0.4), uDusk * 0.8);
         col = mix(col, snow * (0.6 + 0.6 * p.y), smoothstep(hz + 0.004, hz - 0.004, p.y));
         float tx = fract(p.x * 30.0), ti = floor(p.x * 30.0), th = 0.05 + 0.1 * hh(vec2(ti, 7.0)), tb = hz - 0.03 * hh(vec2(ti, 3.0));
@@ -606,7 +606,7 @@ export function buildRoom(u, small, portrait) {
         float along = smoothstep(1.0, 0.85, vUv.y) * smoothstep(0.0, 0.5, vUv.y);
         float streak = 0.75 + 0.25 * sin(vUv.x * 23.0 + 1.3) * sin(vUv.x * 7.0);
         vec3 col = mix(vec3(1.0, 0.92, 0.75), vec3(1.0, 0.6, 0.3), uDusk);
-        float a = across * along * streak * (0.07 * uDay + 0.09 * uDusk) * (1.0 - uProg * 0.7);
+        float a = across * along * streak * (0.035 * uDay + 0.07 * uDusk) * (1.0 - uProg * 0.7);
         gl_FragColor = vec4(col * a, 1.0);
       }`,
   });
@@ -629,7 +629,7 @@ export function buildRoom(u, small, portrait) {
   const daylight = (day, dusk, dimK) => {
     const lit = Math.max(day, dusk);
     moon.color.copy(nightCol).lerp(dayCol, day).lerp(duskCol, dusk);
-    moon.intensity = (0.5 + day * 1.2 + dusk * 1.8) * dimK;
+    moon.intensity = (0.5 + day * 0.9 + dusk * 1.6) * dimK;
     hemi.color.copy(hemiSkyN).lerp(hemiSkyD, day); hemi.groundColor.copy(hemiGrN).lerp(hemiGrD, day);
     hemi.intensity = (0.22 + day * 0.6 + dusk * 0.3) * dimK;
     for (const l of [lampA, lampB, picLight]) l.intensity *= 1 - 0.7 * day;
