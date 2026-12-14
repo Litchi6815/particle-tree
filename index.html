@@ -616,6 +616,11 @@ const sfx = {
   chime() { if (!audio()) return; const t = ac.currentTime + 0.02; [NOTE.C6, NOTE.G5 * 2, NOTE.E5 * 2].forEach((f, i) => tone(f, t + i * 0.07, 1.2, { vol: 0.08, partials: [[1, 1], [2.4, 0.2]] })); },
   pop() { if (!audio()) return; const t = ac.currentTime + 0.01; const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(220, t + 0.15);
     g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.2); },
+  boop(size = 1) {   // 普通物件被点：一声木质的“咚”，东西越大音越低
+    if (!audio()) return;
+    const t = ac.currentTime + 0.01, f = 520 / Math.max(0.6, Math.min(3, size)) * (0.9 + Math.random() * 0.2);
+    tone(f, t, 0.35, { vol: 0.09, partials: [[1, 1], [2.3, 0.3], [4.1, 0.1]] });
+  },
   click() { if (!audio()) return; const t = ac.currentTime + 0.01; tone(1800, t, 0.05, { type: 'square', vol: 0.03 }); tone(900, t + 0.03, 0.05, { type: 'square', vol: 0.02 }); },
   whoosh() {
     if (!audio()) return;
@@ -706,7 +711,39 @@ function wiggle(o, amt = 0.25, dur = 0.7) {
   tween(dur, (t) => { o.rotation.z = rz + Math.sin(t * Math.PI * 5) * amt * (1 - t); }, () => { o.rotation.z = rz; o.userData.busy = false; });
 }
 
-return { tween, ease, sfx, Interact, hop, wiggle };
+// ---------- 让一件普通物件也能点 ----------
+// 按它的大小和位置选反应：挂在墙上的（画、相框、钟、袜子）左右摆；大件家具（书架、沙发）轻轻晃；地上和桌上的小东西蹦一下。
+const _b = new THREE.Box3(), _t = new THREE.Box3(), _s = new THREE.Vector3();
+function makeTappable(o, floorY) {
+  if (o.userData.tap || o.userData.noTap) return false;
+  // 只按看得见的实体网格量大小（粒子、线不算），免得被一团光晕撑大
+  o.updateMatrixWorld(true); _b.makeEmpty();
+  o.traverse((m) => { if (m.isMesh && m.visible) { m.geometry.boundingBox || m.geometry.computeBoundingBox(); _t.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld); _b.union(_t); } });
+  if (_b.isEmpty()) return false;
+  _b.getSize(_s);
+  const big = Math.max(_s.x, _s.y, _s.z);
+  if (big > 12) return false;                                  // 墙、地板、天花板这类结构不算
+  const kind = _b.min.y > floorY + 1.2 && _s.y < 3.5 ? 'swing' : big > 2.4 ? 'shake' : 'bounce';
+  o.userData.keep = true;
+  o.userData.tap = (ctx, p) => { react(o, kind, big); if (p) ctx.burst.emit(p, 16, '#ffe2a0', 1.3, 0.8); };
+  return true;
+}
+function react(o, kind, size) {
+  if (o.userData.busy) return;
+  o.userData.busy = true;
+  const p0 = o.position.clone(), r0 = o.rotation.clone();
+  sfx.boop(size);
+  if (kind === 'swing') {
+    tween(1.4, (t) => { o.rotation.z = r0.z + Math.sin(t * Math.PI * 5) * 0.16 * (1 - t); }, () => { o.rotation.copy(r0); o.userData.busy = false; });
+  } else if (kind === 'shake') {
+    tween(0.7, (t) => { o.rotation.y = r0.y + Math.sin(t * Math.PI * 6) * 0.035 * (1 - t); o.position.y = p0.y + ease.hop(t) * 0.06; }, () => { o.rotation.copy(r0); o.position.copy(p0); o.userData.busy = false; });
+  } else {
+    const h = Math.min(0.5, 0.2 + size * 0.15);
+    tween(0.6, (t) => { o.position.y = p0.y + ease.hop(t) * h; o.rotation.y = r0.y + Math.sin(t * Math.PI * 2) * 0.3; }, () => { o.position.copy(p0); o.rotation.copy(r0); o.userData.busy = false; });
+  }
+}
+
+return { tween, ease, sfx, Interact, hop, wiggle, makeTappable };
 })();
 
 const __calendar_js = (() => {
@@ -2045,7 +2082,8 @@ return { FLOOR, C, PB, envUniforms, fire, bulb, canvasTex, TEX, artTex, std, mer
 })();
 
 const __models_js = (() => {
-
+const { FLOOR } = __scenekit_js;
+const { makeTappable } = __interact_js;
 // 小屋用到的真实素材：家具模型（glTF）和照片贴图，都在 vendor/room/ 里，出处见 vendor/room/CREDITS.md。
 // 模型是后台加载的：房间先搭好，模型到了再放进去；加载失败（比如直接双击打开 index.html）就用简单形状代替。
 
@@ -2085,6 +2123,9 @@ function placeModel(parent, name, { pos, rotY = 0, size = 1, by = 'h', tint, onL
       }
     });
     parent.add(holder);
+    // 能点：父级已经有自己的反应（比如台灯）就交给父级，否则按普通物件处理
+    let owned = false; for (let p = parent; p; p = p.parent) if (p.userData.tap) owned = true;
+    if (!owned) { holder.updateMatrixWorld(true); makeTappable(holder, FLOOR); }
     onLoad?.(holder);
   }).catch(() => {});
 }
@@ -2110,7 +2151,7 @@ return { ONLINE, placeModel, photoTex };
 
 const __room_js = (() => {
 const { placeModel, photoTex, ONLINE } = __models_js;
-const { tween, ease, sfx, hop, wiggle } = __interact_js;
+const { tween, ease, sfx, hop, wiggle, makeTappable } = __interact_js;
 const { FLOOR, C, PB, envUniforms, fire, bulb, TEX, artTex, std, glow, box, roundBox, cyl, sphere, picture, mergeStatic } = __scenekit_js;
 // 温暖小屋：明亮、满满当当的冬日客厅。奶油色墙纸、白色护墙板、浅色木地板，灯都开着，
 // 书架、沙发、扶手椅、地毯、挂画墙、绿植、小火车、猫……炉火和树也会照亮周围。节日摆设在 props.js 里按主题换。
@@ -2672,7 +2713,7 @@ function buildRoom(u, small, portrait) {
   const bear1 = teddy(); bear1.position.set(3.6, FLOOR, 4.6); bear1.rotation.y = -0.5; bear1.scale.setScalar(1.3); g.add(bear1);
   const bear2 = teddy('#c89a62'); bear2.position.set(WX + 1.1, FLOOR + wb + 0.05, WALL_Z + 0.25); bear2.rotation.y = -0.3; bear2.scale.setScalar(0.9); g.add(bear2);
   if (ONLINE) placeModel(g, 'SpecularSilkPouf', { pos: new THREE.Vector3(cx - 1.6, FLOOR, cz + 1.4), size: 1.3, by: 'w' });
-  const tr = train(4.7); g.add(tr.group);
+  const tr = train(4.7); g.add(tr.group); tr.group.userData.noTap = true;
   // ---------- 地上补的东西：柴筐、摇马、睡觉的猫、毯篮、拖鞋、书、地灯 ----------
   const px = (x) => (portrait ? x * 0.62 : x);
   const logs = logBasket(); logs.position.set(FX + FW / 2 + 0.35, FLOOR, WALL_Z + 2.4); logs.rotation.y = 0.4; g.add(logs);
@@ -2821,6 +2862,11 @@ function buildRoom(u, small, portrait) {
   // 小火车：点一下停 / 开，开动时鸣笛
   tr.cars.userData.noPulse = true;
   tr.cars.userData.tap = (ctx) => { const go = ctx.scenes.toggleTrain(); if (go) sfx.whistle(); else sfx.click(); };
+  // 其余每一件家具、摆件也都能点：各自合并成一组网格（保持渲染开销低），整件一起动
+  for (const o of [...g.children]) {
+    if (!o.isGroup || o.userData.tap) continue;
+    if (makeTappable(o, FLOOR)) mergeStatic(o);
+  }
   mergeStatic(g);
   g.traverse((o) => { if (o.isMesh && !o.material.transparent && !o.material.isShaderMaterial) { o.castShadow = true; o.receiveShadow = true; } });
   floor.castShadow = false; rug.castShadow = false; sky.castShadow = false;
@@ -2839,7 +2885,7 @@ return { roomLayout, plant, teddy, buildRoom };
 
 const __props_js = (() => {
 const { plant } = __room_js;
-const { tween, ease, sfx, hop } = __interact_js;
+const { tween, ease, sfx, hop, makeTappable } = __interact_js;
 const { FLOOR, C, PB, envUniforms, bulb, std, glow, box, roundBox, cyl, sphere, picture, canvasTex } = __scenekit_js;
 // 小屋里的节日摆设：每个主题一套，换主题时整套换掉。
 // 圣诞：袜子、松枝花环、灯串、礼盒、蜡烛；春节：灯笼、春联、福字、鞭炮、橘子红包；中秋：月饼、兔子灯、桂花……
@@ -3365,6 +3411,8 @@ function buildDecor(id, L, u) {
   const [fn, fireAmt] = PLAN[id] || PLAN.winter;
   const g = new THREE.Group(), pb = new PB();
   fn(g, pb, L);
+  // 每件节日摆设都能点
+  for (const o of [...g.children]) if ((o.isGroup || o.isMesh) && !o.isPoints) makeTappable(o, FLOOR);
   if (pb.size) g.add(pb.build(envUniforms(u)));
   g.userData.fire = fireAmt;
   return g;
@@ -4728,7 +4776,7 @@ const zoomedIn = () => state.scattered && camDist < fitDistance() * 0.75;
 el.addEventListener('pointerdown', (e) => {
   el.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0 };
+  if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0, drag: false };
   if (pointers.size === 2) { pinchStart = pinchSpan(); pinchMid = pinchCenter(); down = null; }
   if (!menu.hidden) closeMenu();
 });
@@ -4751,7 +4799,13 @@ el.addEventListener('pointermove', (e) => {
     pinchStart = span; pinchMid = mid;
     state.lastInput = performance.now();
   } else if (down) {
-    down.moved += Math.abs(dx) + Math.abs(dy);
+    // 手指/鼠标离按下的地方超过一小段距离才算拖动；之前的细小抖动不转树，松手时仍算“点”
+    down.moved = Math.max(down.moved, Math.hypot(e.clientX - down.x, e.clientY - down.y));
+    if (!down.drag) {
+      if (down.moved < (e.pointerType === 'mouse' ? 8 : 16)) return;
+      down.drag = true;
+      return;
+    }
     if (zoomedIn()) panBy(dx, dy);                 // 拉近以后，拖动是平移，方便看旁边的照片
     else {
       state.targetRotY += dx * 0.008;
@@ -4763,7 +4817,7 @@ el.addEventListener('pointermove', (e) => {
 });
 const up = (e) => {
   pointers.delete(e.pointerId);
-  if (down && pointers.size === 0 && down.moved < 10 && e.timeStamp - down.t < 350) {
+  if (down && pointers.size === 0 && !down.drag && e.timeStamp - down.t < 700) {
     const hit = photos.pick(e.clientX, e.clientY, camera);
     if (hit >= 0) openViewer(hit, items);
     else if (!state.scattered && state.prog < 0.05 && interact.tap(scenes.current, e.clientX, e.clientY, camera, tapCtx)) state.lastInput = performance.now();

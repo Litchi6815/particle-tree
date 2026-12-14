@@ -346,7 +346,7 @@ const zoomedIn = () => state.scattered && camDist < fitDistance() * 0.75;
 el.addEventListener('pointerdown', (e) => {
   el.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0 };
+  if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0, drag: false };
   if (pointers.size === 2) { pinchStart = pinchSpan(); pinchMid = pinchCenter(); down = null; }
   if (!menu.hidden) closeMenu();
 });
@@ -369,7 +369,13 @@ el.addEventListener('pointermove', (e) => {
     pinchStart = span; pinchMid = mid;
     state.lastInput = performance.now();
   } else if (down) {
-    down.moved += Math.abs(dx) + Math.abs(dy);
+    // 手指/鼠标离按下的地方超过一小段距离才算拖动；之前的细小抖动不转树，松手时仍算“点”
+    down.moved = Math.max(down.moved, Math.hypot(e.clientX - down.x, e.clientY - down.y));
+    if (!down.drag) {
+      if (down.moved < (e.pointerType === 'mouse' ? 8 : 16)) return;
+      down.drag = true;
+      return;
+    }
     if (zoomedIn()) panBy(dx, dy);                 // 拉近以后，拖动是平移，方便看旁边的照片
     else {
       state.targetRotY += dx * 0.008;
@@ -381,7 +387,7 @@ el.addEventListener('pointermove', (e) => {
 });
 const up = (e) => {
   pointers.delete(e.pointerId);
-  if (down && pointers.size === 0 && down.moved < 10 && e.timeStamp - down.t < 350) {
+  if (down && pointers.size === 0 && !down.drag && e.timeStamp - down.t < 700) {
     const hit = photos.pick(e.clientX, e.clientY, camera);
     if (hit >= 0) openViewer(hit, items);
     else if (!state.scattered && state.prog < 0.05 && interact.tap(scenes.current, e.clientX, e.clientY, camera, tapCtx)) state.lastInput = performance.now();

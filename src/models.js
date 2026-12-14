@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { FLOOR } from './scenekit.js';
+import { makeTappable } from './interact.js';
 
 const BASE = './vendor/room/';
 export const ONLINE = location.protocol === 'http:' || location.protocol === 'https:';
@@ -40,6 +42,9 @@ export function placeModel(parent, name, { pos, rotY = 0, size = 1, by = 'h', ti
       }
     });
     parent.add(holder);
+    // 能点：父级已经有自己的反应（比如台灯）就交给父级，否则按普通物件处理
+    let owned = false; for (let p = parent; p; p = p.parent) if (p.userData.tap) owned = true;
+    if (!owned) { holder.updateMatrixWorld(true); makeTappable(holder, FLOOR); }
     onLoad?.(holder);
   }).catch(() => {});
 }
