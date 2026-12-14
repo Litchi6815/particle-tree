@@ -21,12 +21,23 @@ const BUILDERS = { room: buildRoom, anime: buildBackdrop, town: buildTown, fores
 // 冬天（下雪的主题和元旦、春节、元宵）地上是雪、有雪人；其它季节地面换成季节的颜色
 const WINTERY = new Set(['yuandan', 'chunjie', 'yuanxiao']);
 
+// 白天黑夜：跟着看的人本地的钟点走（网址加 ?hour=14 可以指定钟点，方便预览）
+// 返回 [白天程度 0~1, 黄昏/清晨程度 0~1]
+const HOUR = parseFloat(new URLSearchParams(location.search).get('hour'));
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export function dayPhase(h = isNaN(HOUR) ? new Date().getHours() + new Date().getMinutes() / 60 : HOUR) {
+  const day = smooth(6.6, 8.2, h) * (1 - smooth(16.4, 18.0, h));
+  const dusk = Math.max(Math.exp(-Math.pow((h - 17.2) / 0.75, 2)), 0.7 * Math.exp(-Math.pow((h - 7.2) / 0.6, 2)));
+  return [day, dusk];
+}
+
 export class SceneSet {
   constructor(uniforms, small) {
     this.small = small;
     this.u = Object.assign({}, uniforms, {
       uFade: { value: 0 }, uFireFade: { value: 1 },
       uGround: { value: C('#cfe0ff') }, uWinter: { value: 1 }, uMoon: { value: 0 }, uFallCol: { value: C('#eaf4ff') },
+      uDay: { value: dayPhase()[0] }, uDusk: { value: dayPhase()[1] },
     });
     this.target = { ground: C('#cfe0ff'), winter: 1, moon: 0, fall: C('#eaf4ff'), fire: 1, light: C('#ffe2b8') };
     this.group = new THREE.Group();
@@ -95,6 +106,10 @@ export class SceneSet {
   update(dt, viewRot, tilt, camera) {
     const u = this.u, tg = this.target, k = Math.min(1, dt * 1.5);
     this.t += dt;
+    if ((this.dayT = (this.dayT || 0) - dt) <= 0) {   // 每半分钟看一次钟，慢慢过渡
+      this.dayT = 30; [this.target.day, this.target.dusk] = dayPhase();
+    }
+    u.uDay.value += (tg.day - u.uDay.value) * k * 0.3; u.uDusk.value += (tg.dusk - u.uDusk.value) * k * 0.3;
     u.uGround.value.lerp(tg.ground, k); u.uFallCol.value.lerp(tg.fall, k);
     u.uWinter.value += (tg.winter - u.uWinter.value) * k;
     u.uMoon.value += (tg.moon - u.uMoon.value) * k;
@@ -127,6 +142,7 @@ export class SceneSet {
         if (key === 'tree') l.color.lerp(tg.light, k);
         l.intensity = v;
       }
+      g.userData.daylight?.(u.uDay.value, u.uDusk.value, dimK);
     }
   }
 }

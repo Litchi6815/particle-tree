@@ -12,7 +12,7 @@ import { buildTreeData, scatterPoint, BASE } from './tree.js';
 import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
 import { Sky, Stars, makeGround, makeGroundDust } from './sky.js';
 import { SceneSet, SCENES, SCENE_IDS } from './scenes.js';
-import { openStore, processFile, samplePhotos, PhotoLayer, treeMax, isVideoFile } from './photos.js';
+import { openStore, processFile, samplePhotos, PhotoLayer, Polaroids, treeMax, isVideoFile } from './photos.js';
 import { FRAMES, frameOf, defaultFrame, setDefaultFrame } from './frames.js';
 import { MOODS, moodOf, fmtDate, ago, onThisDay, groupByMonth, monthName, toInputDate, fromInputDate, pickForTree } from './memories.js';
 
@@ -60,6 +60,8 @@ function panBy(dx, dy) {
 }
 
 const tree = new THREE.Group();
+const polaroids = new Polaroids(isSmall);   // 树上挂的拍立得
+tree.add(polaroids.group);
 scene.add(tree);
 
 const uniforms = {
@@ -187,6 +189,7 @@ function applyScene(id) {
   const real = !!scenes.current?.userData.realistic;
   if (real && !roomEnv) roomEnv = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = real ? roomEnv : null;
+  polaroids.setLit(real);
   scene.environmentIntensity = real ? 0.1 : 1;
   renderer.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
   renderer.toneMappingExposure = real ? 1.25 : 1;
@@ -407,6 +410,7 @@ async function loadPhotos() {
   allItems = real.length ? real : samplePhotos();
   items = pickForTree(allItems, treeMax(isSmall));
   await photos.setPhotos(items, photoGroup, tree);
+  polaroids.set(photos);
   updateBatchNav();
   thumbCache.sweep(allItems);
   showOnThisDay();
@@ -962,6 +966,7 @@ function frame() {
 
   if (fireworks.points.visible) fireworks.update(uniforms.uTime.value, fwInv.copy(weather.quaternion).invert());
   photos.update(dt);
+  polaroids.update(state.prog, uniforms.uTime.value);
 
   const idle = now - state.lastInput > 2500 && !zoomedIn();
   state.targetRotY += (state.spin + (idle && !state.spin ? (reduceMotion ? 0.05 : 0.22) : 0)) * dt;
@@ -997,6 +1002,7 @@ function frame() {
   sky.update(dt, camera, bg, reduceMotion || state.theme?.calm, tilt);
   stars.update(bg, tilt);
   scenes.update(dt, state.viewRot, tilt, camera);
+  if (scene.environment) scene.environmentIntensity = 0.1 + 0.3 * scenes.u.uDay.value;   // 白天屋里整体亮一些
   {
     const r = (scenes.current?.userData.reflect || 0) * scenes.u.uFade.value * (1 - state.prog);
     reflUniforms.uRefl.value = r;

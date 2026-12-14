@@ -241,10 +241,10 @@ export function teddy(col = '#8a5a32') {
 // 拱形窗外：雪夜、极光、雪松林、远处小镇的灯
 function nightSky(u, w, h) {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.ShaderMaterial({
-    uniforms: { uTime: u.uTime, uProg: u.uProg, uWinter: u.uWinter },
+    uniforms: { uTime: u.uTime, uProg: u.uProg, uWinter: u.uWinter, uDay: u.uDay, uDusk: u.uDusk },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */`
-      uniform float uTime, uProg, uWinter;
+      uniform float uTime, uProg, uWinter, uDay, uDusk;
       varying vec2 vUv;
       float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n1(float x){ float i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f); return mix(hh(vec2(i, 0.0)), hh(vec2(i + 1.0, 0.0)), f); }
@@ -255,7 +255,16 @@ function nightSky(u, w, h) {
         vec3 col = mix(vec3(0.02, 0.04, 0.12), vec3(0.01, 0.015, 0.05), smoothstep(0.3, 1.0, p.y));
         vec2 sg = floor(p * vec2(220.0, 160.0));
         float st = step(0.993, hh(sg)) * (0.6 + 0.4 * sin(uTime * 2.0 + hh(sg + 3.0) * 30.0));
-        col += vec3(0.9, 0.95, 1.0) * st * smoothstep(0.35, 0.6, p.y);
+        float night = (1.0 - uDay) * (1.0 - uDusk);
+        // 白天：晴空，靠近地平线发白；黄昏：橙粉色晚霞、太阳贴着远山
+        vec3 dayC = mix(vec3(0.5, 0.58, 0.68), vec3(0.16, 0.32, 0.6), smoothstep(0.3, 1.0, p.y));
+        vec3 duskC = mix(vec3(0.8, 0.36, 0.14), vec3(0.26, 0.18, 0.4), smoothstep(0.3, 0.95, p.y));
+        duskC += vec3(1.0, 0.75, 0.4) * 0.7 * exp(-length((p - vec2(0.72, 0.38)) * vec2(1.0, 1.6)) * 9.0);
+        col = mix(col, dayC, uDay); col = mix(col, duskC, uDusk);
+        // 白天的薄云
+        float cl = n2(vec2(p.x * 4.0 + uTime * 0.01, p.y * 9.0)) * n2(vec2(p.x * 9.0 - uTime * 0.006, p.y * 20.0));
+        col = mix(col, mix(vec3(0.72), vec3(0.8, 0.6, 0.5), uDusk), smoothstep(0.25, 0.6, cl) * smoothstep(0.45, 0.8, p.y) * 0.7 * (1.0 - night));
+        col += vec3(0.9, 0.95, 1.0) * st * smoothstep(0.35, 0.6, p.y) * night;
         // 极光：几条飘动的光带
         float t = uTime * 0.05;
         for (int i = 0; i < 3; i++) {
@@ -264,17 +273,19 @@ function nightSky(u, w, h) {
           float d = p.y - cy;
           float band = exp(-max(d, 0.0) * 9.0) * smoothstep(-0.02, 0.0, d) * (0.5 + 0.5 * n2(vec2(p.x * 18.0 + fi * 7.0, t * 6.0)));
           float rays = 0.6 + 0.4 * n1(p.x * 60.0 + fi * 13.0 + t * 8.0);
-          col += mix(vec3(0.1, 0.9, 0.5), vec3(0.4, 0.3, 0.9), smoothstep(0.0, 0.25, d)) * band * rays * (0.55 - fi * 0.12);
+          col += mix(vec3(0.1, 0.9, 0.5), vec3(0.4, 0.3, 0.9), smoothstep(0.0, 0.25, d)) * band * rays * (0.55 - fi * 0.12) * night;
         }
         // 远山、雪地、雪松
         float hz = 0.33 + 0.05 * n1(p.x * 5.0) + 0.02 * n1(p.x * 17.0);
         vec3 snow = mix(vec3(0.16, 0.2, 0.32), vec3(0.3, 0.36, 0.5), uWinter);
+        snow = mix(snow, mix(vec3(0.3, 0.38, 0.28), vec3(0.6, 0.64, 0.7), uWinter), uDay);
+        snow = mix(snow, vec3(0.6, 0.42, 0.4), uDusk * 0.8);
         col = mix(col, snow * (0.6 + 0.6 * p.y), smoothstep(hz + 0.004, hz - 0.004, p.y));
         float tx = fract(p.x * 30.0), ti = floor(p.x * 30.0), th = 0.05 + 0.1 * hh(vec2(ti, 7.0)), tb = hz - 0.03 * hh(vec2(ti, 3.0));
         float tree = step(abs(tx - 0.5) * 2.0 * th, (tb + th) - p.y) * step(tb - 0.05, p.y) * step(0.3, hh(vec2(ti, 9.0)));
-        col = mix(col, vec3(0.01, 0.03, 0.04), tree);
+        col = mix(col, mix(vec3(0.01, 0.03, 0.04), vec3(0.1, 0.2, 0.16), uDay), tree);
         vec2 lg = floor(p * vec2(90.0, 120.0));
-        col += vec3(1.0, 0.7, 0.35) * step(0.985, hh(lg + 11.0)) * step(p.y, hz - 0.02) * step(hz - 0.12, p.y) * 0.8;
+        col += vec3(1.0, 0.7, 0.35) * step(0.985, hh(lg + 11.0)) * step(p.y, hz - 0.02) * step(hz - 0.12, p.y) * 0.8 * (1.0 - uDay);
         gl_FragColor = vec4(col * (1.0 - uProg * 0.4), 1.0);
       }`,
   }));
@@ -476,7 +487,62 @@ export function buildRoom(u, small, portrait) {
     if (small && l !== fireLight) continue;
     l.castShadow = true; l.shadow.mapSize.set(small ? 512 : n, small ? 512 : n); l.shadow.radius = 5; l.shadow.bias = -0.003;
   }
+  // 窗外的月光/阳光：白天会投影，窗框的影子和一块亮斑落在地上
+  moon.castShadow = true; moon.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048); moon.shadow.bias = -0.002; moon.shadow.radius = 3;
+  Object.assign(moon.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 50 }); moon.shadow.camera.updateProjectionMatrix();
   g.add(fireLight, treeLight, lampA, lampB, picLight, picLight.target, hemi, moon, moon.target);
+  // 阳光从窗户斜照进来的光柱（白天和黄昏才看得见）
+  const sunFrom = new THREE.Vector3(WX + 3.5, WY + 4.5, WALL_Z - 10), sunTo = new THREE.Vector3(WX - 2.5, FLOOR, WALL_Z + 9);
+  const duskFrom = new THREE.Vector3(WX + 7, WY + 0.8, WALL_Z - 10), duskTo = new THREE.Vector3(WX - 5, FLOOR, WALL_Z + 13);
+  const beamU = { uDay: u.uDay, uDusk: u.uDusk, uProg: u.uProg, uTime: u.uTime };
+  const beamMat = new THREE.ShaderMaterial({
+    uniforms: beamU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uDay, uDusk, uProg, uTime; varying vec2 vUv;
+      float hh(float x){ return fract(sin(x * 127.1) * 43758.5); }
+      void main(){
+        float across = smoothstep(0.0, 0.25, vUv.x) * smoothstep(1.0, 0.75, vUv.x);
+        float along = smoothstep(1.0, 0.85, vUv.y) * smoothstep(0.0, 0.5, vUv.y);
+        float streak = 0.75 + 0.25 * sin(vUv.x * 23.0 + 1.3) * sin(vUv.x * 7.0);
+        vec3 col = mix(vec3(1.0, 0.92, 0.75), vec3(1.0, 0.6, 0.3), uDusk);
+        float a = across * along * streak * (0.07 * uDay + 0.09 * uDusk) * (1.0 - uProg * 0.7);
+        gl_FragColor = vec4(col * a, 1.0);
+      }`,
+  });
+  const beams = [];
+  for (const k of [0, 1]) {
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), beamMat); b.castShadow = b.receiveShadow = false; b.userData.keep = true; b.renderOrder = 5;
+    beams.push(b); g.add(b);
+  }
+  const placeBeams = (from, to) => {
+    const dir = to.clone().sub(from).normalize(), start = new THREE.Vector3(WX, WY, WALL_Z - D);
+    const t = (FLOOR - start.y) / dir.y, end = start.clone().addScaledVector(dir, t), len = start.distanceTo(end);
+    beams.forEach((b, k) => {
+      b.scale.set(WW * 0.95, len, 1); b.position.copy(start).add(end).multiplyScalar(0.5);
+      b.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().negate());
+      b.rotateY(k ? Math.PI / 2 : 0);
+    });
+  };
+  const nightCol = C('#7a9aff'), dayCol = C('#fff2dc'), duskCol = C('#ff9a55'), hemiSkyN = C('#41507a'), hemiSkyD = C('#d8e2f0'), hemiGrD = C('#7a5a40'), hemiGrN = C('#2a1a10');
+  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), lastK = [-1, -1];
+  const daylight = (day, dusk, dimK) => {
+    const lit = Math.max(day, dusk);
+    moon.color.copy(nightCol).lerp(dayCol, day).lerp(duskCol, dusk);
+    moon.intensity = (0.5 + day * 2.0 + dusk * 2.2) * dimK;
+    hemi.color.copy(hemiSkyN).lerp(hemiSkyD, day); hemi.groundColor.copy(hemiGrN).lerp(hemiGrD, day);
+    hemi.intensity = (0.22 + day * 0.9 + dusk * 0.35) * dimK;
+    for (const l of [lampA, lampB, picLight]) l.intensity *= 1 - 0.7 * day;
+    treeLight.intensity *= 1 - 0.4 * day;
+    if (Math.abs(day - lastK[0]) + Math.abs(dusk - lastK[1]) > 0.01) {
+      lastK[0] = day; lastK[1] = dusk;
+      const w = dusk / Math.max(0.001, dusk + day);
+      tmp.lerpVectors(sunFrom, duskFrom, w); tmp2.lerpVectors(sunTo, duskTo, w);
+      if (lit < 0.05) { tmp.set(WX, WY + 3, WALL_Z - 8); tmp2.set(WX - 3, FLOOR, 4); }
+      moon.position.copy(tmp); moon.target.position.copy(tmp2); moon.target.updateMatrixWorld();
+      placeBeams(tmp, tmp2);
+      beams.forEach((b) => { b.visible = lit > 0.02; });
+    }
+  };
 
   // 假环境光遮蔽：墙脚、墙角、家具下面
   { const put = (m, x, y, z) => { m.position.set(x, y, z); g.add(m); return m; };
@@ -503,6 +569,7 @@ export function buildRoom(u, small, portrait) {
   g.userData = {
     L, portraitZoom: 0.25, portraitLift: 0.4, rotK: 0.3, rotMax: 0.3, reflect: 0.2, bloom: 0.62, bright: true, realistic: ONLINE, train: tr,
     body: [[0.22, 0.4, 0.24], 1.0],                        // 树身：深绿、更实，像一棵真树
+    daylight,
     lights: { fire: [fireLight, 30], tree: [treeLight, 16], lampA: [lampA, 10], lampB: [lampB, 16], pic: [picLight, 10], hemi: [hemi, 0.22], moon: [moon, 0.5] },
   };
   return g;

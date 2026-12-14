@@ -626,3 +626,62 @@ export class PhotoLayer {
     return best;
   }
 }
+
+// ---------- 树上挂的拍立得 ----------
+// 从树上的照片里挑几张，做成白边小相片，用细线挂在树枝上，跟着树一起转、轻轻晃；散开时收起来（散开后本来就能看大图）
+export class Polaroids {
+  constructor(small) {
+    this.small = small;
+    this.max = small ? 5 : 8;
+    this.group = new THREE.Group();
+    this.cards = [];
+    this.lit = 0.7;
+    this.paper = new THREE.MeshStandardMaterial({ color: C3('#f2ede2'), roughness: 0.85, emissive: C3('#f2ede2'), emissiveIntensity: 0.45, transparent: true });
+    this.string = new THREE.LineBasicMaterial({ color: C3('#d8b870'), transparent: true, opacity: 0.8 });
+  }
+  // layer：PhotoLayer（用它的贴图集），items 和 layer.items 一致
+  set(layer) {
+    for (const c of this.cards) { this.group.remove(c.g); c.photoMat.map.dispose(); c.photoMat.dispose(); }
+    this.cards = [];
+    const n = layer.items.length, k = Math.min(this.max, n);
+    if (!k) return;
+    const cells = layer.cells, step = 1 / cells;
+    for (let j = 0; j < k; j++) {
+      const i = Math.floor((j + 0.5) * n / k);                  // 均匀地挑
+      const map = layer.tex.clone(); map.needsUpdate = true;
+      map.repeat.set(step * 0.92, step * 0.92);
+      map.offset.set((i % cells) * step + step * 0.04, (cells - 1 - Math.floor(i / cells)) * step + step * 0.04);
+      const photoMat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: C3('#ffffff'), emissiveIntensity: 0.45, roughness: 0.6, transparent: true });
+      const g = new THREE.Group(), card = new THREE.Group();
+      const paper = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.74, 0.012), this.paper); paper.position.y = -0.37;
+      const pic = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.52), photoMat); pic.position.set(0, -0.32, 0.008);
+      const back = pic.clone(); back.rotation.y = Math.PI; back.position.z = -0.008;   // 背面也贴一张，转到背面时不是白板
+      card.add(paper, pic, back);
+      const sl = 0.3, line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, sl, -0.04)]), this.string);
+      card.add(line);
+      g.add(card);
+      // 挂在树的外沿：从下到上螺旋分布，避开最顶上和最底下
+      const t = 0.22 + 0.5 * (j + 0.5) / k, a = j * 2.39996 * 1.7 + 0.6, r = envelope(t) * 0.97 + 0.12;
+      g.position.set(Math.cos(a) * r, BASE + t * H + 0.1, Math.sin(a) * r);
+      g.rotation.y = Math.PI / 2 - a;
+      card.rotation.x = 0.12;                                   // 稍微往外倾，像挂在枝头
+      card.scale.setScalar(this.small ? 0.95 : 0.85);
+      this.group.add(g);
+      this.cards.push({ g, card, photoMat, ph: Math.random() * 6.28 });
+    }
+  }
+  // lit：场景有没有真实灯光（小屋里靠灯照亮，星空里自己微微发亮）
+  setLit(real) { this.lit = real ? 0.18 : 0.32; }
+  update(prog, time) {
+    const a = Math.max(0, 1 - prog * 2.5);
+    this.group.visible = a > 0.01;
+    this.paper.opacity = a; this.string.opacity = a * 0.8;
+    this.paper.emissiveIntensity = this.lit;
+    for (const c of this.cards) {
+      c.photoMat.opacity = a; c.photoMat.emissiveIntensity = this.lit + 0.15;
+      c.card.rotation.z = Math.sin(time * 1.1 + c.ph) * 0.06;
+      c.card.rotation.x = 0.12 + Math.sin(time * 0.8 + c.ph * 2) * 0.04;
+    }
+  }
+}
+const C3 = (c) => new THREE.Color(c);
