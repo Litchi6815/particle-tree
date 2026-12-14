@@ -4614,9 +4614,18 @@ scene.add(scenes.group);
 scene.fog = scenes.fog;
 const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a' };
 let roomEnv = null;
-function applyScene(id) {
+// 默认场景：圣诞期间（12 月 20 日到 26 日，和圣诞主题同一段，冬至落在里面也算）进小屋，其它时间是星空。
+// 自己点过的场景只在同一段时间里记住：圣诞时点了星空，过完圣诞照常；平时点了小屋，到圣诞照常进小屋。
+const isXmas = (d = new Date()) => d.getMonth() === 11 && d.getDate() >= 20 && d.getDate() <= 26;
+const defaultScene = () => (isXmas() ? 'room' : 'space');
+const urlScene = new URLSearchParams(location.search).get('scene');
+function pickedScene() {
+  try { const p = JSON.parse(localStorage.getItem('tree-scene-pick') || 'null'); if (p && p.xmas === isXmas()) return p.id; } catch {}
+  return null;
+}
+function applyScene(id, remember = false) {
   scenes.set(id);
-  try { localStorage.setItem('tree-scene', scenes.id); } catch {}
+  if (remember) try { localStorage.setItem('tree-scene-pick', JSON.stringify({ id: scenes.id, xmas: isXmas() })); } catch {}
   const indoor = !!scenes.info.indoor;
   // 屋里看不到星空、银河、月亮，也不下雪（雪在窗外）
   for (const o of [sky.mesh, stars.group, weather, lanternLayer, moonLayer, milkyLayer, ground, groundDust]) o.visible = !indoor;
@@ -4631,9 +4640,8 @@ function applyScene(id) {
   const body = scenes.current?.userData.body;
   bodyUni.uBodyK.value.set(...(body ? body[0] : [0.75, 0.75, 0.75])); bodyUni.uBodyA.value = body ? body[1] : 0.75;
 }
-let savedScene = null;
-try { savedScene = localStorage.getItem('tree-scene'); } catch {}
-applyScene(new URLSearchParams(location.search).get('scene') || savedScene || 'space');
+const wantScene = () => urlScene || pickedScene() || defaultScene();
+applyScene(wantScene());
 const softLimit = (x, m) => m * Math.tanh(x / m);     // 月亮、孔明灯转到一定角度就慢下来，不会整个转出画面
 const fwInv = new THREE.Quaternion();
 
@@ -4731,7 +4739,7 @@ btnTheme.addEventListener('click', () => {
 });
 menu.addEventListener('click', (e) => {
   const sb = e.target.closest('button[data-scene]');
-  if (sb) { applyScene(sb.dataset.scene); renderThemeMenu(); return; }
+  if (sb) { applyScene(sb.dataset.scene, true); renderThemeMenu(); return; }
   const b = e.target.closest('button[data-theme]');
   if (!b) return;
   manual = b.dataset.theme || null;
@@ -5476,7 +5484,7 @@ function frame() {
 // 过了午夜，自动主题可能要换
 setInterval(() => {
   const d = new Date().getDate();
-  if (d !== lastDay) { lastDay = d; if (!manual) switchTheme(pickTheme()); updateCountdown(); renderThemeMenu(); }
+  if (d !== lastDay) { lastDay = d; if (!manual) switchTheme(pickTheme()); if (wantScene() !== scenes.id) applyScene(wantScene()); updateCountdown(); renderThemeMenu(); }
 }, 60000);
 
 addEventListener('resize', () => {
