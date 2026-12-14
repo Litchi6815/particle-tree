@@ -70,6 +70,7 @@
   <div class="chips" id="seasonChips"></div>
   <h3>节日</h3>
   <div class="chips" id="festChips"></div>
+  <button id="greetEdit" type="button">写节日祝福 · 换成你自己的话</button>
 </section>
 
 <section id="viewer" hidden aria-label="查看照片">
@@ -150,6 +151,21 @@
     <div class="row">
       <button id="codeCancel" type="button">取消</button>
       <button type="submit">确定</button>
+    </div>
+  </form>
+</section>
+
+<section id="greetDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="greetTitle">
+  <form id="greetForm">
+    <h2 id="greetTitle">写节日祝福</h2>
+    <p>节日那天打开这棵树，光点会拼出你写的话。留空就用默认的节日祝福。保存需要管理码。</p>
+    <label>哪个节日<select id="greetFest"></select></label>
+    <label>第一行（大字，最多 12 个字）<input id="greetL1" maxlength="12" autocomplete="off"></label>
+    <label>第二行（小字，可以不写，最多 40 个字）<input id="greetL2" maxlength="40" autocomplete="off"></label>
+    <div class="row">
+      <button id="greetCancel" type="button">关闭</button>
+      <button id="greetPreview" type="button">预览</button>
+      <button type="submit">保存</button>
     </div>
   </form>
 </section>

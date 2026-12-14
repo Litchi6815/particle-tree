@@ -38,6 +38,10 @@ if (!INVITE || !ADMIN || INVITE === ADMIN) {
 await fs.mkdir(PHOTOS, { recursive: true });
 let photos = [];
 try { photos = JSON.parse(await fs.readFile(DB, 'utf8')); } catch { photos = []; }
+// 节日祝福语：{ 节日id: { l1, l2 } }，管理码才能改，看树的人都能读
+const GREET_DB = join(DATA, 'greetings.json');
+let greetings = {};
+try { greetings = JSON.parse(await fs.readFile(GREET_DB, 'utf8')) || {}; } catch { greetings = {}; }
 
 // 写数据库：先写临时文件再改名，断电也不会写坏
 let saving = Promise.resolve();
@@ -136,10 +140,34 @@ const uploading = new Set();
 const MAX_PENDING = 300;
 setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (h.every((t) => now - t > 3600e3)) hits.delete(k); }, 600e3).unref();
 
+// ---------- 节日祝福语 ----------
+const cleanLine = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, max);
+async function greetingsApi(req, res, ip, code) {
+  if (req.method === 'GET') return send(res, 200, { greetings });
+  if (req.method !== 'PUT') return send(res, 405, { error: 'method not allowed' });
+  if (limited(ip, 'write', 1000)) return send(res, 429, { error: '操作太频繁，请稍后再试' });
+  if (recent(ip, 'badcode').length >= 10) return send(res, 429, { error: '错误次数太多，请一小时后再试' });
+  if (!same(code, ADMIN)) { limited(ip, 'badcode', 10); return send(res, 401, { error: '写祝福需要管理码' }); }
+  let body;
+  try { body = JSON.parse((await readBody(req)).toString()); } catch (e) { return send(res, e.status || 400, { error: '内容格式不对' }); }
+  const id = String(body?.id || '');
+  if (!/^[a-z]{2,16}$/.test(id)) return send(res, 400, { error: '节日不对' });
+  const l1 = cleanLine(body.l1, 12), l2 = cleanLine(body.l2, 40);
+  const next = { ...greetings };
+  if (l1) next[id] = { l1, l2 }; else delete next[id];
+  if (Object.keys(next).length > 40) return send(res, 400, { error: '太多了' });
+  greetings = next;
+  const tmp = GREET_DB + '.tmp';
+  await fs.writeFile(tmp, JSON.stringify(greetings));
+  await fs.rename(tmp, GREET_DB);
+  return send(res, 200, { greetings });
+}
+
 // ---------- 接口 ----------
 async function api(req, res, url) {
   const ip = clientIp(req);
   const code = req.headers['x-invite-code'];
+  if (url.pathname === '/api/greetings') return greetingsApi(req, res, ip, code);
   const m = url.pathname.match(/^\/api\/photos(?:\/([\w-]{8,64})(\/file)?)?$/);
   if (!m) return send(res, 404, { error: 'not found' });
   const id = m[1], fileRoute = !!m[2];

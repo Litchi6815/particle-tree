@@ -168,18 +168,18 @@ svg{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-l
 @keyframes pop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
 
 /* ---------- 邀请码输入框 ---------- */
-#codeDialog{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:rgba(3,5,14,.72);padding:16px;
+#codeDialog,#greetDialog{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:rgba(3,5,14,.72);padding:16px;
   backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-#codeDialog[hidden]{display:none}
-#codeForm{width:min(380px,100%);padding:26px 24px 22px;border-radius:20px;background:rgba(12,16,34,.95);border:1px solid var(--hair);
+#codeDialog[hidden],#greetDialog[hidden]{display:none}
+#codeForm,#greetForm{width:min(380px,100%);padding:26px 24px 22px;border-radius:20px;background:rgba(12,16,34,.95);border:1px solid var(--hair);
   box-shadow:0 20px 60px rgba(0,0,0,.5)}
-#codeForm h2{margin:0 0 8px;font-size:20px;font-weight:700;letter-spacing:.2em}
-#codeForm p{margin:0 0 16px;font-size:14px;line-height:1.7;color:var(--muted)}
+#codeForm h2,#greetForm h2{margin:0 0 8px;font-size:20px;font-weight:700;letter-spacing:.2em}
+#codeForm p,#greetForm p{margin:0 0 16px;font-size:14px;line-height:1.7;color:var(--muted)}
 #codeInput{width:100%;font-size:16px;letter-spacing:.2em;color:var(--ink);background:rgba(255,255,255,.04);border:1px solid var(--hair);border-radius:12px;padding:12px 14px}
 #codeInput:focus{outline:1px solid var(--accent);outline-offset:1px}
-#codeForm .row{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
-#codeForm button{font-size:15px;letter-spacing:.2em;color:var(--ink);background:transparent;border:1px solid var(--hair);border-radius:999px;min-height:44px;padding:0 22px;cursor:pointer}
-#codeForm button[type=submit]{color:#1a1408;background:var(--accent);border-color:var(--accent)}
+#codeForm .row,#greetForm .row{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+#codeForm button,#greetForm button{font-size:15px;letter-spacing:.2em;color:var(--ink);background:transparent;border:1px solid var(--hair);border-radius:999px;min-height:44px;padding:0 22px;cursor:pointer}
+#codeForm button[type=submit],#greetForm button[type=submit]{color:#1a1408;background:var(--accent);border-color:var(--accent)}
 
 
 /* ---------- 换一批 ---------- */
@@ -334,3 +334,15 @@ body.scattered #otd{opacity:0;transform:translateY(-8px);pointer-events:none}
   #countdown b{font-size:22px}
 }
 @media (prefers-reduced-motion:reduce){#viewer figure,#themeMenu,#loading i{animation:none}}
+/* 节日粒子祝福：播放时把顶上的标题淡出（粒子拼的就是这句话）；节日里点标题可以再看一遍 */
+#title{transition:opacity .8s ease}
+body.greeting #title{opacity:0}
+body.festive #titleMain{pointer-events:auto;cursor:pointer}
+#greetForm label{display:block;margin:12px 0 0;font-size:13px;color:var(--muted);letter-spacing:.05em}
+#greetForm input,#greetForm select{display:block;width:100%;margin-top:6px;font-size:16px;color:var(--ink);background:rgba(255,255,255,.04);border:1px solid var(--hair);border-radius:12px;padding:10px 12px;font-family:inherit}
+#greetForm select option{background:#0c1022}
+#greetForm input:focus,#greetForm select:focus{outline:1px solid var(--accent);outline-offset:1px}
+#greetForm .row{flex-wrap:wrap}
+#greetForm button{padding:0 16px;letter-spacing:.1em}
+#greetEdit{display:block;width:100%;margin-top:14px;min-height:40px;font-size:13px;letter-spacing:.1em;color:var(--muted);background:transparent;border:1px dashed var(--hair);border-radius:12px;cursor:pointer}
+#greetEdit:hover{color:var(--ink);border-color:var(--accent)}

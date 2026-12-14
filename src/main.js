@@ -11,6 +11,8 @@ import { Interact } from './interact.js';
 import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } from './themes.js';
 import { buildTreeData, scatterPoint, BASE } from './tree.js';
 import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
+import { Greeting } from './greeting.js';
+import { CALENDAR } from './calendar.js';
 import { Sky, Stars, makeGround, makeGroundDust } from './sky.js';
 import { SceneSet, SCENES, SCENE_IDS } from './scenes.js';
 import { openStore, processFile, samplePhotos, PhotoLayer, Polaroids, treeMax, isVideoFile } from './photos.js';
@@ -233,7 +235,7 @@ photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
 composer.addPass(photoPass);
 composer.addPass(new OutputPass());
-if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
+if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, uniforms, get greeting() { return greeting; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
@@ -267,7 +269,115 @@ function applyTheme(t) {
   state.theme = t;
   updateCountdown();
   renderThemeMenu();
+  document.body.classList.toggle('festive', canGreet(t));
+  if (!celebrating) { greeting.stop(); greet(greetedOnce ? 600 : 1800); }
+  greetedOnce = true;
 }
+let greetedOnce = false;
+
+// ---------- 节日粒子祝福 ----------
+// 节日打开网站（或切到某个节日主题）时，光点飞来拼成祝福语，停一会儿后散开落回树上；点标题可以再看一遍。
+// 清明不放（不是喜庆的日子），四季主题也不放。
+const greeting = new Greeting(uniforms, isSmall);
+scene.add(greeting.points);
+const canGreet = (t) => t && FESTIVAL_IDS.includes(t.id) && t.id !== 'qingming' && !reduceMotion;
+let greetTimer = 0, customGreet = {};
+const greetText = (t) => customGreet[t.id] || { l1: t.title, l2: t.sub };
+// 一打开就去取自己写的祝福（服务器上的，没有服务器就用这台设备上存的），取到了再放动画
+const greetReady = (async () => {
+  try {
+    const r = location.protocol.startsWith('http') ? await fetch('api/greetings', { cache: 'no-cache' }) : null;
+    if (r?.ok && (r.headers.get('content-type') || '').includes('json')) { customGreet = (await r.json()).greetings || {}; return; }
+  } catch {}
+  try { customGreet = JSON.parse(localStorage.getItem('tree-greetings') || '{}'); } catch {}
+})();
+function playGreeting(t, txt, opts) {
+  greeting.play(txt.l1, txt.l2, [t.topper?.color || t.lights[0], ...t.lights], camera, tree, uniforms.uTime.value, opts);
+}
+function greet(delay = 0) {
+  clearTimeout(greetTimer);
+  const t = state.theme;
+  if (!canGreet(t)) return;
+  greetTimer = setTimeout(async () => {
+    await Promise.race([greetReady, new Promise((r) => setTimeout(r, 2500))]);
+    if (state.theme !== t || state.scattered || !menu.hidden || greeting.playing) return;
+    playGreeting(t, greetText(t));
+  }, delay);
+}
+
+// ---------- 零点倒数：圣诞夜（24 日到 25 日）、跨年、除夕到春节 ----------
+// 最后 10 秒，光点拼出 10、9、8……一个数字变成下一个；到零点变成祝福语，屋里屋外放烟花
+const party = new Fireworks(uniforms, 2);
+party.points.visible = false;
+scene.add(party.points);
+let celebrating = false, countdownLast = null, partyUntil = -1;
+const pad2 = (n) => String(n).padStart(2, '0');
+// 网址加 ?countdown 可以提前看效果：打开后十几秒就倒数一次
+const fakeMidnight = new URLSearchParams(location.search).has('countdown') ? Date.now() + 14000 : 0;
+function midnightEvent(now) {
+  if (fakeMidnight && now < fakeMidnight + 3000) return { at: new Date(fakeMidnight), id: GREET_IDS.includes(state.theme?.id) ? state.theme.id : 'shengdan' };
+  const m = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), md = `${pad2(m.getMonth() + 1)}-${pad2(m.getDate())}`;
+  const id = md === '12-25' ? 'shengdan' : md === '01-01' ? 'yuandan' : CALENDAR[m.getFullYear()]?.chunjie === md ? 'chunjie' : null;
+  return id && { at: m, id };
+}
+let lastEvent = null;
+setInterval(() => {
+  if (reduceMotion || !state.theme) return;
+  const now = new Date(), ev = midnightEvent(now);
+  if (ev) lastEvent = ev;
+  const left = ev ? (ev.at - now) / 1000 : Infinity;
+  const t = state.theme, colors = [t.topper?.color || t.lights[0], ...t.lights];
+  if (left <= 10 && left > 0 && !document.hidden) {
+    const n = Math.ceil(left);
+    if (n !== countdownLast) {
+      celebrating = true; clearTimeout(greetTimer);
+      greeting.play(String(n), '', colors, camera, tree, uniforms.uTime.value, { morph: countdownLast !== null, quick: true, hold: 1e5 });
+      countdownLast = n;
+    }
+  } else if (countdownLast !== null && lastEvent && now >= lastEvent.at) {
+    countdownLast = null;
+    const ft = themeById(lastEvent.id) || t;
+    playGreeting(ft, customGreet[lastEvent.id] || { l1: ft.title, l2: ft.sub }, { morph: true, quick: true, hold: 8 });
+    partyUntil = uniforms.uTime.value + 40;
+  }
+}, 100);
+
+// 写节日祝福：每个节日可以换成自己的话，存在服务器上（要管理码），没有服务器时存在这台设备上
+const GREET_IDS = FESTIVAL_IDS.filter((id) => id !== 'qingming');
+function fillGreetForm() {
+  const id = $('greetFest').value, t = themeById(id), c = customGreet[id];
+  $('greetL1').value = c?.l1 || ''; $('greetL2').value = c?.l2 || '';
+  $('greetL1').placeholder = t.title; $('greetL2').placeholder = t.sub;
+}
+function openGreetDialog() {
+  closeMenu();
+  const cur = state.theme && GREET_IDS.includes(state.theme.id) ? state.theme.id : nextFestival()?.id;
+  $('greetFest').innerHTML = GREET_IDS.map((id) => `<option value="${id}"${id === cur ? ' selected' : ''}>${THEMES[id].name}${customGreet[id] ? ' · 已写' : ''}</option>`).join('');
+  fillGreetForm();
+  $('greetDialog').hidden = false;
+}
+$('greetEdit').addEventListener('click', openGreetDialog);
+$('greetFest').addEventListener('change', fillGreetForm);
+$('greetCancel').addEventListener('click', () => { $('greetDialog').hidden = true; });
+$('greetPreview').addEventListener('click', () => {
+  const id = $('greetFest').value, t = themeById(id);
+  const l1 = $('greetL1').value.trim(), l2 = $('greetL2').value.trim();
+  $('greetDialog').hidden = true;
+  if (state.scattered) setScattered(false);
+  playGreeting(state.theme, l1 ? { l1, l2 } : { l1: t.title, l2: t.sub });
+  setTimeout(() => { $('greetDialog').hidden = false; }, 10800);
+});
+$('greetForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!store?.setGreeting) return toast('照片还在加载，请稍等一下再保存');
+  const id = $('greetFest').value;
+  try {
+    customGreet = await store.setGreeting(id, $('greetL1').value.trim(), $('greetL2').value.trim());
+    $('greetDialog').hidden = true;
+    toast($('greetL1').value.trim() ? `${THEMES[id].name}的祝福已保存，到那天打开就能看到` : `${THEMES[id].name}已恢复成默认祝福`);
+  } catch (err) { if (!err.cancelled) toast(err.message || '没保存成功'); }
+});
+$('titleMain').addEventListener('click', () => { if (!greeting.playing) greet(); });
 
 function switchTheme(t) {
   if (!t || (state.theme && t.id === state.theme.id && t.title === state.theme.title)) return;
@@ -952,7 +1062,7 @@ $('bookRandom').addEventListener('click', () => {
 function askCode(kind) {
   const dlg = $('codeDialog'), input = $('codeInput');
   $('codeTitle').textContent = kind === 'admin' ? '输入管理码' : '输入邀请码';
-  $('codeHelp').textContent = kind === 'admin' ? '删除照片需要管理码。' : '上传照片和写说明需要邀请码，向这棵树的主人要。输入一次后会记住。';
+  $('codeHelp').textContent = kind === 'admin' ? '删除照片、写节日祝福需要管理码。' : '上传照片和写说明需要邀请码，向这棵树的主人要。输入一次后会记住。';
   input.value = '';
   dlg.hidden = false;
   input.focus();
@@ -993,6 +1103,14 @@ function frame() {
   if (fireworks.points.visible) fireworks.update(uniforms.uTime.value, fwInv.copy(weather.quaternion).invert());
   photos.update(dt);
   polaroids.update(state.prog, uniforms.uTime.value);
+  const greeting_on = greeting.update(uniforms.uTime.value);
+  if (!greeting_on && countdownLast === null) celebrating = false;
+  party.points.visible = uniforms.uTime.value < partyUntil + 2.5;
+  if (uniforms.uTime.value < partyUntil) {
+    party.colors = state.theme.lights;
+    party.update(uniforms.uTime.value, null, scenes.info.indoor ? [9, 1.5, 6, -6.5, -2] : [11, 1, 7, -16, -6], 2.5);
+  }
+  if (greeting_on !== document.body.classList.contains('greeting')) document.body.classList.toggle('greeting', greeting_on);
   interact.update(dt); interact.pulse(scenes.current, dt);
 
   const idle = now - state.lastInput > 2500 && !zoomedIn();
