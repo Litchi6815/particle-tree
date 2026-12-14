@@ -382,7 +382,7 @@ function nightSky(u, w, h) {
 export function buildRoom(u, small, portrait) {
   const L = roomLayout(portrait), g = new THREE.Group(), pb = new PB();
   const { WALL_Z, SIDE_X, CEIL, FX, FW, FH, FD, WX, WW, WH, WY } = L;
-  const H = CEIL - FLOOR, DEPTH = 28, WAIN = 2.6;
+  const H = CEIL - FLOOR, DEPTH = 44, WAIN = 2.6;   // 房间往镜头这边做得很深：拉远镜头时镜头始终在屋里，看不到屋外
   const darkWood = (rep = [1, 1]) => { const m = photoTex('floor.jpg', rep); return m ? new THREE.MeshStandardMaterial({ color: C('#5a3a2a'), map: m, roughness: 0.55 }) : std('#4a2e20', { roughness: 0.55 }); };
 
   // ---------- 地板：深色木地板 + 深红波斯地毯 ----------
@@ -721,7 +721,8 @@ export function buildRoom(u, small, portrait) {
   floor.castShadow = false; rug.castShadow = false; sky.castShadow = false;
   g.add(pb.build(envUniforms(u, { uSnowBox: { value: snowBox } })), pbFire.build(envUniforms(u, { uFade: u.uFireFade })));
   g.userData = {
-    L, portraitZoom: 0.25, portraitLift: 0.4, rotK: 0.3, rotMax: 0.3, reflect: 0.2, bloom: 0.62, bright: true, realistic: ONLINE, train: tr,
+    L, portraitZoom: 0.25, portraitLift: 0.4, maxZoom: 1.1, tiltMin: -0.05, rotK: 0.3, rotMax: 0.3, reflect: 0.2, bloom: 0.62, bright: true, realistic: ONLINE, train: tr,
+    // maxZoom/tiltMin：屋里只能稍微拉远、不能从地板下往上看
     body: [[0.22, 0.4, 0.24], 1.0],                        // 树身：深绿、更实，像一棵真树
     daylight,
     lights: { fire: [fireLight, 30], tree: [treeLight, 16], lampA: [lampA, 10], lampB: [lampB, 16], pic: [picLight, 10], hemi: [hemi, 0.22], moon: [moon, 0.5] },

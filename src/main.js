@@ -40,7 +40,8 @@ camera.position.set(0, 0.6, camDist);
 const pan = new THREE.Vector2(), panCur = new THREE.Vector2();
 const CARD_Z = 1.5;
 const minDist = () => (state.scattered ? 3 : 8);
-const maxDist = () => Math.max(30, fitDistance() * 1.3);
+const maxDist = () => { const k = scenes?.current?.userData.maxZoom; return k ? fitDistance() * k : Math.max(30, fitDistance() * 1.3); };
+const tiltMin = () => scenes?.current?.userData.tiltMin ?? -0.5;
 function panLimit(d) { return THREE.MathUtils.clamp((fitDistance() - d) / (fitDistance() - 3), 0, 1) * 7; }
 function zoomAt(factor, sx, sy) {
   const d0 = camDist, d1 = THREE.MathUtils.clamp(d0 * factor, minDist(), maxDist());
@@ -224,7 +225,7 @@ photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
 composer.addPass(photoPass);
 composer.addPass(new OutputPass());
-if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact };
+if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
@@ -380,7 +381,7 @@ el.addEventListener('pointermove', (e) => {
     else {
       state.targetRotY += dx * 0.008;
       state.targetViewRot += dx * 0.008;
-      state.targetTilt = THREE.MathUtils.clamp(state.targetTilt + dy * 0.004, -0.5, 0.5);
+      state.targetTilt = THREE.MathUtils.clamp(state.targetTilt + dy * 0.004, tiltMin(), 0.5);
     }
     state.lastInput = performance.now();
   }
@@ -1002,6 +1003,8 @@ function frame() {
   // 竖屏进屋：镜头拉近一点、抬高一点，让树占满画面（场景里 userData.portraitZoom 定拉近多少）
   const pz = scenes.current?.userData.portraitZoom ?? 0;
   const portraitBg = pz && camera.aspect < 0.8 ? (1 - state.prog) * scenes.u.uFade.value : 0;
+  camDist = Math.min(camDist, maxDist());                    // 换到小屋时，原来拉得太远的镜头收回屋里
+  state.targetTilt = Math.max(state.targetTilt, tiltMin());
   camera.position.z += (camDist * (1 - pz * portraitBg) - camera.position.z) * Math.min(1, dt * 5);
   panCur.lerp(pan, Math.min(1, dt * 6));
   const lift = (scenes.current?.userData.portraitLift ?? 0) * portraitBg;
