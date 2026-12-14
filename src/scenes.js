@@ -6,16 +6,18 @@ import { C } from './scenekit.js';
 import { buildRoom } from './room.js';
 import { buildDecor } from './props.js';
 import { buildTown, buildForest } from './outdoor.js';
+import { buildBackdrop } from './backdrop.js';
 
 export const SCENES = {
   space: { name: '星空', desc: '树漂在星河里' },
   room: { name: '小屋', desc: '壁炉、窗外的雪、节日摆设', indoor: true },
+  anime: { name: '画中屋', desc: '动画画风的阳光客厅', indoor: true },
   town: { name: '小镇', desc: '雪夜里亮着灯的小镇' },
   forest: { name: '雪林', desc: '一片雪松林' },
 };
 export const SCENE_IDS = Object.keys(SCENES);
 
-const BUILDERS = { room: buildRoom, town: buildTown, forest: buildForest };
+const BUILDERS = { room: buildRoom, anime: buildBackdrop, town: buildTown, forest: buildForest };
 // 冬天（下雪的主题和元旦、春节、元宵）地上是雪、有雪人；其它季节地面换成季节的颜色
 const WINTERY = new Set(['yuandan', 'chunjie', 'yuanxiao']);
 
@@ -90,7 +92,7 @@ export class SceneSet {
     if (this.id === 'room') { this.set('room'); this.u.uFade.value = 1; }
   }
   // viewRot：用户转动的角度。场景只跟着转一部分、转到一定角度就停（镜头这一侧没放东西），树本身照常整圈转
-  update(dt, viewRot, tilt) {
+  update(dt, viewRot, tilt, camera) {
     const u = this.u, tg = this.target, k = Math.min(1, dt * 1.5);
     this.t += dt;
     u.uGround.value.lerp(tg.ground, k); u.uFallCol.value.lerp(tg.fall, k);
@@ -100,7 +102,8 @@ export class SceneSet {
     const g = this.current;
     if (!g) { this.fog.density = 0; return; }
     u.uFade.value = Math.min(1, u.uFade.value + dt * 0.8);
-    const { rotK = 0.6, rotMax = 0.7, lights, fog, winterOnly, tint, train } = g.userData;
+    const { rotK = 0.6, rotMax = 0.7, lights, fog, winterOnly, tint, train, backdrop } = g.userData;
+    if (backdrop && camera) backdrop(camera, viewRot, u.uProg.value);
     if (train) train.cars.children.forEach((car) => {
       const a = this.t * 0.32 + car.userData.offset;
       car.position.set(Math.cos(a) * train.R, -3.75, Math.sin(a) * train.R);

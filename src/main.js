@@ -170,7 +170,7 @@ scene.add(weather, lanternLayer, moonLayer, milkyLayer);
 const scenes = new SceneSet(uniforms, isSmall);
 scene.add(scenes.group);
 scene.fog = scenes.fog;
-const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a', town: '#ffd27a', forest: '#6fdc9a' };
+const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a', anime: '#ffc89a', town: '#ffd27a', forest: '#6fdc9a' };
 function applyScene(id) {
   scenes.set(id);
   try { localStorage.setItem('tree-scene', scenes.id); } catch {}
@@ -203,6 +203,7 @@ photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
 composer.addPass(photoPass);
 composer.addPass(new OutputPass());
+if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
@@ -960,10 +961,13 @@ function frame() {
   photoGroup.matrix.copy(tree.matrix);
   photoGroup.matrixWorldNeedsUpdate = true;
 
-  camera.position.z += (camDist - camera.position.z) * Math.min(1, dt * 5);
+  // 画中屋在竖屏上：镜头拉近并往上抬，树变大、站到画面下半部，上面露出房间（散开看照片时恢复）
+  const portraitBg = scenes.current?.userData.backdrop && camera.aspect < 0.8 ? (1 - state.prog) * scenes.u.uFade.value : 0;
+  camera.position.z += (camDist * (1 - 0.34 * portraitBg) - camera.position.z) * Math.min(1, dt * 5);
   panCur.lerp(pan, Math.min(1, dt * 6));
-  camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y;
-  camera.lookAt(panCur.x, 0.2 + panCur.y, 0);
+  const lift = 2.0 * portraitBg;
+  camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y + lift;
+  camera.lookAt(panCur.x, 0.2 + panCur.y + lift, 0);
   // 背景转角：主要来自用户的转动，树自转只带一点点，让星空保持缓慢流动
   const tilt = state.tilt * 0.6, bg = state.viewRot + (state.rotY - state.viewRot) * 0.12;
   weather.rotation.set(tilt, state.viewRot, 0);
@@ -975,7 +979,7 @@ function frame() {
   milkyLayer.rotation.set(tilt * 0.08, bg * 0.08, 0);
   sky.update(dt, camera, bg, reduceMotion || state.theme?.calm, tilt);
   stars.update(bg, tilt);
-  scenes.update(dt, state.viewRot, tilt);
+  scenes.update(dt, state.viewRot, tilt, camera);
   {
     const r = (scenes.current?.userData.reflect || 0) * scenes.u.uFade.value * (1 - state.prog);
     reflUniforms.uRefl.value = r;
