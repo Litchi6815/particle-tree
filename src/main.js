@@ -6,6 +6,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } from './themes.js';
 import { buildTreeData, scatterPoint, BASE } from './tree.js';
 import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
@@ -24,6 +25,8 @@ const N = isSmall ? 14000 : 26000;
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, isSmall ? 1.75 : 2));
 renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;          // 只有小屋里的灯投影，其它场景没有投影灯，不花这个开销
+renderer.shadowMap.type = THREE.PCFShadowMap;
 $('stage').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -123,9 +126,11 @@ const treeMat = new THREE.ShaderMaterial({
   uniforms, vertexShader: particleVert, fragmentShader: particleFrag,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
 });
+// 树身：亮背景下垫在发光的树下面的一层实色（颜色和不透明度按场景调，小屋里是深绿的“真树”）
+const bodyUni = Object.assign({}, uniforms, { uBodyK: { value: new THREE.Vector3(0.75, 0.75, 0.75) }, uBodyA: { value: 0.75 } });
 const treeBody = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
-  uniforms, vertexShader: particleVert,
-  fragmentShader: particleFrag.replace('vAlpha * glow);', 'vAlpha * glow * 0.75);').replace('vColor * (glow * 0.55 + core * 0.9)', 'vColor * 0.75'),
+  uniforms: bodyUni, vertexShader: particleVert,
+  fragmentShader: particleFrag.replace('varying vec3 vColor;', 'uniform vec3 uBodyK;\n  uniform float uBodyA;\n  varying vec3 vColor;').replace('vAlpha * glow);', 'vAlpha * glow * uBodyA);').replace('vColor * (glow * 0.55 + core * 0.9)', 'vColor * uBodyK'),
   transparent: true, depthWrite: false,
 }));
 treeBody.visible = false;
@@ -171,12 +176,22 @@ const scenes = new SceneSet(uniforms, isSmall);
 scene.add(scenes.group);
 scene.fog = scenes.fog;
 const SCENE_ICON = { space: '#9fb8ff', room: '#ffb04a', anime: '#ffc89a', town: '#ffd27a', forest: '#6fdc9a' };
+let roomEnv = null;
 function applyScene(id) {
   scenes.set(id);
   try { localStorage.setItem('tree-scene', scenes.id); } catch {}
   const indoor = !!scenes.info.indoor;
   // 屋里看不到星空、银河、月亮，也不下雪（雪在窗外）
   for (const o of [sky.mesh, stars.group, weather, lanternLayer, moonLayer, milkyLayer, ground, groundDust]) o.visible = !indoor;
+  // 小屋：室内环境反光 + 电影感色调，让木头、丝绒、金属有质感
+  const real = !!scenes.current?.userData.realistic;
+  if (real && !roomEnv) roomEnv = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = real ? roomEnv : null;
+  scene.environmentIntensity = real ? 0.1 : 1;
+  renderer.toneMapping = real ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+  renderer.toneMappingExposure = real ? 1.25 : 1;
+  const body = scenes.current?.userData.body;
+  bodyUni.uBodyK.value.set(...(body ? body[0] : [0.75, 0.75, 0.75])); bodyUni.uBodyA.value = body ? body[1] : 0.75;
 }
 let savedScene = null;
 try { savedScene = localStorage.getItem('tree-scene'); } catch {}
@@ -203,7 +218,7 @@ photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
 composer.addPass(photoPass);
 composer.addPass(new OutputPass());
-if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE };
+if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
@@ -962,10 +977,12 @@ function frame() {
   photoGroup.matrixWorldNeedsUpdate = true;
 
   // 画中屋在竖屏上：镜头拉近并往上抬，树变大、站到画面下半部，上面露出房间（散开看照片时恢复）
-  const portraitBg = scenes.current?.userData.backdrop && camera.aspect < 0.8 ? (1 - state.prog) * scenes.u.uFade.value : 0;
-  camera.position.z += (camDist * (1 - 0.34 * portraitBg) - camera.position.z) * Math.min(1, dt * 5);
+  // 竖屏进屋：镜头拉近一点、抬高一点，让树占满画面（场景里 userData.portraitZoom 定拉近多少）
+  const pz = scenes.current?.userData.portraitZoom ?? (scenes.current?.userData.backdrop ? 0.34 : 0);
+  const portraitBg = pz && camera.aspect < 0.8 ? (1 - state.prog) * scenes.u.uFade.value : 0;
+  camera.position.z += (camDist * (1 - pz * portraitBg) - camera.position.z) * Math.min(1, dt * 5);
   panCur.lerp(pan, Math.min(1, dt * 6));
-  const lift = 2.0 * portraitBg;
+  const lift = (scenes.current?.userData.portraitLift ?? 2.0) * portraitBg;
   camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y + lift;
   camera.lookAt(panCur.x, 0.2 + panCur.y + lift, 0);
   // 背景转角：主要来自用户的转动，树自转只带一点点，让星空保持缓慢流动

@@ -8,6 +8,49 @@ const rand = Math.random;
 const FONT = '"Tree Serif","Noto Serif SC","Songti SC","SimSun",serif';
 
 // ---------- 小零件 ----------
+
+function candyCane(h = 0.9) {                 // 红白拐杖糖：螺旋条纹画在贴图上
+  const tex = canvasTex('cane', [64, 64], (c) => { c.fillStyle = '#f6f2ea'; c.fillRect(0, 0, 64, 64); c.fillStyle = '#c8101c'; for (let i = -2; i < 4; i++) { c.beginPath(); c.moveTo(i * 22, 64); c.lineTo(i * 22 + 10, 64); c.lineTo(i * 22 + 42, 0); c.lineTo(i * 22 + 32, 0); c.fill(); } }, { repeat: [6, 1] });
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35 });
+  const path = new THREE.CurvePath();
+  path.add(new THREE.LineCurve3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, h, 0)));
+  const r = h * 0.18;
+  path.add(new THREE.CubicBezierCurve3(new THREE.Vector3(0, h, 0), new THREE.Vector3(0, h + r * 1.3, 0), new THREE.Vector3(r * 2, h + r * 1.3, 0), new THREE.Vector3(r * 2, h - r * 0.4, 0)));
+  return new THREE.Mesh(new THREE.TubeGeometry(path, 40, h * 0.045, 10), m);
+}
+function plushSnowman(s = 1) {                // 毛绒雪人：两团白、红围巾、黑纽扣、橙鼻子
+  const g = new THREE.Group(), fur = std('#f4f1ec', { roughness: 1 });
+  const b = sphere(0.42 * s, fur, 20); b.position.y = 0.4 * s; b.scale.y = 0.92;
+  const h = sphere(0.3 * s, fur, 20); h.position.y = 0.98 * s;
+  const sc = new THREE.Mesh(new THREE.TorusGeometry(0.25 * s, 0.07 * s, 8, 20), std('#b0141c', { roughness: 1 })); sc.rotation.x = Math.PI / 2; sc.position.y = 0.74 * s;
+  const tail = box(0.12 * s, 0.32 * s, 0.04 * s, std('#b0141c', { roughness: 1 })); tail.position.set(0.12 * s, 0.6 * s, 0.24 * s); tail.rotation.z = 0.2;
+  const hat = cyl(0.2 * s, 0.24 * s, 0.26 * s, std('#2a3a5a', { roughness: 1 }), 16); hat.position.y = 1.3 * s;
+  const pom = sphere(0.08 * s, fur, 8); pom.position.y = 1.47 * s;
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.04 * s, 0.18 * s, 8), std('#e07020')); nose.rotation.x = Math.PI / 2; nose.position.set(0, 0.98 * s, 0.36 * s);
+  g.add(b, h, sc, tail, hat, pom, nose);
+  const dark = std('#1a1a1a', { roughness: 0.4 });
+  for (const [x, y, z] of [[-0.1, 1.05, 0.26], [0.1, 1.05, 0.26], [0, 0.5, 0.4], [0, 0.32, 0.41]]) { const e = sphere(0.03 * s, dark, 6); e.position.set(x * s, y * s, z * s); g.add(e); }
+  return g;
+}
+function carousel(pb, s = 1) {                // 旋转木马八音盒：金顶红棚，小马，顶上一圈灯
+  const g = new THREE.Group(), gold = std('#d8a84a', { metalness: 0.7, roughness: 0.3 }), cream = std('#f2e6d0', { roughness: 0.5 });
+  const base = cyl(0.55 * s, 0.6 * s, 0.16 * s, std('#7a1018', { roughness: 0.5 }), 32); base.position.y = 0.08 * s;
+  const deck = cyl(0.5 * s, 0.5 * s, 0.05 * s, gold, 32); deck.position.y = 0.18 * s;
+  const pole = cyl(0.05 * s, 0.05 * s, 0.9 * s, gold, 10); pole.position.y = 0.6 * s;
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.62 * s, 0.38 * s, 12), std('#b01a24', { roughness: 0.5 })); roof.position.y = 1.2 * s;
+  const rim = cyl(0.62 * s, 0.62 * s, 0.06 * s, gold, 32); rim.position.y = 1.0 * s;
+  const top = sphere(0.06 * s, gold, 8); top.position.y = 1.42 * s;
+  g.add(base, deck, pole, roof, rim, top);
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * Math.PI * 2, x = Math.cos(a) * 0.36 * s, z = Math.sin(a) * 0.36 * s;
+    const rod = cyl(0.012 * s, 0.012 * s, 0.82 * s, gold, 6); rod.position.set(x, 0.6 * s, z); g.add(rod);
+    const horse = box(0.08 * s, 0.12 * s, 0.22 * s, cream); horse.position.set(x, 0.5 * s + (i % 2) * 0.08 * s, z); horse.rotation.y = -a; g.add(horse);
+    const head = box(0.06 * s, 0.12 * s, 0.07 * s, cream); head.position.set(x - Math.sin(a) * 0.1 * s, 0.6 * s + (i % 2) * 0.08 * s, z + Math.cos(a) * 0.1 * s); head.rotation.y = -a; g.add(head);
+  }
+  g.userData.bulbs = [];
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; g.userData.bulbs.push([Math.cos(a) * 0.62 * s, 1.0 * s, Math.sin(a) * 0.62 * s]); }
+  return g;
+}
 function catenary(x1, y1, z1, x2, y2, z2, sag, n = 40) {
   const pts = [];
   for (let i = 0; i <= n; i++) { const t = i / n; pts.push(new THREE.Vector3(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t - Math.sin(t * Math.PI) * sag, z1 + (z2 - z1) * t)); }
@@ -197,6 +240,18 @@ const SETS = {
       const t = L.tableTop, pl = plate(0.32); pl.position.copy(t).add(new THREE.Vector3(-0.2, 0, 0)); g.add(pl);
       for (let i = 0; i < 5; i++) { const ck = cyl(0.09, 0.09, 0.03, std('#b8803a', { roughness: 0.8 }), 12); ck.position.set(t.x - 0.2 + Math.cos(i * 1.3) * 0.15, t.y + 0.06 + i * 0.02, t.z + Math.sin(i * 1.3) * 0.15); ck.rotation.x = (rand() - 0.5) * 0.3; g.add(ck); }
       const milk = cyl(0.09, 0.08, 0.32, std('#f8f8f8', { roughness: 0.2 }), 14); milk.position.set(t.x + 0.35, t.y + 0.16, t.z + 0.1); g.add(milk);
+      // 拐杖糖插在壁炉两边的罐子里 / 挂在炉台上
+      for (const sx of [-1, 1]) {
+        const jar = cyl(0.22, 0.2, 0.5, new THREE.MeshPhysicalMaterial({ color: C('#e8eef0'), roughness: 0.08, transmission: 0.6, thickness: 0.2, transparent: true, opacity: 0.6 }), 20);
+        const jx = L.FX + sx * (L.FW / 2 + 0.55), jz = L.WALL_Z + 0.9; jar.position.set(jx, FLOOR + 0.25, jz); g.add(jar);
+        for (let k = 0; k < 4; k++) { const cc = candyCane(0.7 + k * 0.05); cc.position.set(jx + (k - 1.5) * 0.07, FLOOR + 0.05, jz + (k % 2 - 0.5) * 0.08); cc.rotation.y = k * 1.6; cc.rotation.z = (k - 1.5) * 0.08; g.add(cc); }
+      }
+      for (const x of [-0.18, 0.18]) { const cc = candyCane(0.55); cc.rotation.y = Math.PI; cc.rotation.z = Math.PI; cc.position.set(L.FX + x * L.FW, L.mantelY + 0.45, mZ + 0.05); g.add(cc); }
+      // 毛绒雪人坐在礼盒旁，旋转木马八音盒放在茶几上
+      const sm = plushSnowman(1.1); sm.position.set(3.6, FLOOR, 3.2); sm.rotation.y = -0.5; g.add(sm);
+      const cr = carousel(pb, 0.7); cr.position.set(t.x + 0.1, t.y, t.z - 0.45); g.add(cr);
+      cr.updateMatrixWorld(true);
+      for (const [bx, by, bz] of cr.userData.bulbs) { const v = new THREE.Vector3(bx, by, bz).applyMatrix4(cr.matrixWorld); pb.add(v.x, v.y, v.z, C('#ffd88a').multiplyScalar(0.55), 0.13, 1); }
     }
     for (const [x, h] of [[-0.42, 0.7], [0.42, 0.5], [0.62, 0.35]].slice(0, full ? 3 : 2)) g.add(candle(pb, L.FX + x * L.FW, mY, mZ - 0.25, h));
     // 礼盒

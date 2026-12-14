@@ -33,7 +33,10 @@ const three = await unpack('three', THREE);
 await rm(join(OUT, 'three'), { recursive: true, force: true });
 for (const f of ['build/three.module.js', 'build/three.core.js', 'LICENSE']) await copy(join(three, f), join(OUT, 'three', f));
 const queue = ['examples/jsm/postprocessing/EffectComposer.js', 'examples/jsm/postprocessing/RenderPass.js',
-  'examples/jsm/postprocessing/UnrealBloomPass.js', 'examples/jsm/postprocessing/OutputPass.js'];
+  'examples/jsm/postprocessing/UnrealBloomPass.js', 'examples/jsm/postprocessing/OutputPass.js',
+  // 小屋：加载家具模型（glTF + meshopt 压缩）、室内环境反光
+  'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/libs/meshopt_decoder.module.js',
+  'examples/jsm/environments/RoomEnvironment.js'];
 const seen = new Set();
 while (queue.length) {
   const f = queue.pop();
