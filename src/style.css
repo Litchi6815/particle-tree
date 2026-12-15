@@ -105,7 +105,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-l
 #viewerFrame{position:relative;display:inline-block;line-height:0;transition:transform .12s ease-out;transform-origin:center;will-change:transform;
   box-shadow:0 30px 80px rgba(0,0,0,.7),0 0 60px color-mix(in srgb,var(--accent) 16%,transparent)}
 #viewer.zoomed #viewerFrame{transition:none;cursor:grab}
-#viewerImg,#viewerVideo{display:block;max-width:min(100%,calc(100vw - 200px));max-height:calc(100vh - 290px);object-fit:contain}
+#viewerImg,#viewerVideo{display:block;max-width:min(100%,calc(100vw - 200px));max-height:calc(100vh - 400px);object-fit:contain}
 #viewerVideo{width:min(960px,calc(100vw - 200px));background:#000}
 #viewerImg[hidden],#viewerVideo[hidden]{display:none}
 #bookSpectrum[hidden]{display:none}
