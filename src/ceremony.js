@@ -100,6 +100,40 @@ class MusicBox {
   }
 }
 
+// ---------- 信用的字体：霞鹜文楷（OFL），按字切成小文件，只在拆礼物时加载用到的字 ----------
+export const LETTER_FONT = '"LXGW WenKai","Kaiti SC","STKaiti","KaiTi","Noto Serif SC","Songti SC",serif';
+let fontLink = null;
+export function loadLetterFont(text = '') {
+  if (!fontLink) {
+    fontLink = document.createElement('link'); fontLink.rel = 'stylesheet'; fontLink.href = 'vendor/fonts/wenkai/wenkai.css';
+    document.head.append(fontLink);
+  }
+  const css = new Promise((r) => { if (fontLink.sheet) r(); else { fontLink.addEventListener('load', r, { once: true }); fontLink.addEventListener('error', r, { once: true }); } });
+  return Promise.race([
+    css.then(() => document.fonts?.load(`400 20px "LXGW WenKai"`, text || '你')).catch(() => {}),
+    new Promise((r) => setTimeout(r, 4000)),
+  ]);
+}
+
+const CN_NUM = '〇一二三四五六七八九';
+const cnYear = (y) => String(y).split('').map((d) => CN_NUM[d]).join('');
+// 信纸角落的小插画（线稿，写完信后一笔笔画出来）
+const DOODLES = {
+  shengdan: '<path d="M30 70 C 40 50, 60 40, 78 38"/><path d="M46 56 c -14 -2 -22 -12 -20 -22 c 6 4 10 2 12 -3 c 4 6 9 6 12 1 c 2 9 -1 18 -4 24z"/><path d="M62 46 c 4 -13 15 -20 25 -17 c -5 5 -3 9 2 12 c -6 4 -6 9 -1 12 c -9 3 -19 0 -26 -7z"/><circle cx="74" cy="50" r="4.5" class="dot"/><circle cx="82" cy="55" r="4" class="dot"/><circle cx="72" cy="59" r="3.6" class="dot"/>',
+  chunjie: '<path d="M20 78 C 40 60, 52 44, 70 30 M50 52 C 58 56, 66 56, 74 52"/><g class="dot"><circle cx="70" cy="30" r="5"/><circle cx="62" cy="24" r="4.5"/><circle cx="78" cy="24" r="4.5"/><circle cx="66" cy="36" r="4.5"/><circle cx="76" cy="36" r="4.5"/></g><circle cx="80" cy="52" r="3.4" class="dot"/>',
+  zhongqiu: '<path d="M70 18 a 22 22 0 1 0 22 30 a 18 18 0 1 1 -22 -30z"/><path d="M18 70 q 10 -10 22 -4 q 8 -10 20 -2 q 12 -2 14 8 z"/>',
+  default: '<path d="M60 64 C 40 50, 34 34, 46 28 C 54 24, 60 30, 60 36 C 60 30, 66 24, 74 28 C 86 34, 80 50, 60 64z"/><path d="M96 26 l 3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z" class="dot"/><path d="M22 34 l 2 4 4 2 -4 2 -2 4 -2 -4 -4 -2 4 -2z" class="dot"/>',
+};
+// 毛边：信纸四边轻轻抖一下，像手撕的纸
+function deckle(el) {
+  const w = el.offsetWidth, h = el.offsetHeight, pts = [], j = () => (Math.random() * 1.8).toFixed(1);
+  for (let x = 0; x <= w; x += 9) pts.push(`${x}px ${j()}px`);
+  for (let y = 0; y <= h; y += 9) pts.push(`calc(100% - ${j()}px) ${y}px`);
+  for (let x = w; x >= 0; x -= 9) pts.push(`${x}px calc(100% - ${j()}px)`);
+  for (let y = h; y >= 0; y -= 9) pts.push(`${j()}px ${y}px`);
+  el.style.clipPath = `polygon(${pts.join(',')})`;
+}
+
 // ---------- 仪式 ----------
 export class Ceremony {
   constructor() {
@@ -116,7 +150,16 @@ export class Ceremony {
       </button>
       <p class="cer-hint">轻触，拆开这封信</p>
       <div class="cer-reel"></div>
-      <div class="cer-letter"><div class="paper"><p class="l-to"></p><div class="l-body"></div><p class="l-sign"></p><p class="l-date"></p></div><p class="cer-next">轻触继续</p></div>
+      <div class="cer-letter"><div class="paper">
+        <i class="sheet"></i>
+        <i class="crease c1"></i><i class="crease c2"></i>
+        <i class="tape tl"></i><i class="tape tr"></i>
+        <div class="stamp"><div class="stamp-pic"></div><span class="stamp-t"></span></div>
+        <div class="postmark"><svg viewBox="0 0 120 60" aria-hidden="true"><path d="M2 14 q 9 -6 18 0 t 18 0 t 18 0 t 18 0 M2 26 q 9 -6 18 0 t 18 0 t 18 0 t 18 0 M2 38 q 9 -6 18 0 t 18 0 t 18 0 t 18 0"/></svg><div class="pm-ring"><span class="pm-d"></span><span class="pm-n"></span></div></div>
+        <p class="l-to"></p><div class="l-body"></div>
+        <div class="l-end"><p class="l-sign"></p><p class="l-date"></p></div>
+        <svg class="doodle" viewBox="0 0 140 90" aria-hidden="true"></svg>
+      </div><p class="cer-next">轻触继续</p></div>
       <div class="cer-tools"><button type="button" class="cer-mute" aria-label="关掉音乐">♪</button><button type="button" class="cer-skip">跳过</button></div>`;
     document.body.append(this.root);
     const q = (s) => this.root.querySelector(s);
@@ -137,6 +180,7 @@ export class Ceremony {
     this.root.querySelector('.env-seal b').textContent = SEAL[theme.id] || '♥';
     this.root.style.setProperty('--seal', theme.lights?.[0] || '#b3262e');
     this.env.onclick = () => onOpen();
+    loadLetterFont((data.to || '') + (data.from || '') + (data.letter || ''));   // 提前把信要用的字下载好
   }
   hideEnvelope() { if (!this.running) { this.root.hidden = true; this.root.className = 'cer'; } }
   get waiting() { return !this.root.hidden && this.root.classList.contains('waiting'); }
@@ -169,7 +213,7 @@ export class Ceremony {
       // 4 信
       if (data.letter || data.to) {
         R.className = 'cer dark letter-on';
-        await this.writeLetter(data, theme, sig);
+        await this.writeLetter(data, theme, sig, photos[0]?.url || '');
         R.className = 'cer dark letter-on letter-done';
         await tapOrWait(this.letter, 9000, sig);
         R.className = 'cer dark letter-away';
@@ -211,14 +255,31 @@ export class Ceremony {
     card.remove();
   }
 
-  async writeLetter(data, theme, sig) {
-    const L = this.letter;
+  async writeLetter(data, theme, sig, stampUrl = '') {
+    const L = this.letter, paper = L.querySelector('.paper');
+    paper.dataset.theme = theme.id;
+    paper.style.setProperty('--tape', theme.lights?.[0] || '#c94b4b');
+    paper.style.setProperty('--tape2', theme.lights?.[1] || '#f3e3c3');
     L.querySelector('.l-to').textContent = data.to ? `亲爱的${data.to}：` : '';
     const body = L.querySelector('.l-body'); body.innerHTML = '';
-    L.querySelector('.l-sign').textContent = data.from ? `—— ${data.from}` : '';
+    L.querySelector('.l-sign').textContent = data.from ? `${data.from}` : '';
     const d = new Date();
-    L.querySelector('.l-date').textContent = `${d.getFullYear()} 年 ${theme.name || ''}`;
-    await sleep(1300, sig);
+    L.querySelector('.l-date').textContent = `${cnYear(d.getFullYear())}年 · ${theme.name || ''}`;
+    L.querySelector('.pm-d').textContent = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+    L.querySelector('.pm-n').textContent = theme.name || '';
+    L.querySelector('.stamp-t').textContent = `${theme.name || ''} · ${d.getFullYear()}`;
+    const pic = L.querySelector('.stamp-pic');
+    pic.style.backgroundImage = stampUrl ? `url("${stampUrl}")` : '';
+    pic.classList.toggle('emblem', !stampUrl);
+    const doodle = L.querySelector('.doodle');
+    doodle.innerHTML = DOODLES[theme.id] || DOODLES.default;
+    for (const p of doodle.querySelectorAll('path,circle')) { const len = Math.ceil(p.getTotalLength?.() || 60); p.style.setProperty('--len', len); }
+    for (const c of paper.querySelectorAll('.shown,.stamped,.drawn')) c.classList.remove('shown', 'stamped', 'drawn');
+    await loadLetterFont((data.to || '') + (data.from || '') + (data.letter || '') + theme.title + '亲爱的年');
+    requestAnimationFrame(() => deckle(paper.querySelector('.sheet')));
+    await sleep(1100, sig);
+    L.querySelector('.postmark').classList.add('stamped');
+    await sleep(500, sig);
     L.querySelector('.l-to').classList.add('shown');
     await sleep(700, sig);
     const text = (data.letter || `${theme.title}。`).trim();
@@ -231,7 +292,8 @@ export class Ceremony {
     L.querySelector('.l-sign').classList.add('shown');
     await sleep(900, sig);
     L.querySelector('.l-date').classList.add('shown');
-    await sleep(600, sig);
+    doodle.classList.add('drawn');
+    await sleep(1600, sig);
   }
 
   // 一个字一个字写出来；标点后停顿久一点

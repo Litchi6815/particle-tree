@@ -15,11 +15,11 @@ function sampleText(l1, l2, W, font = FONT_CN) {
   const hgt = Math.ceil(s1 * 1.25 + (l2 ? s2 * 1.6 : 0));
   c.width = W; c.height = hgt;
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `700 ${s1}px ${font}`;
+  g.font = `${font === FONT_CN ? 700 : 400} ${s1}px ${font}`;
   g.strokeStyle = '#fff'; g.lineJoin = 'round';
   g.lineWidth = s1 * 0.035; g.strokeText(l1, W / 2, s1 * 0.6, W);   // 描一圈边：楷体这类细字也有足够的粒子
   g.fillText(l1, W / 2, s1 * 0.6, W);
-  if (l2) { g.font = latin ? `italic 500 ${s2}px ${FONT_LATIN}` : `700 ${s2}px ${font}`; g.lineWidth = s2 * 0.04; g.strokeText(l2, W / 2, s1 * 1.25 + s2 * 0.7, W); g.fillText(l2, W / 2, s1 * 1.25 + s2 * 0.7, W); }
+  if (l2) { g.font = latin ? `italic 500 ${s2}px ${FONT_LATIN}` : `${font === FONT_CN ? 700 : 400} ${s2}px ${font}`; g.lineWidth = s2 * 0.04; g.strokeText(l2, W / 2, s1 * 1.25 + s2 * 0.7, W); g.fillText(l2, W / 2, s1 * 1.25 + s2 * 0.7, W); }
   const d = g.getImageData(0, 0, W, hgt).data, out = [], split = s1 * 1.18;
   for (let y = 0; y < hgt; y += 2) for (let x = 0; x < W; x += 2) if (d[(y * W + x) * 4 + 3] > 120) {
     const l2 = y > split ? 1 : 0;
@@ -101,7 +101,7 @@ export class Greeting {
   // camera：此刻的镜头；tree：树的组（落点放在树上）
   // opts.morph：从上一段字的位置变形过来（倒数时数字一个变成下一个）；opts.quick：飞得快；opts.hold：停多久再散开（1e5 一直停着）
   async play(l1, l2, colors, camera, tree, now, opts = {}) {
-    try { await Promise.all([document.fonts.load(`700 80px ${opts.font || FONT_CN}`, l1), l2 ? document.fonts.load(`italic 500 40px ${FONT_LATIN}`, l2) : 0]); } catch {}
+    try { await Promise.all([document.fonts.load(`${opts.font ? 400 : 700} 80px ${opts.font || FONT_CN}`, l1 + (l2 || '')), l2 ? document.fonts.load(`italic 500 40px ${FONT_LATIN}`, l2) : 0]); } catch {}
     const { pts, h: th } = sampleText(l1, l2, 900, opts.font), M = pts.length / 3;
     if (!M) return;
     // 字少（比如倒数的数字）时粒子也少用一些，不然挤在一起亮成一团

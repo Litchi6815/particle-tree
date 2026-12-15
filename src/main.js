@@ -12,7 +12,7 @@ import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } 
 import { buildTreeData, scatterPoint, BASE } from './tree.js';
 import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
 import { Greeting } from './greeting.js';
-import { Ceremony } from './ceremony.js';
+import { Ceremony, LETTER_FONT, loadLetterFont } from './ceremony.js';
 import { CALENDAR } from './calendar.js';
 import { Sky, Stars, makeGround, makeGroundDust } from './sky.js';
 import { SceneSet, SCENES, SCENE_IDS } from './scenes.js';
@@ -389,7 +389,8 @@ async function startCeremony(t, d) {
     fireworks: () => { partyUntil = uniforms.uTime.value + 24; },
     particles: async (sig) => {
       celebrating = true;
-      await playGreeting(t, txt, { hold: 7, size: 1.3, font: '"Kaiti SC","STKaiti","KaiTi","BiauKai","AR PL UKai CN","Noto Serif SC","Songti SC",serif' });
+      await loadLetterFont(txt.l1 + txt.l2);
+      await playGreeting(t, txt, { hold: 7, size: 1.3, font: LETTER_FONT });
       while (greeting.playing) {
         if (sig.aborted) throw new DOMException('skip', 'AbortError');
         await new Promise((r) => setTimeout(r, 300));
