@@ -279,7 +279,7 @@ function updateCountdown() {
   const nf = nextFestival();
   const c = $('countdown');
   c.textContent = '';
-  if (nf && nf.id !== state.theme?.id) {
+  if (nf) {                               // 节日前几天已经换上节日主题时也照样数（比如 24 日显示“距圣诞 1 天”）
     const b = document.createElement('b');
     b.textContent = nf.days;
     c.append(`距${nf.name}`, b, '天');
