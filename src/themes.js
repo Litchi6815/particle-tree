@@ -163,15 +163,16 @@ const shift = (y, md, days) => {
 const inRange = (date, a, b) => date >= a && date <= b;
 const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
-// 返回 [开始, 结束] 都是当天 0 点
+// 返回 [id, 开始, 结束, 节日当天]，都是当天 0 点。
+// 开始/结束是换主题的时间段（比如圣诞从 20 日就开始装饰），倒计时数到「节日当天」。
 function windowsFor(y) {
   const c = CALENDAR[y];
   if (!c) return [];
-  const fixed = (md, before = 0, after = 0) => [shift(y, md, -before), shift(y, md, after)];
+  const fixed = (md, before = 0, after = 0) => [shift(y, md, -before), shift(y, md, after), shift(y, md, 0)];
   return [
     ['yuandan', ...fixed('01-01', 0, 0)],
-    ['yuandan', ...fixed('12-31', 0, 0)],
-    ['chunjie', shift(y, c.chuxi, 0), shift(y, c.chunjie, 6)],      // 除夕到初七
+    ['yuandan', shift(y, '12-31', 0), shift(y, '12-31', 0), shift(y + 1, '01-01', 0)],   // 12 月 31 日提前进元旦主题，节日当天是下一年 1 月 1 日
+    ['chunjie', shift(y, c.chuxi, 0), shift(y, c.chunjie, 6), shift(y, c.chunjie, 0)],    // 除夕到初七，倒计时数到正月初一
     ['yuanxiao', ...fixed(c.yuanxiao)],
     ['qingming', ...fixed(c.qingming)],
     ['duanwu', ...fixed(c.duanwu)],
@@ -226,13 +227,15 @@ function withYear(t, y, d) {
   return { ...t, title: fill(t.title), sub: fill(t.sub), year: yy };
 }
 
-// 下一个节日（用于倒计时）
+// 下一个节日（用于倒计时）。冬至、清明是节气，不做倒计时：12 月上旬要数的是圣诞，不是冬至
+const NO_COUNTDOWN = new Set(['dongzhi', 'qingming']);
 export function nextFestival(date = new Date()) {
   const d = day(date);
   let best = null;
   for (const y of [d.getFullYear(), d.getFullYear() + 1]) {
-    for (const [id, a] of windowsFor(y)) {
-      if (a > d && (!best || a < best.date)) best = { id, name: THEMES[id].name, date: a };
+    for (const [id, , , at] of windowsFor(y)) {             // 数到节日当天，不是主题开始换的那天
+      if (NO_COUNTDOWN.has(id)) continue;
+      if (at > d && (!best || at < best.date)) best = { id, name: THEMES[id].name, date: at };
     }
   }
   if (best) best.days = Math.round((best.date - d) / 86400000);
