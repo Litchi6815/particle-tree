@@ -8,16 +8,18 @@ const FONT_LATIN = '"Tree Latin","Cormorant Garamond",Georgia,serif';
 const HOLD = 6.2, END = 10.2;   // 6.2 秒开始散开，10.2 秒全部落回树上
 
 // 把两行字画到画布上，取出有字的像素，返回 [x, y, 第几行] 列表（以文字中心为原点，单位：画布像素）
-function sampleText(l1, l2, W) {
+function sampleText(l1, l2, W, font = FONT_CN) {
   const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
   const s1 = Math.min(W / Math.max(1, l1.length) * 0.92, W * (l1.length <= 2 ? 0.4 : 0.24)), latin = /^[\x20-\x7e]+$/.test(l2);
   const s2 = Math.min(s1 * 0.42, W / Math.max(1, l2.length) * (latin ? 1.7 : 0.92));
   const hgt = Math.ceil(s1 * 1.25 + (l2 ? s2 * 1.6 : 0));
   c.width = W; c.height = hgt;
   g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `700 ${s1}px ${FONT_CN}`;
+  g.font = `700 ${s1}px ${font}`;
+  g.strokeStyle = '#fff'; g.lineJoin = 'round';
+  g.lineWidth = s1 * 0.035; g.strokeText(l1, W / 2, s1 * 0.6, W);   // 描一圈边：楷体这类细字也有足够的粒子
   g.fillText(l1, W / 2, s1 * 0.6, W);
-  if (l2) { g.font = latin ? `italic 500 ${s2}px ${FONT_LATIN}` : `700 ${s2}px ${FONT_CN}`; g.fillText(l2, W / 2, s1 * 1.25 + s2 * 0.7, W); }
+  if (l2) { g.font = latin ? `italic 500 ${s2}px ${FONT_LATIN}` : `700 ${s2}px ${font}`; g.lineWidth = s2 * 0.04; g.strokeText(l2, W / 2, s1 * 1.25 + s2 * 0.7, W); g.fillText(l2, W / 2, s1 * 1.25 + s2 * 0.7, W); }
   const d = g.getImageData(0, 0, W, hgt).data, out = [], split = s1 * 1.18;
   for (let y = 0; y < hgt; y += 2) for (let x = 0; x < W; x += 2) if (d[(y * W + x) * 4 + 3] > 120) {
     const l2 = y > split ? 1 : 0;
@@ -99,8 +101,8 @@ export class Greeting {
   // camera：此刻的镜头；tree：树的组（落点放在树上）
   // opts.morph：从上一段字的位置变形过来（倒数时数字一个变成下一个）；opts.quick：飞得快；opts.hold：停多久再散开（1e5 一直停着）
   async play(l1, l2, colors, camera, tree, now, opts = {}) {
-    try { await Promise.all([document.fonts.load(`700 80px ${FONT_CN}`, l1), l2 ? document.fonts.load(`italic 500 40px ${FONT_LATIN}`, l2) : 0]); } catch {}
-    const { pts, h: th } = sampleText(l1, l2, 900), M = pts.length / 3;
+    try { await Promise.all([document.fonts.load(`700 80px ${opts.font || FONT_CN}`, l1), l2 ? document.fonts.load(`italic 500 40px ${FONT_LATIN}`, l2) : 0]); } catch {}
+    const { pts, h: th } = sampleText(l1, l2, 900, opts.font), M = pts.length / 3;
     if (!M) return;
     // 字少（比如倒数的数字）时粒子也少用一些，不然挤在一起亮成一团
     obj_count: { this.points.geometry.setDrawRange(0, Math.min(this.N, Math.max(4000, Math.round(M * 1.6)))); }

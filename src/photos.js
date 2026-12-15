@@ -83,7 +83,7 @@ async function remoteStore(askCode) {
     },
     async update(id, patch) { await call('PATCH', `api/photos/${id}`, patch); },
     async greetings() { try { return (await (await fetch('api/greetings', { cache: 'no-cache' })).json()).greetings || {}; } catch { return {}; } },
-    async setGreeting(id, l1, l2) { return (await call('PUT', 'api/greetings', { id, l1, l2 }, 'admin')).greetings; },
+    async setGreeting(id, rec) { return (await call('PUT', 'api/greetings', { id, ...rec }, 'admin')).greetings; },
     async remove(id) { await call('DELETE', `api/photos/${id}`, null, 'admin'); },
     async full(it) { return (await fetch(it.fullUrl)).blob(); },
     async url(it) { return it.fullUrl; },
@@ -107,9 +107,9 @@ function putFile(path, blob, code, onProgress) {
 // 没有服务器时，节日祝福语存在这台设备的浏览器里
 const localGreetings = {
   async greetings() { try { return JSON.parse(localStorage.getItem('tree-greetings') || '{}'); } catch { return {}; } },
-  async setGreeting(id, l1, l2) {
+  async setGreeting(id, rec) {
     const g = await this.greetings();
-    if (l1) g[id] = { l1: l1.slice(0, 12), l2: (l2 || '').slice(0, 40) }; else delete g[id];
+    if (rec.to || rec.letter || rec.l1) g[id] = rec; else delete g[id];
     try { localStorage.setItem('tree-greetings', JSON.stringify(g)); } catch {}
     return g;
   },
@@ -690,7 +690,7 @@ export class Polaroids {
   setLit(real) { this.lit = real ? 0.62 : 0.5; }
   update(prog, time) {
     const a = Math.max(0, 1 - prog * 2.5);
-    this.group.visible = a > 0.01;
+    this.group.visible = a > 0.01 && !this.hold;   // hold：拆礼物时先藏起来，树亮完再出现
     this.paper.opacity = a; this.string.opacity = a * 0.8;
     this.paper.color.set('#f2ede2').multiplyScalar(this.lit);
     for (const c of this.cards) {

@@ -152,9 +152,14 @@ async function greetingsApi(req, res, ip, code) {
   try { body = JSON.parse((await readBody(req)).toString()); } catch (e) { return send(res, e.status || 400, { error: '内容格式不对' }); }
   const id = String(body?.id || '');
   if (!/^[a-z]{2,16}$/.test(id)) return send(res, 400, { error: '节日不对' });
-  const l1 = cleanLine(body.l1, 12), l2 = cleanLine(body.l2, 40);
+  const rec = {
+    to: cleanLine(body.to, 12), from: cleanLine(body.from, 12),
+    letter: String(body.letter ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f<>]/g, '').trim().slice(0, 800),
+    photos: (Array.isArray(body.photos) ? body.photos : []).filter((x) => typeof x === 'string' && /^[\w-]{8,64}$/.test(x)).slice(0, 6),
+    l1: cleanLine(body.l1, 12), l2: cleanLine(body.l2, 40),
+  };
   const next = { ...greetings };
-  if (l1) next[id] = { l1, l2 }; else delete next[id];
+  if (rec.to || rec.letter || rec.l1) next[id] = rec; else delete next[id];
   if (Object.keys(next).length > 40) return send(res, 400, { error: '太多了' });
   greetings = next;
   const tmp = GREET_DB + '.tmp';
