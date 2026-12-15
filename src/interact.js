@@ -58,64 +58,170 @@ class Burst {
 }
 
 // ---------- 合成的小音效 ----------
-let ac = null, master = null;
+// 全部用 Web Audio 现场合成（不用下载音频文件）。原则：像屋里真实会听到的声音——
+// 柔和起音（不能一下子炸开，否则像枪声）、按材质选音色（木头、布、毛绒、火），再加一点小房间的混响。
+let ac = null, master = null, noiseBuf = null;
 function audio() {
   if (!ac) {
     const A = window.AudioContext || window.webkitAudioContext;
     if (!A) return null;
-    ac = new A(); master = ac.createGain(); master.gain.value = 0.5; master.connect(ac.destination);
+    useAudioContext(new A());
   }
-  if (ac.state === 'suspended') ac.resume();
+  if (ac.state === 'suspended' && !(window.OfflineAudioContext && ac instanceof OfflineAudioContext)) ac.resume()?.catch?.(() => {});
   return ac;
 }
-function tone(f, t0, dur, { type = 'sine', vol = 0.2, attack = 0.005, partials = null } = {}) {
-  const g = ac.createGain(); g.connect(master);
-  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+// 换一个音频环境（测试时用离线渲染）
+export function useAudioContext(c) {
+  ac = c; noiseBuf = null;
+  master = ac.createGain(); master.gain.value = 0.5;
+  // 小房间混响：一段很快衰减的噪声当“房间回声”，干声为主
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.connect(ac.destination);
+  const len = Math.floor(ac.sampleRate * 1.3), ir = ac.createBuffer(2, len, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2) * (i < ac.sampleRate * 0.01 ? i / (ac.sampleRate * 0.01) : 1); }
+  const verb = ac.createConvolver(); verb.buffer = ir;
+  const wet = ac.createGain(); wet.gain.value = 0.22;
+  master.connect(comp); master.connect(verb); verb.connect(wet); wet.connect(comp);
+  return ac;
+}
+let LEVEL = 1;   // 每种音效各自的音量倍数（滤过的噪声能量小，要补回来）
+function env(t0, dur, vol, attack) {
+  const g = ac.createGain(); g.connect(master); vol *= LEVEL;
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + attack); g.gain.exponentialRampToValueAtTime(0.0008, t0 + Math.max(dur, attack + 0.01));
+  return g;
+}
+function tone(f, t0, dur, { type = 'sine', vol = 0.2, attack = 0.005, partials = null, glide = 0 } = {}) {
+  const g = env(t0, dur, vol, attack);
   for (const [m, v] of partials || [[1, 1]]) {
-    const o = ac.createOscillator(), og = ac.createGain(); o.type = type; o.frequency.value = f * m; og.gain.value = v;
+    const o = ac.createOscillator(), og = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f * m, t0); og.gain.value = v;
+    if (glide) o.frequency.exponentialRampToValueAtTime(f * m * glide, t0 + dur);
     o.connect(og); og.connect(g); o.start(t0); o.stop(t0 + dur + 0.05);
   }
+  return g;
+}
+// 一段滤过的噪声：火、布、空气、敲击的“质感”都从这里来
+function noise(t0, dur, { type = 'bandpass', f = 1000, f2 = 0, q = 1, vol = 0.1, attack = 0.01, out = null } = {}) {
+  if (!noiseBuf) {
+    noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = out || env(t0, dur, vol, attack);
+  s.buffer = noiseBuf; s.loop = true;
+  fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f, t0);
+  if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+  s.connect(fl); fl.connect(g); s.start(t0, Math.random() * 1.5); s.stop(t0 + dur + 0.05);
+  return g;
+}
+// 木柴噼啪：一串很短、随机的小爆裂
+function crackles(t0, span, n, vol) {
+  for (let i = 0; i < n; i++) {
+    const t = t0 + Math.pow(Math.random(), 0.8) * span, v = vol * (0.35 + Math.random() * 0.65) * (1 - (t - t0) / span * 0.6);
+    noise(t, 0.012 + Math.random() * 0.03, { f: 1800 + Math.random() * 3500, q: 1.5 + Math.random() * 3, vol: v, attack: 0.0015 });
+    if (Math.random() < 0.3) noise(t, 0.05, { type: 'lowpass', f: 500, vol: v * 0.6, attack: 0.002 });
+  }
+}
+// 木头敲击：轻轻的“笃”，东西越大音越低；挂在墙上的更轻
+function knock(t, f, vol) {
+  noise(t, 0.07, { f, q: 4, vol, attack: 0.002 });
+  tone(f * 0.5, t, 0.16, { vol: vol * 0.35, attack: 0.002, partials: [[1, 1], [2.1, 0.25]] });
 }
 const NOTE = { C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392, A4: 440, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880, C6: 1046.5 };
 // 《铃儿响叮当》副歌（1857 年的老歌，公有领域），八音盒音色：高八度、带金属泛音
 const JINGLE = 'E5 E5 E5- E5 E5 E5- E5 G5 C5 D5 E5-- F5 F5 F5 F5 F5 E5 E5 E5 E5 D5 D5 E5 D5- G5-';
-export const sfx = {
+const now = () => ac.currentTime + 0.02;
+const sfx0 = {
   musicBox() {
     if (!audio()) return 0;
-    let t = ac.currentTime + 0.05; const beat = 0.24;
+    let t = now() + 0.03; const beat = 0.24;
     for (const tok of JINGLE.split(' ')) {
       const n = tok.replace(/-/g, ''), len = 1 + (tok.length - n.length);
-      tone(NOTE[n] * 2, t, 1.6, { vol: 0.12, partials: [[1, 1], [2.76, 0.25], [5.4, 0.08]] });
+      tone(NOTE[n] * 2, t, 1.6, { vol: 0.1, attack: 0.004, partials: [[1, 1], [2.76, 0.25], [5.4, 0.08]] });
       t += beat * len;
     }
     return t - ac.currentTime;
   },
+  // 小火车汽笛：三个音叠在一起，带一点气声
   whistle() {
     if (!audio()) return;
-    const t = ac.currentTime + 0.02;
-    for (const [f, d] of [[620, 0], [740, 0], [930, 0]]) {
+    const t = now();
+    for (const f of [620, 740, 930]) {
       const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(f * 0.96, t); o.frequency.linearRampToValueAtTime(f, t + 0.08);
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.06, t + 0.06); g.gain.setValueAtTime(0.06, t + 0.5); g.gain.linearRampToValueAtTime(0, t + 0.75 + d);
-      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.8);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.035, t + 0.08); g.gain.setValueAtTime(0.035, t + 0.5); g.gain.linearRampToValueAtTime(0, t + 0.8);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.85);
+    }
+    noise(t, 0.8, { f: 2500, q: 0.8, vol: 0.02, attack: 0.08 });
+    for (let i = 0; i < 4; i++) noise(t + 0.9 + i * 0.16, 0.1, { type: 'lowpass', f: 700, vol: 0.05 * (1 - i * 0.2), attack: 0.03 });   // 呼哧呼哧
+  },
+  chime() { if (!audio()) return; const t = now(); [NOTE.C6, NOTE.G5 * 2, NOTE.E5 * 2].forEach((f, i) => tone(f, t + i * 0.07, 1.2, { vol: 0.07, partials: [[1, 1], [2.4, 0.2]] })); },
+  // 壁炉点燃：“呼”地一声火苗窜起来（慢慢起来，不是爆炸），接着木柴噼啪
+  fireOn() {
+    if (!audio()) return;
+    const t = now();
+    noise(t, 1.5, { type: 'lowpass', f: 160, f2: 700, q: 0.7, vol: 0.2, attack: 0.35 });
+    noise(t + 0.1, 1.8, { f: 900, f2: 1500, q: 0.6, vol: 0.035, attack: 0.5 });
+    crackles(t + 0.35, 3.2, 22, 0.09);
+  },
+  // 熄火：轻轻一声“嘶”，剩几下零星的噼啪
+  fireOff() {
+    if (!audio()) return;
+    const t = now();
+    noise(t, 1.1, { f: 2600, f2: 900, q: 0.9, vol: 0.05, attack: 0.08 });
+    noise(t, 0.9, { type: 'lowpass', f: 400, f2: 150, vol: 0.06, attack: 0.1 });
+    crackles(t + 0.2, 1.6, 5, 0.05);
+  },
+  // 拉窗帘：布料“唰”一下，加上窗帘环在杆子上滑动的细响
+  curtain() {
+    if (!audio()) return;
+    const t = now();
+    noise(t, 0.95, { f: 1800, f2: 3200, q: 0.7, vol: 0.07, attack: 0.3 });
+    noise(t, 0.8, { type: 'lowpass', f: 600, vol: 0.04, attack: 0.25 });
+    for (let i = 0; i < 6; i++) tone(2600 + Math.random() * 900, t + 0.05 + i * 0.11 + Math.random() * 0.04, 0.09, { vol: 0.008, attack: 0.002, partials: [[1, 1], [2.7, 0.4]] });
+  },
+  // 台灯开关：按下、弹起两下“咔哒”
+  switch() {
+    if (!audio()) return;
+    const t = now();
+    noise(t, 0.018, { f: 3200, q: 2.5, vol: 0.14, attack: 0.0008 }); tone(1500, t, 0.035, { vol: 0.012, attack: 0.001 });
+    noise(t + 0.075, 0.014, { f: 2400, q: 2.5, vol: 0.08, attack: 0.0008 });
+  },
+  // 毛绒玩具：被拍一下的闷声，落地再一下
+  plush(land = 0.5) {
+    if (!audio()) return;
+    const t = now();
+    noise(t, 0.16, { type: 'lowpass', f: 450, vol: 0.16, attack: 0.008 }); tone(120, t, 0.14, { vol: 0.05, attack: 0.008 });
+    noise(t + land, 0.14, { type: 'lowpass', f: 350, vol: 0.12, attack: 0.006 });
+  },
+  // 猫：被摸了，呼噜呼噜
+  purr() {
+    if (!audio()) return;
+    const t = now(), dur = 1.6, g = env(t, dur, 0.18, 0.25);
+    const am = ac.createGain(); am.gain.value = 0.5; am.connect(g);
+    const lfo = ac.createOscillator(), depth = ac.createGain(); lfo.frequency.value = 24; depth.gain.value = 0.5;
+    lfo.connect(depth); depth.connect(am.gain); lfo.start(t); lfo.stop(t + dur + 0.05);
+    noise(t, dur, { type: 'lowpass', f: 220, q: 1.2, out: am });
+  },
+  // 木马摇起来：每摇到一边“吱嘎”一下，越摇越轻
+  rock(dur = 2.4, swings = 6) {
+    if (!audio()) return;
+    const t = now();
+    for (let i = 0; i < swings; i++) {
+      const tt = t + (i + 0.5) / swings * dur, v = 0.1 * (1 - i / swings * 0.8);
+      knock(tt, 420 + Math.random() * 60, v * 0.7);
+      noise(tt - 0.04, 0.16, { f: 1100 + Math.random() * 300, q: 9, vol: v * 0.2, attack: 0.04 });
     }
   },
-  chime() { if (!audio()) return; const t = ac.currentTime + 0.02; [NOTE.C6, NOTE.G5 * 2, NOTE.E5 * 2].forEach((f, i) => tone(f, t + i * 0.07, 1.2, { vol: 0.08, partials: [[1, 1], [2.4, 0.2]] })); },
-  pop() { if (!audio()) return; const t = ac.currentTime + 0.01; const o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(220, t + 0.15);
-    g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.2); },
-  boop(size = 1) {   // 普通物件被点：一声木质的“咚”，东西越大音越低
+  // 普通物件：木质的“笃”，大的低、小的高；挂墙上的（画、袜子）轻一点、带一点摆动的余音
+  tap(size = 1, kind = 'bounce') {
     if (!audio()) return;
-    const t = ac.currentTime + 0.01, f = 520 / Math.max(0.6, Math.min(3, size)) * (0.9 + Math.random() * 0.2);
-    tone(f, t, 0.35, { vol: 0.09, partials: [[1, 1], [2.3, 0.3], [4.1, 0.1]] });
+    const t = now(), f = 1100 / Math.max(0.6, Math.min(3, size)) * (0.9 + Math.random() * 0.2);
+    if (kind === 'swing') { knock(t, f * 1.3, 0.05); knock(t + 0.25, f * 1.3, 0.025); return; }
+    knock(t, f, kind === 'shake' ? 0.11 : 0.09);
+    if (kind === 'bounce') knock(t + 0.42, f * 1.05, 0.06);   // 落回原处
   },
-  click() { if (!audio()) return; const t = ac.currentTime + 0.01; tone(1800, t, 0.05, { type: 'square', vol: 0.03 }); tone(900, t + 0.03, 0.05, { type: 'square', vol: 0.02 }); },
-  whoosh() {
-    if (!audio()) return;
-    const t = ac.currentTime + 0.01, n = ac.sampleRate * 0.8, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
-    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
-    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0.25;
-    s.connect(f); f.connect(g); g.connect(master); s.start(t);
-  },
+  // 小火车停下：轻轻一声机械“咔”
+  tick() { if (!audio()) return; const t = now(); noise(t, 0.02, { f: 2200, q: 3, vol: 0.08, attack: 0.001 }); knock(t + 0.05, 900, 0.04); },
 };
+const LEVELS = { fireOn: 3, fireOff: 3, curtain: 2.2, switch: 3, plush: 3, purr: 3.5, rock: 2.5, tap: 2.5, tick: 3 };
+export const sfx = Object.fromEntries(Object.entries(sfx0).map(([k, fn]) => [k, (...a) => { LEVEL = LEVELS[k] || 1; try { return fn(...a); } finally { LEVEL = 1; } }]));
 
 // ---------- 找被点的物体 ----------
 export class Interact {
@@ -183,7 +289,7 @@ export function hop(o, height = 0.4, dur = 0.55, sound = true) {
   if (o.userData.busy) return;
   o.userData.busy = true;
   const y0 = o.position.y, ry = o.rotation.y;
-  if (sound) sfx.pop();
+  if (sound) sfx.plush(dur * 0.9);
   tween(dur, (t) => {
     o.position.y = y0 + ease.hop(t) * height;
     o.rotation.y = ry + Math.sin(t * Math.PI * 2) * 0.25;
@@ -193,7 +299,7 @@ export function wiggle(o, amt = 0.25, dur = 0.7) {
   if (o.userData.busy) return;
   o.userData.busy = true;
   const rz = o.rotation.z;
-  sfx.pop();
+  sfx.tap(1, 'swing');
   tween(dur, (t) => { o.rotation.z = rz + Math.sin(t * Math.PI * 5) * amt * (1 - t); }, () => { o.rotation.z = rz; o.userData.busy = false; });
 }
 
@@ -218,7 +324,7 @@ function react(o, kind, size) {
   if (o.userData.busy) return;
   o.userData.busy = true;
   const p0 = o.position.clone(), r0 = o.rotation.clone();
-  sfx.boop(size);
+  sfx.tap(size, kind);
   if (kind === 'swing') {
     tween(1.4, (t) => { o.rotation.z = r0.z + Math.sin(t * Math.PI * 5) * 0.16 * (1 - t); }, () => { o.rotation.copy(r0); o.userData.busy = false; });
   } else if (kind === 'shake') {

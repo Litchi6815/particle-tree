@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Interact } from './interact.js';
+import { Interact, sfx, useAudioContext } from './interact.js';
 import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } from './themes.js';
 import { buildTreeData, scatterPoint, BASE, H as TREE_H, R as TREE_R } from './tree.js';
 import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
@@ -245,7 +245,7 @@ photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
 composer.addPass(photoPass);
 composer.addPass(new OutputPass());
-if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, uniforms, get greeting() { return greeting; }, frame: () => frame(), get ceremony() { return ceremony; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
+if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, sfx, useAudioContext, uniforms, get greeting() { return greeting; }, frame: () => frame(), get ceremony() { return ceremony; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------

@@ -670,7 +670,7 @@ export function buildRoom(u, small, portrait) {
   const haloA = pbLampA.build(envUniforms(u)), haloB = pbLampB.build(envUniforms(u)); g.add(haloA, haloB);
   const shadeMats = []; fl.traverse((o) => { if (o.material?.emissive) shadeMats.push([o.material, o.material.emissiveIntensity]); });
   const lampTap = (key, halo, mats) => () => {
-    sw[key] = sw[key] ? 0 : 1; sfx.click();
+    sw[key] = sw[key] ? 0 : 1; sfx.switch();
     halo.visible = !!sw[key];
     for (const [m, e] of mats) m.emissiveIntensity = sw[key] ? e : 0.02;
   };
@@ -681,14 +681,14 @@ export function buildRoom(u, small, portrait) {
   fireBtn.position.set(FX, FLOOR + oh / 2, fz + 0.4); fireBtn.userData.keep = true; fireBtn.userData.noPulse = true;
   fireBtn.userData.tap = (ctx) => {
     const on = ctx.scenes.toggleFire();
-    if (on) { sfx.whoosh(); for (let i = 0; i < 3; i++) setTimeout(() => ctx.burst.emit(new THREE.Vector3(FX, FLOOR + 0.6, fz + 0.5), 60, '#ffa040', 2.2, 2.5), i * 120); }
-    else sfx.whoosh();
+    if (on) { sfx.fireOn(); for (let i = 0; i < 3; i++) setTimeout(() => ctx.burst.emit(new THREE.Vector3(FX, FLOOR + 0.6, fz + 0.5), 60, '#ffa040', 2.2, 2.5), i * 120); }
+    else sfx.fireOff();
   };
   g.add(fireBtn);
   // 窗帘：拉上 / 拉开（白天拉上，阳光也会被挡住）
   let closed = false;
   for (const [c] of curtains) c.userData.tap = () => {
-    closed = !closed; sfx.whoosh();
+    closed = !closed; sfx.curtain();
     for (const [cc, s] of curtains) {
       const x0 = cc.position.x, x1 = WX + s * (closed ? ar * 0.5 : ar + 1.0), k0 = cc.scale.x, k1 = closed ? 1.3 : 1;
       tween(0.9, (t) => { const e = ease.inOut(t); cc.position.x = x0 + (x1 - x0) * e; cc.scale.x = k0 + (k1 - k0) * e; });
@@ -698,19 +698,19 @@ export function buildRoom(u, small, portrait) {
   for (const b of [bear1, bear2]) { b.userData.keep = true; b.userData.tap = () => hop(b, 0.35); }
   kitty.userData.tap = () => {
     if (kitty.userData.busy) return;
-    kitty.userData.busy = true; sfx.pop();
+    kitty.userData.busy = true; sfx.purr();
     const c = kitty.children[0], s0 = c.scale.y;
     tween(1.2, (t) => { c.scale.y = s0 * (1 + 0.12 * Math.sin(t * Math.PI * 4) * (1 - t)); c.rotation.y = Math.sin(t * Math.PI * 2) * 0.15; }, () => { c.scale.y = s0; c.rotation.y = 0; kitty.userData.busy = false; });
   };
   horse.userData.tap = () => {
     const hz = horse.userData.horse;
     if (horse.userData.busy) return;
-    horse.userData.busy = true; sfx.pop();
+    horse.userData.busy = true; sfx.rock(2.4, 6);
     tween(2.4, (t) => { hz.rotation.z = Math.sin(t * Math.PI * 6) * 0.18 * (1 - t); }, () => { hz.rotation.z = 0; horse.userData.busy = false; });
   };
   // 小火车：点一下停 / 开，开动时鸣笛
   tr.cars.userData.noPulse = true;
-  tr.cars.userData.tap = (ctx) => { const go = ctx.scenes.toggleTrain(); if (go) sfx.whistle(); else sfx.click(); };
+  tr.cars.userData.tap = (ctx) => { const go = ctx.scenes.toggleTrain(); if (go) sfx.whistle(); else sfx.tick(); };
   // 其余每一件家具、摆件也都能点：各自合并成一组网格（保持渲染开销低），整件一起动
   for (const o of [...g.children]) {
     if (!o.isGroup || o.userData.tap) continue;
