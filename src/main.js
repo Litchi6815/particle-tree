@@ -65,6 +65,7 @@ function panBy(dx, dy) {
 }
 
 const tree = new THREE.Group();
+let treePoints = null;   // 树的发光粒子（拆礼物时树逐盏亮起，其它挂件等亮完再出现）
 const interact = new Interact();               // 小屋里能点的东西
 scene.add(interact.burst.points);
 const polaroids = new Polaroids(isSmall);   // 树上挂的拍立得
@@ -111,7 +112,7 @@ const particleVert = /* glsl */`
     float th = (aTree.y + 3.6) / 7.2 * 0.92 + aSeed * 0.08, since = uReveal - th;
     float lit = smoothstep(0.0, 0.03, since);
     vColor *= mix(0.04, 1.0, lit) + 1.6 * lit * exp(-max(since, 0.0) * 22.0);
-    vAlpha *= mix(0.12, 1.0, lit);
+    vAlpha *= lit;   // 没亮到的地方完全不显示（彩球也一样），从下往上一盏盏出现
   }
 `;
 uniforms.uTreeRot = { value: 0 };
@@ -151,7 +152,8 @@ const treeBody = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
 treeBody.visible = false;
 treeBody.renderOrder = -1;
 tree.add(treeBody);
-tree.add(new THREE.Points(treeGeo, treeMat));
+treePoints = new THREE.Points(treeGeo, treeMat);
+tree.add(treePoints);
 // 树在地板/冰面上的倒影：同一份粒子上下翻转，画得很淡（只在小屋里出现）
 const reflUniforms = Object.assign({}, uniforms, { uRefl: { value: 0 } });
 const reflection = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
@@ -334,6 +336,11 @@ function raiseTree(on) {   // 树和它上面的东西画到暗幕之上
   if (on && !raised) { raised = []; tree.traverse((o) => { raised.push([o, o.renderOrder]); o.renderOrder = o === treeBody ? 101 : 102; }); greeting.points.renderOrder = 110; party.points.renderOrder = 110; }
   if (!on && raised) { for (const [o, r] of raised) o.renderOrder = r; raised = null; greeting.points.renderOrder = 50; party.points.renderOrder = 0; }
 }
+let hiddenOrn = null;
+function hideOrnaments(on) {   // 照片光球等挂件：树亮完之前先藏起来
+  if (on && !hiddenOrn) { hiddenOrn = tree.children.filter((o) => o !== treePoints && o !== treeBody && o !== polaroids.group && o.visible); for (const o of hiddenOrn) o.visible = false; }
+  if (!on && hiddenOrn) { for (const o of hiddenOrn) o.visible = true; hiddenOrn = null; }
+}
 function updateCeremonyFx() {
   const k = Math.min(1, (nowS() - fade.t0) / fade.dur), e = k * k * (3 - 2 * k);
   veil.material.opacity = fade.from + (fade.to - fade.from) * e;
@@ -341,7 +348,7 @@ function updateCeremonyFx() {
   if (revealTw.on) {
     const r = Math.min(1, (nowS() - revealTw.t0) / revealTw.dur);
     uniforms.uReveal.value = -0.05 + 1.2 * r;
-    if (r >= 1) { revealTw.on = false; uniforms.uReveal.value = 9; photoPass.enabled = true; polaroids.hold = false; }
+    if (r >= 1) { revealTw.on = false; uniforms.uReveal.value = 9; photoPass.enabled = true; polaroids.hold = false; hideOrnaments(false); }
   }
 }
 // 照片的大图地址：服务器上的直接用，本机存的转成临时地址，示例照片现画一张
@@ -373,7 +380,7 @@ async function startCeremony(t, d) {
   await ceremony.run(d, t, pics, {
     dim: (v, ms) => setVeil(v, ms),
     reveal: (ms, sig) => new Promise((res, rej) => {
-      raiseTree(true); photoPass.enabled = false; polaroids.hold = true;
+      raiseTree(true); photoPass.enabled = false; polaroids.hold = true; hideOrnaments(true);
       uniforms.uReveal.value = -0.05; revealTw.on = true; revealTw.t0 = nowS(); revealTw.dur = ms / 1000;
       const tm = setTimeout(res, ms);
       sig.addEventListener('abort', () => { clearTimeout(tm); rej(new DOMException('skip', 'AbortError')); }, { once: true });
@@ -382,14 +389,14 @@ async function startCeremony(t, d) {
     fireworks: () => { partyUntil = uniforms.uTime.value + 24; },
     particles: async (sig) => {
       celebrating = true;
-      await playGreeting(t, txt, { hold: 7, font: '"Kaiti SC","STKaiti","KaiTi","BiauKai","AR PL UKai CN","Noto Serif SC","Songti SC",serif' });
+      await playGreeting(t, txt, { hold: 7, size: 1.3, font: '"Kaiti SC","STKaiti","KaiTi","BiauKai","AR PL UKai CN","Noto Serif SC","Songti SC",serif' });
       while (greeting.playing) {
         if (sig.aborted) throw new DOMException('skip', 'AbortError');
         await new Promise((r) => setTimeout(r, 300));
       }
     },
     end: () => {
-      revealTw.on = false; uniforms.uReveal.value = 9; photoPass.enabled = true; polaroids.hold = false;
+      revealTw.on = false; uniforms.uReveal.value = 9; photoPass.enabled = true; polaroids.hold = false; hideOrnaments(false);
       setVeil(0, 1400); greeting.stop(); celebrating = false;
       setTimeout(() => { if (!ceremony.running) raiseTree(false); }, 1500);
       offerGift();

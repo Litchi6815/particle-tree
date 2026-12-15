@@ -135,7 +135,7 @@ export class Greeting {
     for (const n of ['position', 'aStart', 'aTree', 'aRnd']) geo.attributes[n].needsUpdate = true;
     const [c0, c1, c2] = [colors[0] || '#ffd98a', colors[1] || colors[0] || '#ff6b6b', colors[2] || colors[0] || '#9fd8ff'];
     this.u.uGold.value.set(c0); this.u.uC1.value.set(c1); this.u.uC2.value.set(c2);
-    this.u.uSize.value = camera.aspect < 0.8 ? 0.8 : 1;
+    this.u.uSize.value = (camera.aspect < 0.8 ? 0.8 : 1) * (opts.size || 1);
     this.u.uGK.value = opts.quick ? 0.35 : 1; this.u.uDK.value = morph ? 0.15 : (opts.quick ? 0.4 : 1);
     this.u.uHold.value = opts.hold ?? HOLD;
     this.end = (opts.hold ?? HOLD) + END - HOLD;

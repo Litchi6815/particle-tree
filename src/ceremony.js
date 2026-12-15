@@ -177,7 +177,7 @@ export class Ceremony {
       }
       // 5 收尾：光点拼出祝福，烟花
       R.className = 'cer dark finale';
-      hooks.dim(0.45, 1500);
+      hooks.dim(0.7, 1500);
       hooks.fireworks();
       await hooks.particles(sig);
     } catch (e) {
