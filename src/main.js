@@ -7,9 +7,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Interact } from './interact.js';
+import { Interact, sfx, useAudioContext } from './interact.js';
 import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } from './themes.js';
-import { buildTreeData, scatterPoint, BASE } from './tree.js';
+import { buildTreeData, scatterPoint, BASE, H as TREE_H, R as TREE_R } from './tree.js';
 import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
 import { Greeting } from './greeting.js';
 import { Ceremony, LETTER_FONT, loadLetterFont } from './ceremony.js';
@@ -222,6 +222,7 @@ function applyScene(id, remember = false) {
 }
 const wantScene = () => urlScene || pickedScene() || defaultScene();
 applyScene(wantScene());
+let lastSceneG = null;
 const softLimit = (x, m) => m * Math.tanh(x / m);     // 月亮、孔明灯转到一定角度就慢下来，不会整个转出画面
 const fwInv = new THREE.Quaternion();
 
@@ -244,7 +245,7 @@ photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
 composer.addPass(photoPass);
 composer.addPass(new OutputPass());
-if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, uniforms, get greeting() { return greeting; }, frame: () => frame(), get ceremony() { return ceremony; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
+if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, sfx, useAudioContext, uniforms, get greeting() { return greeting; }, frame: () => frame(), get ceremony() { return ceremony; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
@@ -598,6 +599,18 @@ $('batchNext').addEventListener('click', () => turnBatch(1));
 const el = renderer.domElement;
 const pointers = new Map();
 let down = null, pinchStart = 0, pinchMid = null;
+// 屋里视角最多转到多少（弧度）；0 = 不限（星空）
+const viewLimit = () => scenes.current?.userData.viewLimit || 0;
+// 点到的是不是树附近：屋里点空地不再把树散开，只有点树才散开
+const treeHit = new THREE.Vector3();
+function nearTree(x, y) {
+  if (!scenes.info.indoor || state.scattered) return true;
+  const r = el.getBoundingClientRect();
+  const P = (px, py) => { treeHit.set(px, py, 0).applyMatrix4(tree.matrixWorld).project(camera); return { x: r.left + (treeHit.x + 1) / 2 * r.width, y: r.top + (1 - treeHit.y) / 2 * r.height }; };
+  const top = P(0, BASE + TREE_H), bot = P(0, BASE), side = P(TREE_R, BASE);
+  const hw = Math.abs(side.x - bot.x) * 1.1, t = (y - top.y) / Math.max(1, bot.y - top.y);
+  return t > -0.05 && t < 1.08 && Math.abs(x - (top.x + (bot.x - top.x) * t)) < hw * Math.max(0.25, Math.min(1, t + 0.15));
+}
 const zoomedIn = () => state.scattered && camDist < fitDistance() * 0.75;
 el.addEventListener('pointerdown', (e) => {
   el.setPointerCapture(e.pointerId);
@@ -634,8 +647,12 @@ el.addEventListener('pointermove', (e) => {
     }
     if (zoomedIn()) panBy(dx, dy);                 // 拉近以后，拖动是平移，方便看旁边的照片
     else {
-      state.targetRotY += dx * 0.008;
-      state.targetViewRot += dx * 0.008;
+      // 屋里：拖动=整个视角绕着树转（房间和树一起转），转到墙角附近停住；星空里照旧整圈转
+      const lim = viewLimit();
+      const v0 = state.targetViewRot, d = lim ? dx * 2.2 / Math.max(320, el.clientWidth) : dx * 0.008;   // 屋里：划过整个屏幕宽转约 2.2 弧度（墙角到墙角）
+      const v1 = lim ? THREE.MathUtils.clamp(v0 + d, -lim, lim) : v0 + d;
+      state.targetRotY += v1 - v0;
+      state.targetViewRot = v1;
       state.targetTilt = THREE.MathUtils.clamp(state.targetTilt + dy * 0.004, tiltMin(), 0.5);
     }
     state.lastInput = performance.now();
@@ -647,7 +664,7 @@ const up = (e) => {
     const hit = photos.pick(e.clientX, e.clientY, camera);
     if (hit >= 0) openViewer(hit, items);
     else if (!state.scattered && state.prog < 0.05 && interact.tap(scenes.current, e.clientX, e.clientY, camera, tapCtx)) state.lastInput = performance.now();
-    else setScattered(!state.scattered);
+    else if (nearTree(e.clientX, e.clientY)) setScattered(!state.scattered);
   }
   if (pointers.size === 0) down = null;
 };
@@ -1254,6 +1271,11 @@ function frame() {
   const idle = now - state.lastInput > 2500 && !zoomedIn();
   state.targetRotY += (state.spin + (idle && !state.spin ? (reduceMotion ? 0.05 : 0.22) : 0)) * dt;
   state.targetViewRot += state.spin * dt;
+  if (scenes.current !== lastSceneG) {            // 换场景：视角回到正面（屋里不能停在转出墙外的角度）
+    lastSceneG = scenes.current;
+    if (viewLimit()) state.targetViewRot = state.viewRot = 0;
+  }
+  { const lim = viewLimit(); if (lim) state.targetViewRot = THREE.MathUtils.clamp(state.targetViewRot, -lim, lim); }
   state.viewRot += (state.targetViewRot - state.viewRot) * Math.min(1, dt * 6);
   if (idle) state.targetTilt *= 0.98;
   state.rotY += (state.targetRotY - state.rotY) * Math.min(1, dt * 6);
