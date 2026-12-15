@@ -101,8 +101,9 @@
 
 ## 技术说明
 
-- **第三方库都放在 `vendor/` 里**（Three.js），网站和启动文件都从自己这里加载，不依赖国外 CDN，国内也能打开。只有直接双击 `index.html`（地址栏是 `file://`）时会改从 jsDelivr 加载，国内可能打不开，请用启动文件。更新这些库的版本时运行 `node tools/vendor.mjs`。
-- 纯前端。`index.html` 是由 `src/` 合成的单文件，改代码请改 `src/` 里的文件，然后运行 `node tools/build.mjs` 重新生成。用到 [Three.js 0.187.0](https://threejs.org/)（MIT），许可证见 `vendor/three/LICENSE`。
+- **第三方库都放在 `vendor/` 里**（Three.js），不依赖国外 CDN，国内也能打开。更新这些库的版本时运行 `node tools/vendor.mjs`。
+- 纯前端。`index.html` 是由 `src/` 合成的单文件，改代码请改 `src/` 里的文件，然后运行 `npm install`（只要第一次）和 `node tools/build.mjs` 重新生成。生成时用 esbuild 把页面脚本和用到的 Three.js 打包压缩进 `index.html`：打开网页只下载这一个文件（压缩传输约 0.47 MB），双击打开也不用联网。没装 esbuild 时会退回不压缩的老办法（Three.js 另外从 `vendor/` 或 jsDelivr 加载，大约多 0.3 MB）。
+- 加载速度：服务器上的 Caddy 会压缩网页和脚本（gzip/zstd）；静态文件带 ETag，再次打开时没变的文件只回 304 不重新下载。小屋场景的家具模型和贴图（约 2 MB）在树出来以后才在后台加载，不影响进入。用到 [Three.js 0.187.0](https://threejs.org/)（MIT），许可证见 `vendor/three/LICENSE`。
 - `src/main.js`：场景、辉光、交互、动画循环、主题切换（先散开、换颜色和形状、再聚合）。
 - `src/themes.js`：所有季节和节日的配置，以及“今天该显示哪个主题”的规则。想加节日，在这里加一份配置即可。
 - `src/fonts.css`、`src/fonts/`：精简后的字体文件。
