@@ -70,6 +70,7 @@
   <div class="chips" id="seasonChips"></div>
   <h3>节日</h3>
   <div class="chips" id="festChips"></div>
+  <button id="greetEdit" type="button">准备节日礼物 · 写信给 TA</button>
 </section>
 
 <section id="viewer" hidden aria-label="查看照片">
@@ -150,6 +151,27 @@
     <div class="row">
       <button id="codeCancel" type="button">取消</button>
       <button type="submit">确定</button>
+    </div>
+  </form>
+</section>
+
+<section id="greetDialog" class="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="greetTitle">
+  <form id="greetForm">
+    <h2 id="greetTitle">准备一份节日礼物</h2>
+    <p>节日那天，树下会出现一封写着对方名字的信。对方拆开后：树一盏盏亮起，你挑的照片一张张放映，你写的信一个字一个字出现，最后是你的署名和烟花。</p>
+    <label>哪个节日<select id="greetFest"></select></label>
+    <label>给谁（信封上写的名字）<input id="greetTo" maxlength="12" autocomplete="off" placeholder="比如：小雨"></label>
+    <label>想对 TA 说的话<textarea id="greetLetter" maxlength="800" rows="6" placeholder="一年里想说却没说出口的话，写在这里。换行就是新的一段。"></textarea></label>
+    <label>你的署名<input id="greetFrom" maxlength="12" autocomplete="off" placeholder="比如：里奇"></label>
+    <div class="gpick"><span>挑几张你们的照片（最多 6 张，按点的顺序放映；不挑就用收藏的）</span><div id="greetPhotos"></div></div>
+    <details><summary>最后光点拼出的字（可不填）</summary>
+      <label>大字（最多 12 个字）<input id="greetL1" maxlength="12" autocomplete="off"></label>
+      <label>小字（最多 40 个字）<input id="greetL2" maxlength="40" autocomplete="off"></label>
+    </details>
+    <div class="row">
+      <button id="greetCancel" type="button">关闭</button>
+      <button id="greetPreview" type="button">预览</button>
+      <button type="submit">保存</button>
     </div>
   </form>
 </section>

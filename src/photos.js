@@ -82,6 +82,8 @@ async function remoteStore(askCode) {
       return made;
     },
     async update(id, patch) { await call('PATCH', `api/photos/${id}`, patch); },
+    async greetings() { try { return (await (await fetch('api/greetings', { cache: 'no-cache' })).json()).greetings || {}; } catch { return {}; } },
+    async setGreeting(id, rec) { return (await call('PUT', 'api/greetings', { id, ...rec }, 'admin')).greetings; },
     async remove(id) { await call('DELETE', `api/photos/${id}`, null, 'admin'); },
     async full(it) { return (await fetch(it.fullUrl)).blob(); },
     async url(it) { return it.fullUrl; },
@@ -102,6 +104,17 @@ function putFile(path, blob, code, onProgress) {
   });
 }
 
+// 没有服务器时，节日祝福语存在这台设备的浏览器里
+const localGreetings = {
+  async greetings() { try { return JSON.parse(localStorage.getItem('tree-greetings') || '{}'); } catch { return {}; } },
+  async setGreeting(id, rec) {
+    const g = await this.greetings();
+    if (rec.to || rec.letter || rec.l1) g[id] = rec; else delete g[id];
+    try { localStorage.setItem('tree-greetings', JSON.stringify(g)); } catch {}
+    return g;
+  },
+};
+
 export async function openStore(askCode) {
   if (location.protocol.startsWith('http')) {
     try { return await remoteStore(askCode); } catch { /* 没有服务器（比如用启动文件在本地打开），用浏览器本地存储 */ }
@@ -120,6 +133,7 @@ export async function openStore(askCode) {
         if (rec) await tx(db, 'readwrite', (s) => s.put({ ...rec, ...patch }));
       },
       async remove(id) { await tx(db, 'readwrite', (s) => s.delete(id)); },
+      ...localGreetings,
       async full(it) { const r = await tx(db, 'readonly', (s) => s.get(it.id)); return r && r.full; },
       async url(it) { const b = await this.full(it); return b && URL.createObjectURL(b); },
     };
@@ -132,6 +146,7 @@ export async function openStore(askCode) {
       async add(rec) { mem.set(rec.id, rec); return rec; },
       async update(id, patch) { if (mem.has(id)) mem.set(id, { ...mem.get(id), ...patch }); },
       async remove(id) { mem.delete(id); },
+      ...localGreetings,
       async full(it) { return mem.get(it.id)?.full; },
       async url(it) { const b = mem.get(it.id)?.full; return b && URL.createObjectURL(b); },
     };
@@ -675,7 +690,7 @@ export class Polaroids {
   setLit(real) { this.lit = real ? 0.62 : 0.5; }
   update(prog, time) {
     const a = Math.max(0, 1 - prog * 2.5);
-    this.group.visible = a > 0.01;
+    this.group.visible = a > 0.01 && !this.hold;   // hold：拆礼物时先藏起来，树亮完再出现
     this.paper.opacity = a; this.string.opacity = a * 0.8;
     this.paper.color.set('#f2ede2').multiplyScalar(this.lit);
     for (const c of this.cards) {

@@ -11,6 +11,9 @@ import { Interact } from './interact.js';
 import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } from './themes.js';
 import { buildTreeData, scatterPoint, BASE } from './tree.js';
 import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
+import { Greeting } from './greeting.js';
+import { Ceremony, LETTER_FONT, loadLetterFont } from './ceremony.js';
+import { CALENDAR } from './calendar.js';
 import { Sky, Stars, makeGround, makeGroundDust } from './sky.js';
 import { SceneSet, SCENES, SCENE_IDS } from './scenes.js';
 import { openStore, processFile, samplePhotos, PhotoLayer, Polaroids, treeMax, isVideoFile } from './photos.js';
@@ -62,6 +65,7 @@ function panBy(dx, dy) {
 }
 
 const tree = new THREE.Group();
+let treePoints = null;   // 树的发光粒子（拆礼物时树逐盏亮起，其它挂件等亮完再出现）
 const interact = new Interact();               // 小屋里能点的东西
 scene.add(interact.burst.points);
 const polaroids = new Polaroids(isSmall);   // 树上挂的拍立得
@@ -86,7 +90,7 @@ const particleVert = /* glsl */`
   attribute float aSeed;
   attribute float aTwinkle;
   attribute float aFace;
-  uniform float uTime, uProg, uScale, uTreeRot;
+  uniform float uTime, uProg, uScale, uTreeRot, uReveal;
   varying vec3 vColor;
   varying float vAlpha;
   vec3 rotY(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(c*p.x + s*p.z, p.y, -s*p.x + c*p.z); }
@@ -104,9 +108,15 @@ const particleVert = /* glsl */`
     gl_PointSize = aSize * uScale / -mv.z * (1.0 + 0.25 * e);
     vColor = aColor * mix(1.0, 0.3 + 0.9 * blink, aTwinkle);
     vAlpha = 1.0 - 0.35 * e;
+    // 拆礼物时树从下到上一盏盏亮起：uReveal 从 0 走到 1（平时是 9，全亮）
+    float th = (aTree.y + 3.6) / 7.2 * 0.92 + aSeed * 0.08, since = uReveal - th;
+    float lit = smoothstep(0.0, 0.03, since);
+    vColor *= mix(0.04, 1.0, lit) + 1.6 * lit * exp(-max(since, 0.0) * 22.0);
+    vAlpha *= lit;   // 没亮到的地方完全不显示（彩球也一样），从下往上一盏盏出现
   }
 `;
 uniforms.uTreeRot = { value: 0 };
+uniforms.uReveal = { value: 9 };
 const particleFrag = /* glsl */`
   varying vec3 vColor;
   varying float vAlpha;
@@ -142,7 +152,8 @@ const treeBody = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
 treeBody.visible = false;
 treeBody.renderOrder = -1;
 tree.add(treeBody);
-tree.add(new THREE.Points(treeGeo, treeMat));
+treePoints = new THREE.Points(treeGeo, treeMat);
+tree.add(treePoints);
 // 树在地板/冰面上的倒影：同一份粒子上下翻转，画得很淡（只在小屋里出现）
 const reflUniforms = Object.assign({}, uniforms, { uRefl: { value: 0 } });
 const reflection = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
@@ -233,7 +244,7 @@ photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
 composer.addPass(photoPass);
 composer.addPass(new OutputPass());
-if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
+if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, uniforms, get greeting() { return greeting; }, frame: () => frame(), get ceremony() { return ceremony; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
@@ -267,7 +278,243 @@ function applyTheme(t) {
   state.theme = t;
   updateCountdown();
   renderThemeMenu();
+  document.body.classList.toggle('festive', canGreet(t));
+  if (!celebrating && !ceremony.running) {
+    greeting.stop();
+    greetReady.then(() => { if (state.theme === t && !offerGift(greetedOnce ? 300 : 1500)) greet(greetedOnce ? 600 : 1800); });
+  }
+  greetedOnce = true;
 }
+let greetedOnce = false;
+
+// ---------- 节日粒子祝福 ----------
+// 节日打开网站（或切到某个节日主题）时，光点飞来拼成祝福语，停一会儿后散开落回树上；点标题可以再看一遍。
+// 清明不放（不是喜庆的日子），四季主题也不放。
+const greeting = new Greeting(uniforms, isSmall);
+scene.add(greeting.points);
+const canGreet = (t) => t && FESTIVAL_IDS.includes(t.id) && t.id !== 'qingming' && !reduceMotion;
+let greetTimer = 0, customGreet = {};
+const greetText = (t) => customGreet[t.id] || { l1: t.title, l2: t.sub };
+// 一打开就去取自己写的祝福（服务器上的，没有服务器就用这台设备上存的），取到了再放动画
+const greetReady = (async () => {
+  try {
+    const r = location.protocol.startsWith('http') ? await fetch('api/greetings', { cache: 'no-cache' }) : null;
+    if (r?.ok && (r.headers.get('content-type') || '').includes('json')) { customGreet = (await r.json()).greetings || {}; return; }
+  } catch {}
+  try { customGreet = JSON.parse(localStorage.getItem('tree-greetings') || '{}'); } catch {}
+})();
+function playGreeting(t, txt, opts) {
+  return greeting.play(txt.l1, txt.l2, [t.topper?.color || t.lights[0], ...t.lights], camera, tree, uniforms.uTime.value, opts);
+}
+function greet(delay = 0) {
+  clearTimeout(greetTimer);
+  const t = state.theme;
+  if (!canGreet(t)) return;
+  const tryPlay = async () => {
+    await Promise.race([greetReady, new Promise((r) => setTimeout(r, 2500))]);
+    if (state.theme !== t || greeting.playing) return;
+    // 主题菜单还开着（刚在菜单里选了节日）、照片散开着，就等关掉、聚回来再放
+    if (!menu.hidden || state.scattered || state.pending) { greetTimer = setTimeout(tryPlay, 400); return; }
+    playGreeting(t, greetText(t));
+  };
+  greetTimer = setTimeout(tryPlay, delay);
+}
+
+// ---------- 拆礼物仪式 ----------
+// 写了“给谁”或信的节日：树下浮着一封写着对方名字的信，点开后走完整的仪式（见 ceremony.js）；没写的节日只放粒子祝福
+const ceremony = new Ceremony();
+const hasGift = (d) => !!(d && (d.to || d.letter));
+// 一层贴着镜头的暗幕：盖住屋子和星空，树、粒子字、烟花画在它上面
+const veil = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
+veil.position.z = -0.5; veil.renderOrder = 100; veil.visible = false; veil.frustumCulled = false;
+camera.add(veil); scene.add(camera);
+const fade = { from: 0, to: 0, t0: 0, dur: 1 }, revealTw = { on: false, t0: 0, dur: 1 };
+const nowS = () => performance.now() / 1000;
+function setVeil(v, ms) { fade.from = veil.material.opacity; fade.to = v; fade.t0 = nowS(); fade.dur = Math.max(0.01, ms / 1000); }
+let raised = null;
+function raiseTree(on) {   // 树和它上面的东西画到暗幕之上
+  if (on && !raised) { raised = []; tree.traverse((o) => { raised.push([o, o.renderOrder]); o.renderOrder = o === treeBody ? 101 : 102; }); greeting.points.renderOrder = 110; party.points.renderOrder = 110; }
+  if (!on && raised) { for (const [o, r] of raised) o.renderOrder = r; raised = null; greeting.points.renderOrder = 50; party.points.renderOrder = 0; }
+}
+let hiddenOrn = null;
+function hideOrnaments(on) {   // 照片光球等挂件：树亮完之前先藏起来
+  if (on && !hiddenOrn) { hiddenOrn = tree.children.filter((o) => o !== treePoints && o !== treeBody && o !== polaroids.group && o.visible); for (const o of hiddenOrn) o.visible = false; }
+  if (!on && hiddenOrn) { for (const o of hiddenOrn) o.visible = true; hiddenOrn = null; }
+}
+function updateCeremonyFx() {
+  const k = Math.min(1, (nowS() - fade.t0) / fade.dur), e = k * k * (3 - 2 * k);
+  veil.material.opacity = fade.from + (fade.to - fade.from) * e;
+  veil.visible = veil.material.opacity > 0.003;
+  if (revealTw.on) {
+    const r = Math.min(1, (nowS() - revealTw.t0) / revealTw.dur);
+    uniforms.uReveal.value = -0.05 + 1.2 * r;
+    if (r >= 1) { revealTw.on = false; uniforms.uReveal.value = 9; photoPass.enabled = true; polaroids.hold = false; hideOrnaments(false); }
+  }
+}
+// 照片的大图地址：服务器上的直接用，本机存的转成临时地址，示例照片现画一张
+async function photoUrl(it) {
+  if (it.sample) return it.draw(900).toDataURL('image/jpeg', 0.85);
+  if (it.type === 'video' || it.type === 'gif') return thumbCache.url(it);
+  try { return (await store?.url(it)) || thumbCache.url(it); } catch { return thumbCache.url(it); }
+}
+async function giftPhotos(d) {
+  let list = (d.photos || []).map((id) => allItems.find((x) => x.id === id)).filter(Boolean);
+  if (!list.length) {   // 没挑照片：先拿收藏的，不够再随机补，最多 4 张
+    const pool = allItems.slice(), fav = pool.filter((x) => x.fav);
+    list = fav.slice(0, 4);
+    while (list.length < Math.min(4, pool.length)) { const x = pool[Math.floor(Math.random() * pool.length)]; if (!list.includes(x)) list.push(x); }
+  }
+  return Promise.all(list.slice(0, 6).map(async (it) => ({ url: await photoUrl(it), caption: it.caption || '', date: it.taken ? fmtDate(it.taken).split(' · ')[0] : '' })));
+}
+function giftLine(t, d) {
+  if (d.l1) return { l1: d.l1, l2: d.l2 || '' };
+  const l1 = d.to && (d.to.length + t.title.length) <= 11 ? `${d.to}，${t.title}` : t.title;
+  return { l1, l2: d.l2 || t.sub };
+}
+async function startCeremony(t, d) {
+  if (ceremony.running) return;
+  if (state.scattered) setScattered(false);
+  closeMenu(); clearTimeout(greetTimer); greeting.stop();
+  const pics = await giftPhotos(d);
+  const txt = giftLine(t, d);
+  await ceremony.run(d, t, pics, {
+    dim: (v, ms) => setVeil(v, ms),
+    reveal: (ms, sig) => new Promise((res, rej) => {
+      raiseTree(true); photoPass.enabled = false; polaroids.hold = true; hideOrnaments(true);
+      uniforms.uReveal.value = -0.05; revealTw.on = true; revealTw.t0 = nowS(); revealTw.dur = ms / 1000;
+      const tm = setTimeout(res, ms);
+      sig.addEventListener('abort', () => { clearTimeout(tm); rej(new DOMException('skip', 'AbortError')); }, { once: true });
+    }),
+    treePoint: () => { const v = new THREE.Vector3(0, 0.8, 0).applyMatrix4(tree.matrixWorld).project(camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; },
+    fireworks: () => { partyUntil = uniforms.uTime.value + 24; },
+    particles: async (sig) => {
+      celebrating = true;
+      await loadLetterFont(txt.l1 + txt.l2);
+      await playGreeting(t, txt, { hold: 7, size: 1.3, font: LETTER_FONT });
+      while (greeting.playing) {
+        if (sig.aborted) throw new DOMException('skip', 'AbortError');
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    },
+    end: () => {
+      revealTw.on = false; uniforms.uReveal.value = 9; photoPass.enabled = true; polaroids.hold = false; hideOrnaments(false);
+      setVeil(0, 1400); greeting.stop(); celebrating = false;
+      setTimeout(() => { if (!ceremony.running) raiseTree(false); }, 1500);
+      offerGift();
+    },
+  });
+}
+// 今天的节日有礼物，就把信放到树下
+function offerGift(delay = 0) {
+  const t = state.theme, d = t && customGreet[t.id];
+  if (!canGreet(t) || !hasGift(d)) { ceremony.hideEnvelope(); return false; }
+  setTimeout(() => { if (state.theme === t && !ceremony.running) ceremony.showEnvelope(d, t, () => startCeremony(t, d)); }, delay);
+  return true;
+}
+
+// ---------- 零点倒数：圣诞夜（24 日到 25 日）、跨年、除夕到春节 ----------
+// 最后 10 秒，光点拼出 10、9、8……一个数字变成下一个；到零点变成祝福语，屋里屋外放烟花
+const party = new Fireworks(uniforms, 2);
+party.points.visible = false;
+scene.add(party.points);
+let celebrating = false, countdownLast = null, partyUntil = -1;
+const pad2 = (n) => String(n).padStart(2, '0');
+// 网址加 ?countdown 可以提前看效果：打开后十几秒就倒数一次
+const fakeMidnight = new URLSearchParams(location.search).has('countdown') ? Date.now() + 14000 : 0;
+function midnightEvent(now) {
+  if (fakeMidnight && now < fakeMidnight + 3000) return { at: new Date(fakeMidnight), id: GREET_IDS.includes(state.theme?.id) ? state.theme.id : 'shengdan' };
+  const m = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), md = `${pad2(m.getMonth() + 1)}-${pad2(m.getDate())}`;
+  const id = md === '12-25' ? 'shengdan' : md === '01-01' ? 'yuandan' : CALENDAR[m.getFullYear()]?.chunjie === md ? 'chunjie' : null;
+  return id && { at: m, id };
+}
+let lastEvent = null;
+setInterval(() => {
+  if (reduceMotion || !state.theme) return;
+  const now = new Date(), ev = midnightEvent(now);
+  if (ev) lastEvent = ev;
+  const left = ev ? (ev.at - now) / 1000 : Infinity;
+  const t = state.theme, colors = [t.topper?.color || t.lights[0], ...t.lights];
+  if (left <= 10 && left > 0 && !document.hidden) {
+    const n = Math.ceil(left);
+    if (n !== countdownLast) {
+      celebrating = true; clearTimeout(greetTimer);
+      greeting.play(String(n), '', colors, camera, tree, uniforms.uTime.value, { morph: countdownLast !== null, quick: true, hold: 1e5 });
+      countdownLast = n;
+    }
+  } else if (countdownLast !== null && lastEvent && now >= lastEvent.at) {
+    countdownLast = null;
+    const ft = themeById(lastEvent.id) || t;
+    playGreeting(ft, customGreet[lastEvent.id] || { l1: ft.title, l2: ft.sub }, { morph: true, quick: true, hold: 8 });
+    partyUntil = uniforms.uTime.value + 40;
+    setTimeout(() => offerGift(), 13000);
+  }
+}, 100);
+
+// 写节日祝福：每个节日可以换成自己的话，存在服务器上（要管理码），没有服务器时存在这台设备上
+const GREET_IDS = FESTIVAL_IDS.filter((id) => id !== 'qingming');
+let greetPick = [];
+function renderGreetPhotos() {
+  const box = $('greetPhotos'), list = allItems.filter((x) => !x.sample || allItems.every((y) => y.sample)).slice(-120).reverse();
+  box.innerHTML = '';
+  for (const it of list) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.style.backgroundImage = `url("${thumbCache.url(it)}")`;
+    b.title = it.caption || fmtDate(it.taken);
+    const n = greetPick.indexOf(it.id); if (n >= 0) b.dataset.n = n + 1;
+    b.onclick = () => {
+      const i = greetPick.indexOf(it.id);
+      if (i >= 0) greetPick.splice(i, 1); else if (greetPick.length < 6) greetPick.push(it.id); else return toast('最多挑 6 张', 2000);
+      renderGreetPhotos();
+    };
+    box.append(b);
+  }
+  if (!list.length) box.textContent = '还没有照片。';
+}
+function fillGreetForm() {
+  const id = $('greetFest').value, t = themeById(id), c = customGreet[id] || {};
+  $('greetTo').value = c.to || ''; $('greetFrom').value = c.from || ''; $('greetLetter').value = c.letter || '';
+  $('greetL1').value = c.l1 || ''; $('greetL2').value = c.l2 || '';
+  $('greetL1').placeholder = '比如：小雨，' + t.title; $('greetL2').placeholder = t.sub;
+  greetPick = (c.photos || []).filter((pid) => allItems.some((x) => x.id === pid));
+  renderGreetPhotos();
+}
+const greetFormData = () => ({
+  to: $('greetTo').value.trim(), from: $('greetFrom').value.trim(), letter: $('greetLetter').value.trim(),
+  photos: greetPick.slice(), l1: $('greetL1').value.trim(), l2: $('greetL2').value.trim(),
+});
+function openGreetDialog() {
+  closeMenu();
+  const cur = state.theme && GREET_IDS.includes(state.theme.id) ? state.theme.id : nextFestival()?.id;
+  $('greetFest').innerHTML = GREET_IDS.map((id) => `<option value="${id}"${id === cur ? ' selected' : ''}>${THEMES[id].name}${hasGift(customGreet[id]) ? ' · 已准备' : ''}</option>`).join('');
+  fillGreetForm();
+  $('greetDialog').hidden = false;
+}
+$('greetEdit').addEventListener('click', openGreetDialog);
+$('greetFest').addEventListener('change', fillGreetForm);
+$('greetCancel').addEventListener('click', () => { $('greetDialog').hidden = true; });
+$('greetPreview').addEventListener('click', async () => {
+  const id = $('greetFest').value, t = themeById(id), d = greetFormData();
+  $('greetDialog').hidden = true;
+  if (hasGift(d)) await startCeremony(t, d);
+  else { if (state.scattered) setScattered(false); await playGreeting(state.theme, d.l1 ? d : { l1: t.title, l2: t.sub }); }
+  $('greetDialog').hidden = false;
+});
+$('greetForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!store?.setGreeting) return toast('照片还在加载，请稍等一下再保存');
+  const id = $('greetFest').value, d = greetFormData();
+  try {
+    customGreet = await store.setGreeting(id, d);
+    $('greetDialog').hidden = true;
+    toast(hasGift(d) ? `${THEMES[id].name}的礼物准备好了。那天打开这棵树，树下会有一封写给${d.to || 'TA'}的信。` : d.l1 ? `${THEMES[id].name}的祝福已保存` : `${THEMES[id].name}已恢复成默认祝福`, 6000);
+    if (state.theme?.id === id) offerGift();
+  } catch (err) { if (!err.cancelled) toast(err.message || '没保存成功'); }
+});
+$('titleMain').addEventListener('click', () => {
+  const t = state.theme, d = t && customGreet[t.id];
+  if (canGreet(t) && hasGift(d)) startCeremony(t, d);
+  else if (!greeting.playing) greet();
+});
 
 function switchTheme(t) {
   if (!t || (state.theme && t.id === state.theme.id && t.title === state.theme.title)) return;
@@ -952,7 +1199,7 @@ $('bookRandom').addEventListener('click', () => {
 function askCode(kind) {
   const dlg = $('codeDialog'), input = $('codeInput');
   $('codeTitle').textContent = kind === 'admin' ? '输入管理码' : '输入邀请码';
-  $('codeHelp').textContent = kind === 'admin' ? '删除照片需要管理码。' : '上传照片和写说明需要邀请码，向这棵树的主人要。输入一次后会记住。';
+  $('codeHelp').textContent = kind === 'admin' ? '删除照片、写节日祝福需要管理码。' : '上传照片和写说明需要邀请码，向这棵树的主人要。输入一次后会记住。';
   input.value = '';
   dlg.hidden = false;
   input.focus();
@@ -978,8 +1225,8 @@ let lastDay = new Date().getDate();
 function frame() {
   timer.update();
   // 回忆册或照片铺满屏幕时，背后的树停止渲染，省电也让翻页更顺
-  if (!book.hidden || !viewer.hidden) { requestAnimationFrame(frame); return; }
-  const dt = Math.min(timer.getDelta(), 0.05);
+  if (!book.hidden || !viewer.hidden) { nextFrame(); return; }
+  const dt = Math.min(timer.getDelta(), RECORD ? 0.1 : 0.05);
   const now = performance.now();
   uniforms.uTime.value += dt;
 
@@ -993,6 +1240,15 @@ function frame() {
   if (fireworks.points.visible) fireworks.update(uniforms.uTime.value, fwInv.copy(weather.quaternion).invert());
   photos.update(dt);
   polaroids.update(state.prog, uniforms.uTime.value);
+  updateCeremonyFx();
+  const greeting_on = greeting.update(uniforms.uTime.value);
+  if (!greeting_on && countdownLast === null) celebrating = false;
+  party.points.visible = uniforms.uTime.value < partyUntil + 2.5;
+  if (uniforms.uTime.value < partyUntil) {
+    party.colors = state.theme.lights;
+    party.update(uniforms.uTime.value, null, scenes.info.indoor ? [9, 1.5, 6, -6.5, -2] : [11, 1, 7, -16, -6], 2.5);
+  }
+  if (greeting_on !== document.body.classList.contains('greeting')) document.body.classList.toggle('greeting', greeting_on);
   interact.update(dt); interact.pulse(scenes.current, dt);
 
   const idle = now - state.lastInput > 2500 && !zoomedIn();
@@ -1047,8 +1303,11 @@ function frame() {
   ground.material.uniforms.uColor.value.lerp(ground.userData.target, Math.min(1, dt * 2));
   groundDust.material.uniforms.uColor.value.lerp(groundDust.userData.target, Math.min(1, dt * 2));
   composer.render();
-  requestAnimationFrame(frame);
+  nextFrame();
 }
+// 网址带 ?debug&record 时由录像脚本一帧一帧地推（录演示视频用）
+const RECORD = new URLSearchParams(location.search).has('record') && new URLSearchParams(location.search).has('debug');
+function nextFrame() { if (!RECORD) requestAnimationFrame(frame); }
 
 // 过了午夜，自动主题可能要换
 setInterval(() => {
