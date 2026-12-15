@@ -14,6 +14,7 @@ import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
 import { Sky, Stars, makeGround, makeGroundDust } from './sky.js';
 import { SceneSet, SCENES, SCENE_IDS } from './scenes.js';
 import { openStore, processFile, samplePhotos, PhotoLayer, Polaroids, treeMax, isVideoFile } from './photos.js';
+import { initJournal, viewerClosing, viewerStep } from './journal.js';
 import { FRAMES, frameOf, defaultFrame, setDefaultFrame } from './frames.js';
 import { MOODS, moodOf, fmtDate, ago, onThisDay, groupByMonth, monthName, toInputDate, fromInputDate, pickForTree } from './memories.js';
 
@@ -557,7 +558,7 @@ function applyZoom() {
 function fitMedia(el, nw, nh) {
   if (!nw || !nh) return;
   const small = innerWidth < 600;
-  const maxW = innerWidth - (small ? 32 : 200) - 60, maxH = innerHeight - (small ? 330 : 290) - 60;
+  const maxW = innerWidth - (small ? 32 : 200) - 60, maxH = innerHeight - (small ? 330 : 400) - 60;   // 下面留出说明卡片和按钮的位置
   const k = Math.min(maxW / nw, maxH / nh, nw < 600 && nh < 600 ? 3 : 1);
   el.style.width = `${Math.round(nw * k)}px`; el.style.height = `${Math.round(nh * k)}px`;
 }
@@ -727,12 +728,13 @@ $('viewerPlay').addEventListener('click', () => setSlideshow(!slideshow));
 vVid.addEventListener('ended', () => { if (slideshow) stepViewer(1); });
 
 function closeViewer() {
+  if (vIndex >= 0) viewerClosing(thumbCache.url(vList[vIndex]));
   viewer.hidden = true; vIndex = -1;
   setSlideshow(false);
   vVid.pause();
   if (document.fullscreenElement) document.exitFullscreen?.();
 }
-function stepViewer(d) { if (vIndex >= 0) openViewer(vIndex + d); }
+function stepViewer(d) { if (vIndex >= 0) { viewerStep(d); openViewer(vIndex + d); } }
 $('viewerClose').addEventListener('click', closeViewer);
 $('viewerPrev').addEventListener('click', () => stepViewer(-1));
 $('viewerNext').addEventListener('click', () => stepViewer(1));
@@ -851,7 +853,7 @@ function renderBook() {
 
   // 统计：几张、跨越几年、最常见的心情
   const yearsSet = new Set(all.map((x) => new Date(x.taken).getFullYear()));
-  const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  const top = Object.entries(counts).filter(([id]) => moodOf(id)).sort((a, b) => b[1] - a[1])[0];
   const stats = $('bookStats');
   stats.innerHTML = '';
   const add = (pre, n, post) => { stats.append(pre); const b = document.createElement('b'); b.textContent = n; stats.append(b, post); };
@@ -882,8 +884,9 @@ function renderBook() {
       b.type = 'button';
       b.title = [fmtDate(it.taken), m && m.name, it.caption].filter(Boolean).join(' · ');
       const badge = it.type === 'video' ? `<span class="k">▶ ${fmtDur(it.dur)}</span>` : it.type === 'gif' ? '<span class="k">GIF</span>' : '';
-      b.innerHTML = `<img alt="" loading="lazy"><span class="d">${showYear ? `${d.getMonth() + 1}.${d.getDate()}` : d.getDate()}</span>${showYear ? `<span class="y">${d.getFullYear()}</span>` : ''}${m ? `<i class="m" style="--m:${m.color}"></i>` : ''}${badge}${it.fav ? '<span class="f">♥</span>' : ''}`;
+      b.innerHTML = `<img alt="" loading="lazy"><span class="cap"><span class="d">${showYear ? `${d.getMonth() + 1}.${d.getDate()}` : d.getDate()}</span><span class="t"></span>${m ? `<i class="m" style="--m:${m.color}"></i>` : ''}</span>${showYear ? `<span class="y">${d.getFullYear()}</span>` : ''}${badge}${it.fav ? '<span class="f">♥</span>' : ''}`;
       b.querySelector('img').src = thumbCache.url(it);
+      b.querySelector('.t').textContent = it.caption || '';
       b.addEventListener('click', () => openViewer(list.indexOf(it), list));
       g.append(b);
     }
@@ -1069,6 +1072,7 @@ addEventListener('resize', () => {
 });
 
 // ---------- 启动 ----------
+initJournal();
 // 先等标题字体加载好（树顶的“福”“粽”等字也用它来画），最多等 1.5 秒
 const fontsReady = Promise.race([
   document.fonts ? document.fonts.load('700 100px "Tree Serif"', '福粽') : Promise.resolve(),
