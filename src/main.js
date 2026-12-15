@@ -298,11 +298,14 @@ function greet(delay = 0) {
   clearTimeout(greetTimer);
   const t = state.theme;
   if (!canGreet(t)) return;
-  greetTimer = setTimeout(async () => {
+  const tryPlay = async () => {
     await Promise.race([greetReady, new Promise((r) => setTimeout(r, 2500))]);
-    if (state.theme !== t || state.scattered || !menu.hidden || greeting.playing) return;
+    if (state.theme !== t || greeting.playing) return;
+    // 主题菜单还开着（刚在菜单里选了节日）、照片散开着，就等关掉、聚回来再放
+    if (!menu.hidden || state.scattered || state.pending) { greetTimer = setTimeout(tryPlay, 400); return; }
     playGreeting(t, greetText(t));
-  }, delay);
+  };
+  greetTimer = setTimeout(tryPlay, delay);
 }
 
 // ---------- 零点倒数：圣诞夜（24 日到 25 日）、跨年、除夕到春节 ----------
