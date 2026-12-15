@@ -313,7 +313,15 @@ async function file(req, res, path, cache) {
   try {
     const st = await fs.stat(path);
     if (!st.isFile()) throw new Error();
-    const headers = { ...SECURITY, 'Content-Type': TYPES[extname(path)] || 'application/octet-stream', 'Cache-Control': cache, 'Accept-Ranges': 'bytes' };
+    // ETag/Last-Modified：缓存过期后浏览器来问一声，文件没变就回 304，不用重新下载
+    const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+    const headers = { ...SECURITY, 'Content-Type': TYPES[extname(path)] || 'application/octet-stream', 'Cache-Control': cache, 'Accept-Ranges': 'bytes',
+      ETag: etag, 'Last-Modified': st.mtime.toUTCString() };
+    const inm = req.headers['if-none-match'];
+    if (inm ? inm.split(/\s*,\s*/).includes(etag) : req.headers['if-modified-since'] && Math.floor(st.mtimeMs / 1000) <= Date.parse(req.headers['if-modified-since']) / 1000) {
+      res.writeHead(304, { ...SECURITY, ETag: etag, 'Cache-Control': cache, 'Last-Modified': headers['Last-Modified'] });
+      return res.end();
+    }
     const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
     if (r && (r[1] || r[2])) {
       let start = r[1] ? Number(r[1]) : Math.max(0, st.size - Number(r[2]));
