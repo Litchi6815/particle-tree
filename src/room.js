@@ -721,7 +721,7 @@ export function buildRoom(u, small, portrait) {
   floor.castShadow = false; rug.castShadow = false; sky.castShadow = false;
   g.add(pb.build(envUniforms(u, { uSnowBox: { value: snowBox } })), pbFire.build(envUniforms(u, { uFade: u.uFireFade })));
   g.userData = {
-    L, portraitZoom: 0.25, portraitLift: 0.4, maxZoom: 1.1, tiltMin: -0.05, rotK: 0.3, rotMax: 0.3, reflect: 0.2, bloom: 0.62, bright: true, realistic: ONLINE, train: tr,
+    L, portraitZoom: 0.25, portraitLift: 0.4, maxZoom: 1.1, tiltMin: -0.05, rotK: 1, rotMax: 0, viewLimit: 1.15, reflect: 0.2, bloom: 0.62, bright: true, realistic: ONLINE, train: tr,
     // maxZoom/tiltMin：屋里只能稍微拉远、不能从地板下往上看
     body: [[0.22, 0.4, 0.24], 1.0],                        // 树身：深绿、更实，像一棵真树
     daylight,
