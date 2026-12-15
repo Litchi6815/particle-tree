@@ -472,7 +472,7 @@ body.ceremony #title,body.ceremony #bar,body.ceremony #otd,body.ceremony #countd
 .paper .doodle.drawn .dot{fill-opacity:1}
 .paper[data-theme=shengdan] .doodle{stroke:#3f6e4c}
 .paper[data-theme=shengdan] .doodle .dot{fill:#c63d3f;stroke:#a83034}
-@media (max-width:600px){.paper .l-to{padding-right:84px}.paper .postmark{right:60px;top:40px;transform:rotate(-14deg) scale(.8)}.paper .postmark.stamped{transform:rotate(-14deg) scale(.8)}.paper .tape{width:86px;height:24px}}
+@media (max-width:600px){.paper .l-to{padding-right:84px}.paper .postmark{right:60px;top:40px;transform:rotate(-14deg) scale(.8)}.paper .postmark.stamped{transform:rotate(-14deg) scale(.8)}.paper .tape{width:86px;height:24px}.paper .postmark svg{display:none}}
 .paper .shown{opacity:1!important;transform:none!important}
 .cer-next{margin:0;font-size:13px;letter-spacing:.3em;color:rgba(255,240,215,.7);opacity:0;transition:opacity 1s}
 .cer.letter-done .cer-next{opacity:1;animation:hintPulse 2.6s ease-in-out 1s infinite}
