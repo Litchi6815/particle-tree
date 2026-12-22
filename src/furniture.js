@@ -1,7 +1,7 @@
 // 小件家具和摆件：书架、灯、绿植、小火车、柴筐、相框……各个场景都从这里拿。
 import * as THREE from 'three';
 import { asset } from './models.js';
-import { FLOOR, C, TEX, artTex, std, glow, box, roundBox, cyl, sphere } from './scenekit.js';
+import { FLOOR, C, TEX, artTex, std, box, cyl, sphere } from './scenekit.js';
 
 const rand = Math.random;
 let blobTex = null, edgeTex = null;
@@ -136,15 +136,6 @@ export function logBasket() {
   return g;
 }
 
-export function slippers() {
-  const g = new THREE.Group(), m = std('#d8c8b0', { roughness: 1 }), fur = std('#f4efe6', { roughness: 1 });
-  for (const s of [-1, 1]) {
-    const sole = roundBox(0.28, 0.08, 0.6, 0.04, m); sole.position.set(s * 0.2, 0.04, s * 0.05); sole.rotation.y = s * 0.15;
-    const top = sphere(0.16, fur, 10); top.scale.set(1, 0.6, 1.2); top.position.set(s * 0.2, 0.1, s * 0.05 + 0.15);
-    g.add(sole, top);
-  }
-  return g;
-}
 
 export function bookStack(n = 5) {
   const g = new THREE.Group(); let y = 0;

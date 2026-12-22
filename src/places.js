@@ -1,14 +1,14 @@
 // 每个节日、每个季节的户外场景。树立在中间，四周是这个日子最有代表性的地方：
 // 元旦江边天台、春节古镇雪夜、元宵水乡灯会、清明江南烟雨、端午龙舟、七夕鹊桥、中秋湖心亭、国庆长城、重阳登高、冬至农家小院，以及春樱、夏海、秋林、冬村。
 import * as THREE from 'three';
-import { FLOOR, C, PB, envUniforms, TEX, std, glow, box, roundBox, cyl, sphere, canvasTex, picture } from './scenekit.js';
-import { photoTex, asset, scatter, woods, wind } from './models.js';
-import { tween, ease, sfx, hop } from './interact.js';
-import { atmosphere, terrain, forest, pineGeo, ridged, fbm, noise, sstep, lerp, mixC, seeded, polar, drift, rain, crown, glows, aurora, moonDisc, vcMat, mergeGeos, water, mirror, pyro, skyLanterns, flames } from './world.js';
-import { hall, pavilion, pagoda, whiteHouses, windows, archBridge, lanterns, lanternGlow, gableRoof, paperGlow } from './cn.js';
+import { FLOOR, C, PB, envUniforms, TEX, std, glow, box, roundBox, cyl, sphere, canvasTex } from './scenekit.js';
+import { asset, scatter, woods, wind } from './models.js';
+import { tween, sfx, hop } from './interact.js';
+import { atmosphere, terrain, forest, pineGeo, ridged, fbm, noise, sstep, lerp, mixC, seeded, polar, drift, rain, glows, aurora, moonDisc, vcMat, mergeGeos, water, mirror, pyro, skyLanterns, flames } from './world.js';
+import { hall, pavilion, pagoda, whiteHouses, windows, archBridge, lanterns, lanternGlow } from './cn.js';
 import { snowValley, finish, worldUV, woodMat, stoneMat } from './chalet.js';
 import { blob, floorLantern, bookStack } from './furniture.js';
-import { gift, stringLights, catenary, redPaper, plate, bowl, vase, branch, mug, steam, teapot, cup, pumpkin, fruitPile, candle } from './props.js';
+import { gift, stringLights, catenary, redPaper, plate, vase, branch, mug, steam, teapot, cup, pumpkin, fruitPile, candle } from './props.js';
 
 const PI = Math.PI;
 
@@ -110,7 +110,7 @@ export function yuandan(u, small, portrait) {
   S.gifts([[-2.4, 2.2, 1.1, 0.85, '#2c3566', '#e0b85a', 3, 0.3], [-1.0, 3.0, 0.75, 0.55, '#d8dce6', '#2c3566', 1, -0.3], [1.3, 2.9, 1.0, 0.65, '#e0b85a', '#f6f0e4', 2, 0.4], [2.6, 1.7, 0.8, 1.0, '#8c2030', '#e0b85a', 1, -0.2], [0.3, 3.4, 0.55, 0.42, '#7a6ab0', '#f0ead8', 0, 0.8]]);
   for (const x of S.p([-2.6, 2.6], [-6, 6.6])) { const pl = new THREE.Group(); pl.add(roundBox(2.6, 0.7, 0.7, 0.06, std('#4a4e5a', { roughness: 0.6 }))); pl.children[0].position.y = 0.35; pl.add(woods(['snowfir'], [0, 1, 2].map((i) => [(i - 1) * 0.82, 0.55, 0, 1.5 + (i % 2) * 0.5, 1.15]))); S.at(pl, x, 0, -7.6); }
   S.photos([-S.p(4.6, 9.4), 4.7, -6.9], [S.p(4.6, 9.4), 4.7, -6.9], S.p(4, 7), 0.9, 0.7);
-  S.light('warm', '#ffb468', 12, 16, S.p(3, 6), 3.4, 2, 1.5); S.light('sign', '#ffb04a', 9, 11, S.p(-3, -6.6), 1.6, S.p(-4.5, -2.4), 1.5);
+  S.light('warm', '#ffb468', S.p(8, 11), 16, S.p(2.6, 5.4), 3.8, 2.4, 1.5); S.light('sign', '#ffb04a', 9, 11, S.p(-3, -6.6), 1.6, S.p(-4.5, -2.4), 1.5);
   if (!small) S.far(drift(u, 260, { box: [40, 22, 30], center: [0, 5, -8], size: [0.05, 0.1], k: 0.6 }));
   return S.end({ expo: [1.2, 0.95], party: [18, 6, 16, -26, -40] });
 }
@@ -242,7 +242,7 @@ export function duanwu(u, small, portrait) {
   // 粽子
   const T = S.table(S.p(3.1, 5.6), S.p(3.4, 3.2), 1.1, 0.95, '#8a6a42'); S.on(plate(0.55, '#e8ece0'), T, 0, 0.02, 0.1); for (const [n, x, y, z, ry, k] of [['zongzi', -0.24, 0.03, -0.05, 0.4, 0.62], ['zongzi', 0.2, 0.03, -0.12, 2.4, 0.6], ['zongzi', 0.0, 0.03, 0.3, 4.2, 0.6], ['zongziopen', 0.62, 0.02, 0.5, 0.6, 0.55]]) S.on(asset('duanwu', n, {}), T, x, y, z + 0.05, ry, k); S.on(cup('#d8c8a0'), T, -0.7, 0, 0.5, 0, 1.4); 
   S.gifts([[-2.4, 2.2, 1.0, 0.8, '#2f7a4a', '#f0d070', 3, 0.3], [-1.0, 3.1, 0.75, 0.5, '#f0d9a0', '#b3231e', 1, -0.3], [1.5, 2.8, 0.95, 0.62, '#b3231e', '#f0d070', 2, 0.4]]);
-  S.photos([S.p(-4.4, -7.4), 5.2, S.p(-4.4, -3.6)], [S.p(4.4, 7.4), 5.2, S.p(-4.4, -3.6)], S.p(4, 7), 0.88, 0.7, '#8aa04a'); S.light('warm', '#ffc080', 9, 13, S.p(2.6, 4.6), 3, 3.6, 1.5);
+  S.photos([S.p(-4.4, -7.4), 5.2, S.p(-4.4, -3.6)], [S.p(4.4, 7.4), 5.2, S.p(-4.4, -3.6)], S.p(4, 7), 0.88, 0.7, '#8aa04a'); S.light('warm', '#ffc080', S.p(6, 9), 13, S.p(2.2, 4.4), 3.8, 3.2, 1.5);
   return S.end({ expo: [1.32, 0.92] });
 }
 
@@ -339,7 +339,7 @@ export function chongyang(u, small, portrait) {
   hills(S, { r0: 30, r1: 126, base: -15, amp: 40, start: 26, sharp: 1.15, freq: 0.024, col: (y, s, a, d, n) => mixC(mixC('#3f6a4c', '#c07a34', n * 1.7 - 0.35), '#6f6a6c', sstep(0.6, 0.85, s)) });
   { const l = []; for (let i = 0; i < 4000 && l.length < (small ? 420 : 760); i++) { const p = polar((r() * 2 - 1) * 1.7, 38 + r() * 44), d = p.length(), y = FLOOR - 15 + sstep(26, 66, d) * 40 * Math.pow(Math.max(0, ridged(p.x * 0.024 + 3, p.z * 0.024 + 7, 4)), 1.15) + (fbm(p.x * 0.1, p.z * 0.1, 3) - 0.5) * 1.6; if (y < FLOOR - 9 || y > FLOOR + 13) continue; l.push([p.x, y - 0.4, p.z, 2 + r() * 2, 1.25]); } S.far(forest([pineGeo(3, 0, false, ['#2a4a34', '#4a6e46'])], l.filter((_, i) => i % 3 === 0)), woods(['mapletiny', 'broadtiny'], l.filter((_, i) => i % 3).map((q, i) => [...q, ['#d8542a', '#eab040', '#9aa850', '#c83c28', '#e07a30'][i % 5]]))); }
   // 云海
-  { const L = [[], [], []], G = new THREE.Group(); for (let i = 0; i < (small ? 90 : 150); i++) { const d = 21 + Math.pow(r(), 0.8) * 62, p = polar((r() * 2 - 1) * 1.7, d), s = 1.6 + r() * 2.6 + d * 0.02; L[i % 3].push([p.x, FLOOR - 9.6 - r() * 1.6 + d * 0.05, p.z, s, r() * 6.28, mixC('#ffffff', '#ffe6d0', r())]); } L.forEach((l, k) => G.add(scatter('qixi', 'cloud' + 'ABC'[k], l.length, (i, M, c) => { const [x, y, z, s, ry, col] = l[i]; M.makeRotationY(ry).scale(new THREE.Vector3(s * 1.5, s * 0.7, s * 1.1)).setPosition(x, y, z); c.set(col); }))); S.far(G); S.tick((dt, t) => { G.rotation.y = Math.sin(t * 0.02) * 0.06; }); }
+  { const L = [[], [], []], G = new THREE.Group(); for (let i = 0; i < (small ? 90 : 150); i++) { const d = 21 + Math.pow(r(), 0.8) * 62, p = polar((r() * 2 - 1) * 1.7, d), s = 1.6 + r() * 2.6 + d * 0.02; L[i % 3].push([p.x, FLOOR - 9.6 - r() * 1.6 + d * 0.05, p.z, s, r() * 6.28, mixC('#ffffff', '#ffe6d0', r())]); } L.forEach((l, k) => G.add(scatter('qixi', 'cloud' + 'ABC'[k] + 'low', l.length, (i, M, c) => { const [x, y, z, s, ry, col] = l[i]; M.makeRotationY(ry).scale(new THREE.Vector3(s * 1.5, s * 0.7, s * 1.1)).setPosition(x, y, z); c.set(col); }))); S.far(G); S.tick((dt, t) => { G.rotation.y = Math.sin(t * 0.02) * 0.06; }); }
   yard(S, { r: 12, h: (x, z, d) => (fbm(x * 0.4, z * 0.4, 3) - 0.5) * 0.45 * sstep(3, 6, d) - Math.pow(sstep(8, 12, d), 1.6) * 7, na: 110, nr: 44, col: (x, z, d, n, y) => mixC(mixC('#7f8648', '#b08a48', n), '#8a857c', sstep(8.4, 9.4, d + n)) });
   const pv = pavilion(atm, { R: S.p(1.9, 2.5), H: 3.3, roof: 2.0, n: S.p(6, 6), base: 0.5 }); S.at(pv, S.p(3.7, 6.6), 0, S.p(-5.4, -4.6), 0.3); 
   S.tree('pine', S.p(-4.6, -7.4), 0, S.p(-4.4, -3.8), 0.3, 7.6); S.tree('maple', S.p(5.9, 9.8), -0.4, S.p(-2.6, 0), 1.9, 6.2, '#e0502a'); if (!portrait) { S.tree('maple', -11, -1, 1.0, 0.2, 5.6, '#eaa03a'); S.tree('maple', -11.5, -1, -6.5, 2.2, 6.4, '#cc3c24'); }
@@ -371,7 +371,7 @@ export function dongzhi(u, small, portrait) {
   const T = S.table(S.p(-3.2, -5.6), S.p(3.4, 3.2), 1.2, 0.9, '#7a5238'); for (const [x, z, s] of [[-0.45, 0.05, 1.05], [0.5, -0.25, 0.9]]) { S.on(asset('treats', 'dumplings', { scale: 1 }), T, x, 0, z, x * 2, s); steam(S.pb, T.x + x, T.y + 0.25, T.z + z, 10); }  for (const [x, z] of [[0.25, 0.65], [-0.75, 0.62]]) { S.on(cup('#c8504a'), T, x, 0, z, 0, 1.25); }
   S.add(asset('cozy', 'snowman', { pos: [S.p(2.2, 3.7), FLOOR, S.p(4.4, 4.4)], rotY: -0.4, scale: S.p(0.6, 0.78) })); S.gifts([[-1.9, 2.5, 0.95, 0.7, '#a82a30', '#f4e6cc', 2, 0.3], [1.3, 2.7, 0.9, 0.58, '#2f5a6a', '#f0d080', 3, 0.35], [-0.4, 3.2, 0.6, 0.45, '#efdcb4', '#a82a30', 1, -0.3]]);
   S.photos([S.p(-4.4, -8.0), 4.9, S.p(-4.0, -3.4)], [S.p(4.4, 7.4), 4.6, S.p(-4.0, -3.4)], S.p(4, 7), 0.85, 0.6); S.at(cyl(0.07, 0.09, 4.8, std('#5a4434'), 10), S.p(4.4, 7.4), 2.4, S.p(-4.0, -3.4));
-  S.far(drift(u, small ? 520 : 1000, { center: [0, 4, -4], box: [46, 24, 36], size: [0.06, 0.16], fall: 0.7, k: 0.9, hole: 4 })); S.light('win', '#ffa650', 15, 15, 0, 2.4, -6.2, 1.4); S.light('stove', '#ff9040', 2.6, 8, S.p(2.6, 4.9), 1.5, 3.6, 1.3);
+  S.far(drift(u, small ? 520 : 1000, { center: [0, 4, -4], box: [46, 24, 36], size: [0.06, 0.16], fall: 0.7, k: 0.9, hole: 4 })); S.light('win', '#ffa650', 9, 14, 0, 2.6, -5.6, 1.4); S.light('stove', '#ff9040', 2.6, 8, S.p(2.6, 4.9), 1.5, 3.6, 1.3);
   return S.end({ expo: [1.18, 0.88] });
 }
 

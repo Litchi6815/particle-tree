@@ -173,7 +173,7 @@ if __name__ == '__main__':
     reset(); random.seed(2); out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/qixi.glb'; objs = []
     for o, r in ((zhinv(), 1), (niulang(), 1)): bake_ao([o], 0.25, 48, k=0.7); objs.append(o)
     m = magpie(); bake_ao(m, 0.12, 32, ground=False, k=0.5); m = [slim(m[0], 0.45), slim(m[1], 0.6)]; objs += m
-    c = clouds(); bake_ao(c, 0.9, 32, ground=False, k=0.45, warm=(0.85, 0.8, 1.0)); objs += c
+    c = clouds(); bake_ao(c, 0.9, 32, ground=False, k=0.45, warm=(0.85, 0.8, 1.0)); objs += c; objs += [low(o, o.name.split('.')[0] + 'low', 0.22) for o in c]
     r = rose(); bake_ao(r, 0.06, 32, ground=False, k=0.7); objs += r
     export(out, objs)
     if '--save' in sys.argv: bpy.ops.wm.save_as_mainfile(filepath='/tmp/qixi.blend')

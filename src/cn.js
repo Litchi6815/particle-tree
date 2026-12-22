@@ -58,13 +58,13 @@ export function pagoda(atm, { R = 2.6, floors = 7, fh = 2.5, k = 0.9 } = {}) {
 }
 // 江南民居：粉墙、黛瓦、马头墙。list = [x, y, z, 宽, 高, 深, 朝向, 两层?]；lit 是每扇窗的位置，交给 windows() 点灯
 export function whiteHouses(list, { snow = 0, wall = '#e6e3da' } = {}) {
-  const mesh = new THREE.Group(), lamps = [], r = seeded(12), S = new THREE.Vector3(), kinds = [[], []]; mesh.userData.keep = true;
+  const mesh = new THREE.Group(), lamps = [], r = seeded(12), S = new THREE.Vector3(), kinds = [[], [], [], []]; mesh.userData.keep = true;
   for (const q of list) {
     const [x, y, z, w, h, d, ry, two] = q, m = new THREE.Matrix4().makeRotationY(ry).scale(S.set(w / 5.5, h / 4.5, d / 4.4)).setPosition(x, y, z), put = (px, py, pz, turn, p) => { const v = new THREE.Vector3(px, py, pz).applyMatrix4(m); lamps.push([v.x, v.y, v.z, ry + turn, r() < p]); };
-    kinds[two ? 1 : 0].push([m, 0.88 + r() * 0.16]); for (const s of [-1, 1]) put(s * 2.99, 2.34, 0, s * Math.PI / 2, 0.7);
+    kinds[(two ? 1 : 0) + (Math.hypot(x, z) > 24 ? 2 : 0)].push([m, 0.88 + r() * 0.16]); for (const s of [-1, 1]) put(s * 2.99, 2.34, 0, s * Math.PI / 2, 0.7);
     for (const f of two ? [0.3, 0.74] : [0.5]) for (let i = 0; i < 3; i++) put((i - 1) * 5.5 / 3, 4.5 * f, 2.27, 0, 0.78);
   }
-  kinds.forEach((l, i) => { if (l.length) mesh.add(scatter('cn', (snow ? 'huisnow' : 'hui') + 'AB'[i], l.length, (k, M, c) => { M.copy(l[k][0]); c.setScalar(l[k][1]); }, { tint: { plaster: wall } })); });
+  kinds.forEach((l, i) => { if (l.length) mesh.add(scatter('cn', (snow ? 'huisnow' : 'hui') + 'AB'[i % 2] + (i > 1 ? 'low' : ''), l.length, (k, M, c) => { M.copy(l[k][0]); c.setScalar(l[k][1]); }, { tint: { plaster: wall } })); });
   return { mesh, lit: lamps };
 }
 export function windows(atm, lit, { w = 0.8, h = 1.0, k = 1.0, kind = 1 } = {}) {
@@ -78,7 +78,9 @@ export function archBridge({ L = 16, r = 3.4, w = 3 } = {}) {
 }
 // 一批灯笼：pts = [x, y, z, 半径, 颜色?]。几百盏也只画一次；灯纱中间亮、边上暗，像里面点着火
 export function lanterns(atm, pts, { col = '#e02a1c', k = 0.95 } = {}) {
-  return scatter('cn', 'lantern', pts.length, (i, M, c) => { const [x, y, z, r, cc] = pts[i]; M.makeScale(r, r, r).setPosition(x, y, z); c.set(cc || col); }, { mat: (m, n) => {
+  // 离树远的灯笼用简化的模型，手机上省不少
+  const near = pts.filter((p) => p[2] > -9), far = pts.filter((p) => p[2] <= -9); if (near.length && far.length) { const g = new THREE.Group(); g.userData.keep = true; g.add(lanterns(atm, near, { col, k }), lanterns(atm, far, { col, k })); return g; }
+  return scatter('cn', far.length ? 'lanternlow' : 'lantern', pts.length, (i, M, c) => { const [x, y, z, r, cc] = pts[i]; M.makeScale(r, r, r).setPosition(x, y, z); c.set(cc || col); }, { mat: (m, n) => {
     if (n !== 'silk') return 'plain';
     m.emissive = C('#ffffff'); m.emissiveIntensity = k; atm.lamp(m);
     m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb * (0.55 + 0.75 * pow(saturate(dot(normalize(vNormal), normalize(vViewPosition))), 1.5));'); }; return null;

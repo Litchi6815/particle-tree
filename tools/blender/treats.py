@@ -212,6 +212,22 @@ def misc():
     for v in o.data.vertices: c = v.co; a = math.atan2(c.z, c.x); k = 1 - 0.13 * abs(math.sin(a * 5)) ** 0.7 * math.sqrt(max(0, 1 - c.y * c.y)); r = math.hypot(c.x, c.z); dip = 0.24 * math.exp(-(r / 0.28) ** 2); v.co = V((c.x * k, c.y * 0.74 - math.copysign(dip, c.y), c.z * k))
     tint(o, lambda c: mixl(lin('#b8905a'), lin('#ffffff'), 0.35 + 0.9 * math.hypot(c.x, c.z) - 0.6 * abs(math.sin(math.atan2(c.z, c.x) * 5)) ** 12 * 0.5)); move(o, (0, 0.74, 0)); q = [o, tube([(0, 1.18, 0), (0.03, 1.4, 0), (0.12, 1.58, 0.03), (0.2, 1.62, 0.05)], lambda t: 0.1 * (1 - 0.35 * t) * (1 + 0.5 * max(0, 1 - t * 5)), st, 7, 12), tube([(0.02, 1.3, 0.02), (0.3, 1.4, 0.3), (0.45, 1.25, 0.5), (0.6, 1.4, 0.55), (0.62, 1.22, 0.75)], 0.014, st, 5, 24)]; out.append(join(q, 'pumpkin'))
     c = cer(); out.append(join([lathe([(0, 0), (0.12, 0), (0.135, 0.015), (0.142, 0.08), (0.14, 0.29), (0.145, 0.3), (0.134, 0.302), (0.128, 0.28), (0.125, 0.05), (0, 0.04)], c, 32), tube([(0.135, 0.24, 0), (0.22, 0.24, 0), (0.24, 0.14, 0), (0.2, 0.075, 0), (0.135, 0.08, 0)], 0.018, c, 8, 20), lathe([(0, 0.265), (0.128, 0.265)], mat('cocoa', '#5a3018', 0.25), 28)] + [ball(0.03, mat('marsh', '#fff8ec', 0.7), pol(i * 2.1, 0.05, 0.272), (1, 0.7, 1), 8) for i in range(3)], 'mug'))
+    # 一品红：红苞片一层层叠着，中间几粒黄蕊
+    from outdoor import petals
+    q = [lathe([(0, 0), (0.24, 0), (0.27, 0.03), (0.37, 0.5), (0.41, 0.52), (0.41, 0.6), (0.36, 0.6), (0.34, 0.54), (0, 0.54)], c, 36), ribbon([V((math.cos(i / 20 * TAU), 0, math.sin(i / 20 * TAU))) * 0.355 + V((0, 0.42, 0)) for i in range(21)], 0.07, gild(), 44, 0.006, (0, 1, 0))]
+    br, lv = mat('bractpetal', '#ff2a30', 0.6), mat('leafpetal', '#4f8a44', 0.6)
+    for i in range(13):
+        a = i * 2.4; d = 0.5 * math.sqrt(i / 13); o = pol(a, d, 1.12 - d * d * 0.9); q.append(tube([pol(a, d * 0.25, 0.5), o * 0.96], 0.014, mat('stem'), 4, 3)); it = lambda n, L, w, up, k, y, off=0.0: [(o + V((0, y, 0)), (j + off) * TAU / n + i, up, L * R.uniform(0.9, 1.1), w, k * R.uniform(0.9, 1.05)) for j in range(n)]
+        q.append(petals(lv, it(6, 0.34, 0.085, -0.25, 0.9, -0.05))); q.append(petals(br, it(6, 0.29, 0.075, 0.08, 0.8, 0) + it(5, 0.21, 0.06, 0.4, 1.0, 0.015, 0.5))); q += [ball(0.02, mat('gild'), o + pol(j * 2.1, 0.025, 0.04), seg=5) for j in range(3)]
+    for z in q[2:]:
+        if z.data.materials[0].name.startswith(('bract', 'leafp')): mod(z, 'SOLIDIFY', thickness=0.004)
+    out.append(join(q, 'poinsettia'))
+    # 缎带大蝴蝶结
+    sk, q = mat('satin', '#ffffff', 0.38), []
+    for s in (-1, 1):
+        for k, (w, h) in enumerate(((0.52, 0.2), (0.4, 0.3))): q.append(ribbon([(0, 0, 0.02 * k), (s * w * 0.55, h, 0.1 + 0.05 * k), (s * w * 1.02, h * (0.75 - 0.5 * k), 0.06), (s * w * 0.95, -h * 0.35, 0.0), (s * w * 0.45, -h * 0.3, -0.04), (0, 0, -0.01)], 0.2, sk, 40, 0.008, lambda t: (0, 0.12 * math.sin(t * 6), 1), lambda t: 0.45 + 0.55 * math.sin(math.pi * t) ** 0.6))
+        q.append(ribbon([(0, 0, 0.03), (s * 0.14, -0.22, 0.09), (s * 0.2, -0.5, 0.03), (s * 0.34, -0.82, 0.08)], 0.17, sk, 28, 0.008, lambda t: (1, 0.35 * s, 0.35 * math.sin(t * 7)), lambda t: 0.5 + 0.5 * min(1, t * 3)))
+    q.append(ball(0.085, sk, (0, 0, 0.05), (1, 1.05, 0.9), 18)); q += [tube([(x, 0.08, 0.1), (x * 0.8, 0, 0.13), (x, -0.08, 0.1)], 0.011, sk, 5, 8) for x in (-0.04, 0.0, 0.04)]; out.append(join(q, 'bow'))
     # 藤编野餐篮，里面露出面包和格子布
     wk = mat('wicker', '#ffffff', 0.85); q = []; sup = lambda a, k: V((math.copysign(abs(math.cos(a)) ** 0.45, math.cos(a)) * 0.58 * k, 0, math.copysign(abs(math.sin(a)) ** 0.45, math.sin(a)) * 0.38 * k))
     for i in range(13): q.append(tube([sup(j / 56 * TAU, 0.88 + 0.12 * i / 12) * (1 + 0.012 * (1 if (j // 2 + i) % 2 else -1)) + V((0, 0.03 + i * 0.038, 0)) for j in range(56)], 0.021, wk, 5, closed=True))

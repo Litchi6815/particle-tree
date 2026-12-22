@@ -190,6 +190,12 @@ def slim(o, ratio):
     return mod(mod(o, 'TRIANGULATE'), 'DECIMATE', ratio=ratio)
 
 
+def low(o, name, ratio):
+    """远处用的简化版：并上重合的点再减面，保留顶点颜色"""
+    c = o.copy(); c.data = o.data.copy(); bpy.context.collection.objects.link(c); c.name = c.data.name = name
+    mod(c, 'WELD', merge_threshold=0.001); return slim(c, ratio)
+
+
 def tint(o, fn):
     """逐顶点颜色（线性）；fn(co) -> (r,g,b)"""
     a = o.data.color_attributes.get('Col') or o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')

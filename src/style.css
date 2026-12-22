@@ -66,6 +66,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-l
 #title h1.long{font-size:clamp(38px,min(11.5vw,8vh),80px);letter-spacing:.03em;padding-left:.03em}
 #title p{white-space:pre-line;line-height:1.5;margin:6px auto 0;max-width:calc(100% - 210px);text-wrap:balance;font-size:clamp(14px,1.9vh,17px);letter-spacing:.2em;padding-left:.2em;color:var(--cream-2);text-shadow:0 1px 8px rgba(0,0,0,.6)}
 #title p.latin{font:400 clamp(26px,3.6vh,34px)/1.2 var(--script);letter-spacing:.01em;padding:0}
+@media (max-width:480px){#title p.latin{font-size:24px;white-space:nowrap;max-width:none}}
 #title h1.write{animation:write 1.6s cubic-bezier(.5,0,.3,1) backwards}
 #title p.write{animation:fadeUp 1s 1s var(--out) backwards}
 @keyframes write{from{clip-path:inset(-20% 100% -20% 0)}to{clip-path:inset(-20% -5% -20% 0)}}

@@ -1,9 +1,9 @@
 // 节日用的小物件：礼盒、灯笼、春联、蜡烛、灯串、花枝、点心茶具……各个场景按需要拿来摆。
 import * as THREE from 'three';
 import { tween, ease, sfx } from './interact.js';
-import { asset, sculpt } from './models.js';
+import { asset } from './models.js';
 import { firBranch } from './world.js';
-import { FLOOR, C, PB, envUniforms, bulb, std, glow, box, roundBox, cyl, sphere, picture, canvasTex } from './scenekit.js';
+import { C, bulb, std, glow, roundBox, cyl, sphere, picture, canvasTex } from './scenekit.js';
 
 const rand = Math.random;
 const FONT = '"Tree Serif","Noto Serif SC","Songti SC","SimSun",serif';

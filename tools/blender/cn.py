@@ -263,5 +263,6 @@ if __name__ == '__main__':
             if not o.name.endswith('_snow'): bake_ao([o], ds, 20, ground=False, k=k)
         if l[-1].name.endswith('_snow'): l = [join(l, l[0].name)]
         objs += [slim(o, 0.4) if o.name == 'pagoda' else o for o in l]
+    N = {o.name: o for o in objs}; objs += [low(N['lantern'], 'lanternlow', 0.16)] + [low(N[k], k + 'low', 0.4) for k in ('huiA', 'huiB', 'huisnowA', 'huisnowB')]
     export(out, objs)
     if '--save' in sys.argv: bpy.ops.wm.save_as_mainfile(filepath='/tmp/cn.blend')

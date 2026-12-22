@@ -17,40 +17,7 @@ function loadGLB(name) {
   return cache.get(name);
 }
 
-// 把模型按尺寸放进 parent：size 是目标高度（by:'w' 时是宽度），底部贴在 pos.y 上
-export function placeModel(parent, name, { pos, rotY = 0, size = 1, by = 'h', tint, onLoad } = {}) {
-  loadGLB(name).then((src) => {
-    const m = src.clone(true);
-    const lights = [];
-    m.traverse((o) => { if (o.isLight) lights.push(o); });
-    lights.forEach((l) => l.parent.remove(l));             // 模型自带的灯太亮，房间里的灯另外放
-    const box = new THREE.Box3().setFromObject(m), dim = box.getSize(new THREE.Vector3());
-    const k = size / ((by === 'w' ? Math.max(dim.x, dim.z) : dim.y) || 1);
-    m.scale.setScalar(k);
-    const c = box.getCenter(new THREE.Vector3());
-    m.position.set(-c.x * k, -box.min.y * k, -c.z * k);
-    const holder = new THREE.Group();
-    holder.add(m);
-    holder.position.copy(pos); holder.rotation.y = rotY;
-    m.traverse((o) => {
-      if (!o.isMesh) return;
-      o.castShadow = true; o.receiveShadow = true;
-      if (o.material.emissiveIntensity > 1 || tint) {
-        o.material = o.material.clone();
-        o.material.emissiveIntensity = Math.min(1, o.material.emissiveIntensity);
-        if (tint) o.material.color.multiply(new THREE.Color(tint));
-      }
-    });
-    parent.add(holder);
-    // 能点：父级已经有自己的反应（比如台灯）就交给父级，否则按普通物件处理
-    let owned = false; for (let p = parent; p; p = p.parent) if (p.userData.tap) owned = true;
-    if (!owned) { holder.updateMatrixWorld(true); makeTappable(holder, FLOOR); }
-    onLoad?.(holder);
-  }).catch((e) => { if (ONLINE) console.warn('模型没放上：', e); });
-}
-
-// 自己捏的软装和玩偶（tools/sculpt.py 生成，全在 sculpt.glb 一个文件里）。先返回空的组，模型到了再填进去。
-// tint 给白色部分染色；fuzz 是绒毛边缘那一圈柔光；bump 是布面纹理的深浅
+// 绒毛边缘那一圈柔光
 const fuzzy = (m, k) => {
   m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n  { float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2); reflectedLight.directDiffuse *= 1.0 + ${k.toFixed(2)} * rim; reflectedLight.indirectDiffuse *= 1.0 + ${(k * 1.4).toFixed(2)} * rim; }`); };
   m.customProgramCacheKey = () => 'fuzz' + k; return m;
@@ -63,24 +30,7 @@ function boxUV(o) {
 }
 // 布和毛：边缘有一圈绒光，布还有细细的织纹
 const SOFT = { cloth: [0.9, 0.3], fur: [1.4, 0.22], fur2: [1.2, 0.2], yarn: [0.9, 0], trim: [0.9, 0], scarf: [0.9, 0], hat: [0.9, 0], felt: [0.8, 0] };
-const sculptMats = new Map();
-export function sculpt(name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint = '#ffffff', rough = 0.92, fuzz = 1.1, bump = 0.5, metal = 0, tap } = {}) {
-  const g = new THREE.Group(); g.position.set(...pos); g.rotation.y = rotY; g.scale.setScalar(scale); g.userData.keep = true;
-  if (tap) g.userData.tap = tap;
-  loadGLB('sculpt').then((src) => {
-    const o = src.getObjectByName(name), geo = o.geometry;
-    if (!geo.attributes.uv) boxUV(o);
-    const key = [tint, rough, fuzz, bump, metal].join();
-    if (!sculptMats.has(key)) sculptMats.set(key, fuzzy(new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color(tint), roughness: rough, metalness: metal, normalMap: bump ? photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }) : null, normalScale: new THREE.Vector2(bump, bump) }), fuzz));
-    const m = new THREE.Mesh(geo, sculptMats.get(key)); o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
-    m.castShadow = m.receiveShadow = true; g.add(m);
-    let owned = g.userData.noTap; for (let p = g; p; p = p.parent) if (p.userData.tap) owned = true;
-    if (!owned) makeTappable(g, FLOOR);
-  }).catch((e) => { if (ONLINE) console.warn('模型没放上：', e); });
-  return g;
-}
-
-// Blender 里建的模型（tools/blender/*.py → vendor/room/<包名>.glb）。颜色、粗糙度、接触阴影都在文件里；
+// Blender 里建的模型（tools/blender/*.py → vendor/room/<包名>/<物件>.glb）。颜色、粗糙度、接触阴影都在文件里；
 // tint 按材质名换颜色。同一种材质全场共用一份，不多占显存。先返回空的组，模型到了再填进去
 // 枝叶：贴 leaves.webp 的小叶片。背面也按朝外受光；wind 让叶子在风里轻轻晃（越高晃得越多）
 export const wind = { value: 0 };
@@ -105,7 +55,7 @@ const faced = (m) => { const [a, b, k] = FACE[m.name]; m.map = photoTex(a, [k, k
 const packMats = new Map(), meshesOf = (src, name) => { const l = []; src.getObjectByName(name).traverse((o) => { if (o.isMesh) l.push(o); }); return l; };
 export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint = {}, tap = true, shadow = true, onLoad } = {}) {
   const g = new THREE.Group(); g.position.set(...pos); g.rotation.y = rotY; g.scale.setScalar(scale); g.userData.keep = true; late.set(g, []);
-  loadGLB(pack).then((src) => {
+  loadGLB(pack + '/' + name).then((src) => {
     const list = meshesOf(src, name);
     for (const o of list) {
       const mn = o.material.name, col = tint[mn], key = pack + mn + (col || '');
@@ -140,7 +90,7 @@ export function photoTex(file, repeat = [1, 1], { srgb = true } = {}) {
 // 成批摆放同一个物件（云、鸟、花、树）：fn(i, M, color) 填好每一件的矩阵和颜色。返回的组里 userData.each 可以每帧重摆
 export function scatter(pack, name, n, fn, { tint = {}, shadow = false, mat: tweak } = {}) {
   const g = new THREE.Group(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), c = new THREE.Color(); g.userData.keep = true; g.userData.noTap = true; late.set(g, []);
-  loadGLB(pack).then((src) => {
+  loadGLB(pack + '/' + name).then((src) => {
     const list = meshesOf(src, name).map((o) => {
       const m = o.material.clone(); m.vertexColors = true; if (tint[o.material.name]) m.color.set(tint[o.material.name]); if (o.material.name.startsWith('leaf_')) leafMat(m); if (o.material.name === 'glassy') glassy(m); m.name = o.material.name; if (FACE[m.name]) faced(m); if (/grass|petal|paper$/.test(m.name)) m.side = THREE.DoubleSide; const plain = tweak?.(m, o.material.name) === 'plain'; if ((m.map || m.emissiveMap) && !o.geometry.attributes.uv) boxUV(o);
       const im = new THREE.InstancedMesh(o.geometry, m, n); im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.userData.keep = true; im.userData.base = o.matrixWorld.clone(); im.userData.plain = plain; g.add(im); return im;

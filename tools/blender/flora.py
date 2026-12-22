@@ -187,6 +187,7 @@ def far(name, tile, seed, n=95, size=0.27):
 if __name__ == '__main__':
     reset(); out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/flora.glb'; objs = []
     for f in (cherry, maple, broad, pine, plum, persimmon, willow, bamboo, palm, lambda: fir('snowfir', 'snowfir', 81, 13, 22, 0.35, (0.45, 1.0)), lambda: fir('snowfir2', 'snowfir', 82, 8, 13, 0.36, (0.5, 1.0)), lambda: far('cherryfar', 'cherry', 91), lambda: far('maplefar', 'maple', 92), lambda: far('broadfar', 'broad', 93), lambda: far('mapletiny', 'maple', 94, 40, 0.4), lambda: far('broadtiny', 'broad', 95, 40, 0.4)): objs += f()
+    objs = [slim(o, 0.22) if o.data and o.name.startswith(('mapletiny', 'broadtiny')) and 'bark' in o.data.materials[0].name else o for o in objs]
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs: o.select_set(True)
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', use_selection=True, export_yup=False, export_vertex_color='ACTIVE', export_texcoords=True, export_animations=False, export_apply=False)

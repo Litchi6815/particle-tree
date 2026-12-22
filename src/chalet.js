@@ -2,12 +2,12 @@
 // 树后面是一整面顶到屋脊的大玻璃窗，窗外是雪山、松林、山谷里亮着灯的小村子和极光；
 // 左边毛石砌的壁炉一直通到屋顶，右边是挂着照片的小阁楼，阁楼下面是书墙和钢琴。
 import * as THREE from 'three';
-import { FLOOR, C, PB, envUniforms, bulb, TEX, std, glow, box, roundBox, cyl, sphere, canvasTex, mergeStatic, picture } from './scenekit.js';
-import { photoTex, sculpt, asset, woods as makeWoods, placeModel, ONLINE } from './models.js';
+import { FLOOR, C, PB, envUniforms, TEX, std, glow, box, roundBox, cyl, sphere, canvasTex, mergeStatic, picture } from './scenekit.js';
+import { photoTex, asset, woods as makeWoods, ONLINE } from './models.js';
 import { tween, ease, sfx, hop, makeTappable } from './interact.js';
-import { atmosphere, terrain, forest, pineGeo, ridged, fbm, noise, sstep, lerp, mixC, seeded, polar, drift, glows, flames, aurora, moonDisc, vcMat, mergeGeos, glowTex } from './world.js';
-import { bookshelf, lampShade, floorLamp, plant, train, logBasket, bookStack, floorLantern, blob, edge } from './furniture.js';
-import { gift, garland, catenary, stringLights, candle, candyCane, carousel, plate, mug, steam } from './props.js';
+import { atmosphere, terrain, forest, pineGeo, ridged, fbm, noise, sstep, lerp, mixC, seeded, drift, glows, flames, aurora, moonDisc, vcMat, mergeGeos } from './world.js';
+import { bookshelf, lampShade, floorLamp, train, bookStack, floorLantern, blob, edge } from './furniture.js';
+import { gift, garland, catenary, stringLights, candle, carousel, mug, steam } from './props.js';
 
 // 贴图坐标按真实尺寸来：木板、石头在大小不同的墙上比例一致
 export function worldUV(mesh, k, rot = 0) {
@@ -257,7 +257,7 @@ export function buildChalet(u, small, portrait) {
   // 流星：点望远镜，窗外划过一颗
   const met = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(-0.5, 0, 0), new THREE.MeshBasicMaterial({ map: canvasTex('meteor', [256, 32], (c) => { const q = c.createLinearGradient(0, 0, 256, 0); q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(0.9, 'rgba(255,255,255,.9)'); q.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = q; c.beginPath(); c.moveTo(0, 16); c.lineTo(236, 6); c.quadraticCurveTo(256, 16, 236, 26); c.fill(); }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); met.visible = false; met.userData.keep = true; met.userData.noShadow = true; out.add(met);
   tele.userData.keep = true; tele.userData.tap = () => { if (met.visible) return; met.visible = true; sfx.chime(); met.scale.set(26, 0.9, 1); met.rotation.z = -0.42; tween(1.5, (k) => { const e = ease.out(k); met.position.set(-34 + e * 62, 62 - e * 28, -120); met.material.opacity = Math.sin(Math.PI * k); }, () => { met.visible = false; }); };
-  const pl = plant(0, 1.1); pl.position.set(...(portrait ? [3.2, FLOOR, -6.9] : [-5.3, FLOOR, -7.2])); if (!portrait && !ONLINE) g.add(pl); if (ONLINE && !portrait) placeModel(g, 'DiffuseTransmissionPlant', { pos: new THREE.Vector3(6.0, FLOOR, -7.0), size: 1.9 });
+  if (!portrait) g.add(asset('treats', 'poinsettia', { pos: [6.0, FLOOR, -7.0], scale: 1.35, tint: { ceramic: '#e8dcc8' } }), asset('treats', 'poinsettia', { pos: [-5.2, FLOOR, -7.2], rotY: 1.3, scale: 1.1, tint: { ceramic: '#4a6a5c' } }));
   const la = floorLantern(pb, portrait ? 1.9 : 4.2, portrait ? -6.6 : -3.9), lb = floorLantern(pb, portrait ? -1.6 : -3.3, -6.9); g.add(la, lb);
   { const b = bookStack(4); b.position.set(...(portrait ? [-5.9, FLOOR, 2.6] : [-10.2, FLOOR, 2.8])); g.add(b); }
   const R = portrait ? 3.95 : 4.5, tr = train(R); tr.group.userData.noTap = true; tr.group.position.y = 0.045; tr.group.scale.y = 1; g.add(tr.group);
@@ -268,7 +268,7 @@ export function buildChalet(u, small, portrait) {
   garland(mg, mpb, catenary(-FW / 2 - 0.3, FH + 0.36, FD / 2 + 0.42, FW / 2 + 0.3, FH + 0.36, FD / 2 + 0.42, 0.4, 30), warm); garland(mg, mpb, [[-FW / 2 - 0.42, FH + 0.3], [-FW / 2 - 0.5, FH - 0.7], [-FW / 2 - 0.42, FH - 1.8]].map(([x, y]) => new THREE.Vector3(x, y, FD / 2 + 0.36)), warm); garland(mg, mpb, [[FW / 2 + 0.42, FH + 0.3], [FW / 2 + 0.5, FH - 0.7], [FW / 2 + 0.42, FH - 1.8]].map(([x, y]) => new THREE.Vector3(x, y, FD / 2 + 0.36)), warm);
   [['#a51f2b', '#cfc6b6'], ['#2f5d4b', '#cfc6b6'], ['#cfc1aa', '#a51f2b'], ['#a51f2b', '#cfc6b6']].slice(0, portrait ? 3 : 4).forEach(([a, b], i, arr) => { const s = new THREE.Group(); s.position.set((i - (arr.length - 1) / 2) * FW * 0.225, FH - 0.2, FD / 2 + 0.58); s.rotation.set(0, 0.12, (i % 2 - 0.5) * 0.08); const o = { noTap: true }; const x = asset('cozy', 'stocking', { tint: { yarn: a, trim: b }, tap: false }); Object.assign(x.userData, o); s.add(x); s.userData.keep = true; s.userData.tap = (ctx, p) => { if (s.userData.busy) return; s.userData.busy = true; sfx.tap(1, 'swing'); const z0 = s.rotation.z; ctx.burst.emit(p, 26, '#ffe2a0', 1.4, 1); tween(1.5, (k) => { s.rotation.z = z0 + Math.sin(k * 16) * 0.2 * (1 - k); }, () => { s.rotation.z = z0; s.userData.busy = false; }); }; mg.add(s); });
   // 烟囱上的大花环
-  { const w = new THREE.Group(), wp = []; for (let i = 0; i <= 24; i++) { const a = i / 24 * 6.2832; wp.push(new THREE.Vector3(Math.cos(a) * 1.0, Math.sin(a) * 1.0, 0)); } for (let k = 0; k < 2; k++) garland(w, mpb0(mpb, w, [0, FH + 2.5, FD * 0.3 + 0.18]), wp, warm); const bw = sculpt('bow', { pos: [0, -1.08, 0.3], scale: 1.7, tint: '#b3202c', rough: 0.5, fuzz: 0.6 }); bw.userData.noTap = true; w.add(bw); w.position.set(0, FH + 2.5, FD * 0.3 + 0.18); mg.add(w); w.userData.keep = false; }
+  { const w = new THREE.Group(), wp = []; for (let i = 0; i <= 24; i++) { const a = i / 24 * 6.2832; wp.push(new THREE.Vector3(Math.cos(a) * 1.0, Math.sin(a) * 1.0, 0)); } for (let k = 0; k < 2; k++) garland(w, mpb0(mpb, w, [0, FH + 2.5, FD * 0.3 + 0.18]), wp, warm); const bw = asset('treats', 'bow', { pos: [0, -0.98, 0.3], scale: 1.25, tint: { satin: '#b3202c' }, tap: false }); w.add(bw); w.position.set(0, FH + 2.5, FD * 0.3 + 0.18); mg.add(w); w.userData.keep = false; }
   for (const [x, hh] of [[-FW * 0.42, 0.75], [-FW * 0.33, 0.5], [FW * 0.42, 0.85], [FW * 0.34, 0.55]]) mg.add(candle(mpb, x, FH + 0.3, FD / 2 - 0.2, hh));
   h.add(mpb.build(envUniforms(u)));
   // 灯串沿着椽子和阁楼栏杆走

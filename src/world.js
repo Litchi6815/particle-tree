@@ -211,36 +211,6 @@ export function forest(geos, places, mat = vcMat()) {
   });
   out.userData.keep = true; return out;
 }
-// 阔叶树：枝干 + 一片片叶子/花（真几何体，不是贴图）。kind: blossom 花树、maple 秋叶、willow 垂柳、round 绿树
-export function leafTree({ seed = 1, h = 6, cols = ['#ffd2e0', '#ffb3cb', '#fff0f4'], n = 1500, leaf = 0.16, spread = 1, willow = 0, bark = '#4a3528', snow = 0 } = {}) {
-  const r = seeded(seed), g = new THREE.Group(), woods = [], tips = [];
-  const grow = (p, d, len, rad, lv) => {
-    const pts = [p.clone()], q = p.clone(), v = d.clone();
-    for (let i = 0; i < 4; i++) { v.x += (r() - 0.5) * 0.35; v.z += (r() - 0.5) * 0.35; v.y += lv ? 0.05 : 0.1; v.normalize(); q.addScaledVector(v, len / 4); pts.push(q.clone()); if (lv >= 2 || (lv === 1 && i > 1)) tips.push(q.clone()); }
-    const cv = new THREE.CatmullRomCurve3(pts), t = new THREE.TubeGeometry(cv, 6, rad, lv > 1 ? 4 : 7), a = t.attributes.position;
-    for (let i = 0; i <= 6; i++) { const c = cv.getPointAt(i / 6), k = lerp(1, 0.55, i / 6), w = (lv > 1 ? 4 : 7) + 1; for (let j = 0; j < w; j++) { const o = i * w + j; a.setXYZ(o, c.x + (a.getX(o) - c.x) * k, c.y + (a.getY(o) - c.y) * k, c.z + (a.getZ(o) - c.z) * k); } }
-    t.computeVertexNormals(); woods.push([t, snow ? (x, y, z, ny) => mixC(bark, '#eef4fb', ny > 0.45 ? snow : 0) : bark]);
-    if (lv < 3) { const m = lv === 0 ? 5 : 3 + (r() > 0.5 ? 1 : 0); for (let i = 0; i < m; i++) { const s = cv.getPointAt(lerp(lv ? 0.35 : 0.55, 1, (i + r() * 0.6) / m)), a2 = i / m * 6.283 + r() * 1.2, u = new THREE.Vector3(Math.cos(a2) * spread, lerp(0.35, 0.95, r()), Math.sin(a2) * spread).normalize(); grow(s, u.lerp(v, 0.25).normalize(), len * lerp(0.55, 0.75, r()), rad * 0.52, lv + 1); } }
-  };
-  grow(new THREE.Vector3(), new THREE.Vector3(0.06, 1, 0.03).normalize(), h * 0.42, h * 0.035, 0);
-  if (n > 1200 && !willow) { const top = Math.max(...tips.map((t) => t.y)), low = Math.min(...tips.map((t) => t.y)); tips.forEach((t, i) => { const s = h * (0.022 + r() * 0.022); woods.push([crown(t.x + (r() - 0.5) * s, t.y, t.z + (r() - 0.5) * s, s * 1.15, i, 1), C(cols[i % 2]).multiplyScalar(lerp(0.42, 0.7, (t.y - low) / (top - low + 0.1)))]); }); }   // 叶团里衬一层暗色，树冠才有体积
-  const wood = new THREE.Mesh(mergeGeos(woods), vcMat()); g.add(wood);
-  if (n && tips.length) {
-    const lg = willow ? new THREE.PlaneGeometry(leaf * 0.3, leaf * 2.4) : new THREE.BufferGeometry();
-    if (!willow) { lg.setAttribute('position', new THREE.Float32BufferAttribute([0, -0.5, 0, 0.42, 0, 0.13, 0, 0.5, 0, -0.42, 0, 0.13], 3)); lg.setIndex([0, 1, 2, 0, 2, 3]); lg.computeVertexNormals(); lg.scale(leaf, leaf, leaf); }
-    const im = new THREE.InstancedMesh(lg, new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), n), m = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion(), col = new THREE.Color(), one = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3();
-    const top = Math.max(...tips.map((t) => t.y)), low = Math.min(...tips.map((t) => t.y));
-    for (let i = 0; i < n; i++) {
-      const t = tips[Math.floor(r() * tips.length)];
-      if (willow) { const s = r(), a = Math.floor(r() * 5); P.set(t.x + Math.sin(a * 2 + t.x * 9) * 0.35 + s * 0.12, t.y + 0.45 * Math.sin(Math.min(1, s * 5) * 2.2) - s * willow * (0.6 + 0.4 * Math.abs(Math.sin(t.z * 7 + a))), t.z + Math.cos(a * 2 + t.z * 9) * 0.35); e.set((r() - 0.5) * 0.4, r() * 6, (r() - 0.5) * 0.5); }
-      else { const R = h * 0.095, a = r() * 6.283, b = Math.acos(r() * 2 - 1), k = Math.cbrt(r()) * R; P.set(t.x + Math.sin(b) * Math.cos(a) * k, t.y + Math.cos(b) * k * 0.8, t.z + Math.sin(b) * Math.sin(a) * k); e.set(r() * 6, r() * 6, r() * 6); }
-      m.compose(P, q.setFromEuler(e), one.setScalar(0.75 + r() * 0.6)); im.setMatrixAt(i, m);
-      im.setColorAt(i, col.set(cols[Math.floor(r() * cols.length)]).multiplyScalar(lerp(0.62, 1.05, (P.y - low) / (top - low + 0.1)) * (0.9 + r() * 0.2)));
-    }
-    im.frustumCulled = false; g.add(im); g.userData.leaves = im;
-  }
-  g.userData.keep = true; return g;
-}
 
 // ---------- 水面：把岸上的东西倒着再摆一份，上面盖一层会起波纹的半透明水 ----------
 export function mirror(src, y) { const m = src.clone(true), walk = (a, b) => { follow(a, b); a.children.forEach((c, i) => b.children[i] && walk(c, b.children[i])); }; walk(src, m); const g = new THREE.Group(); g.add(m); g.scale.y = -1; g.position.y = 2 * y; g.userData.keep = true; g.traverse((o) => { o.userData = { ...o.userData, tap: undefined, noTap: true }; o.castShadow = false; }); return g; }
