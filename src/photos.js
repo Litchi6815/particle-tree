@@ -168,7 +168,7 @@ async function isSupportedVideo(file) {
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + rand()));
 
 // 方形缩略图：从图片或视频画面中间裁一块
-async function squareThumb(src, w, h, T = 256) {
+async function squareThumb(src, w, h, T = 480) {
   const th = document.createElement('canvas'), s = Math.min(w, h);
   th.width = th.height = T;
   th.getContext('2d').drawImage(src, (w - s) / 2, (h - s) / 2, s, s, 0, 0, T, T);
@@ -228,31 +228,54 @@ export async function processFile(file) {
   full.width = Math.round(bmp.width * k); full.height = Math.round(bmp.height * k);
   full.getContext('2d').drawImage(bmp, 0, 0, full.width, full.height);
 
-  const T = 256, th = document.createElement('canvas'), s = Math.min(bmp.width, bmp.height);
-  th.width = th.height = T;
-  th.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, T, T);
+  const thumb = await squareThumb(bmp, bmp.width, bmp.height);
   bmp.close?.();
   return {
     ...base, type: 'image', taken: shot || base.taken,
-    full: await toBlob(full, 0.85), thumb: await toBlob(th, 0.8), w: full.width, h: full.height,
+    full: await toBlob(full, 0.85), thumb, w: full.width, h: full.height,
   };
 }
 
-const SAMPLE_CAPTIONS = ['示例：上传你自己的照片后，示例会自动消失', '示例：那天的晚霞', '示例：第一次一起看海', '示例：雨停了', '示例：楼下的猫', '示例：毕业快乐'];
-// 没有照片时显示的示例卡片（用画布现画，不涉及任何外部图片）
+const SAMPLE_CAPTIONS = ['这里会挂上你们的照片', '那天的晚霞', '第一次一起看海', '雨停了', '翻过这座山', '夜里也很亮'];
+// 没有照片时显示的示例：用画布现画的几张小风景（不涉及任何外部图片）
+// 每行：天空上、天空下、太阳或月亮、远山、近山、是不是夜里
+const SAMPLE_ART = [
+  ['#1c2b52', '#6f86b8', '#fff4d8', '#41588a', '#dfe9f5', 1], ['#e8795a', '#ffd9a0', '#fff1c8', '#a3506a', '#4a2b4a', 0],
+  ['#7fc4d8', '#f6ead2', '#ffffff', '#4f9ab5', '#2f6f8c', 0], ['#8fa9a0', '#e6ead8', '#fffbe8', '#7a9a80', '#3f6550', 0],
+  ['#f0b27a', '#fbe6c4', '#fff6dc', '#c98a5a', '#7a4a34', 0], ['#141a3a', '#4a3f78', '#ffe9b0', '#2c2c5c', '#15183a', 1],
+];
 export function samplePhotos(n = 12) {
-  const hues = [350, 20, 45, 140, 190, 220, 270, 310];
   return Array.from({ length: n }, (_, i) => {
     const draw = (S) => {
       const cv = document.createElement('canvas'); cv.width = cv.height = S;
-      const g = cv.getContext('2d'), h = hues[i % hues.length];
-      const grad = g.createLinearGradient(0, 0, S, S);
-      grad.addColorStop(0, `hsl(${h} 70% 62%)`); grad.addColorStop(1, `hsl(${(h + 50) % 360} 65% 30%)`);
-      g.fillStyle = grad; g.fillRect(0, 0, S, S);
-      g.fillStyle = 'rgba(255,255,255,.85)';
-      g.beginPath(); g.moveTo(S * 0.5, S * 0.2); g.lineTo(S * 0.72, S * 0.62); g.lineTo(S * 0.28, S * 0.62); g.fill();
-      g.font = `${S * 0.11}px "Tree Serif",serif`; g.textAlign = 'center';
-      g.fillText(`示例照片 ${i + 1}`, S / 2, S * 0.82);
+      const g = cv.getContext('2d'), [top, low, orb, far, near, night] = SAMPLE_ART[i % SAMPLE_ART.length];
+      let q = i * 97 + 13;
+      const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;      // 固定的随机数：同一张每次画出来都一样
+      for (let k = 0; k < 5; k++) rnd();
+      const sky = g.createLinearGradient(0, 0, 0, S * 0.75);
+      sky.addColorStop(0, top); sky.addColorStop(1, low);
+      g.fillStyle = sky; g.fillRect(0, 0, S, S);
+      if (night) { g.fillStyle = '#fff'; for (let k = 0; k < 60; k++) { g.globalAlpha = 0.3 + rnd() * 0.7; g.fillRect(rnd() * S, rnd() * S * 0.6, S / 260, S / 260); } g.globalAlpha = 1; }
+      const ox = S * (0.25 + rnd() * 0.5), oy = S * (0.24 + rnd() * 0.16), r = S * 0.075;
+      const halo = g.createRadialGradient(ox, oy, r * 0.5, ox, oy, r * 5);
+      halo.addColorStop(0, orb); halo.addColorStop(1, orb + '00');
+      g.globalAlpha = 0.45; g.fillStyle = halo; g.fillRect(0, 0, S, S); g.globalAlpha = 1;
+      g.fillStyle = orb; g.beginPath(); g.arc(ox, oy, r, 0, 7); g.fill();
+      const ridge = (y, amp, color) => {
+        const a = rnd() * 6, b = rnd() * 6, f = (x) => y + (Math.sin(x * 4.2 + a) * 0.6 + Math.sin(x * 9.7 + b) * 0.25) * amp;
+        g.fillStyle = color; g.beginPath(); g.moveTo(0, S);
+        for (let x = 0; x <= 1.001; x += 0.01) g.lineTo(x * S, f(x) * S);
+        g.lineTo(S, S); g.fill();
+        return f;
+      };
+      ridge(0.6, 0.09, far);
+      g.globalAlpha = 0.6; ridge(0.7, 0.06, far); g.globalAlpha = 1;
+      const f = ridge(0.8, 0.05, near);
+      g.fillStyle = i % 6 === 0 ? '#2d4668' : near;
+      for (let k = 0; k < 9; k++) {                                         // 近山上几棵小松树
+        const x = rnd(), h = 0.07 + rnd() * 0.09, y = f(x) + 0.012;
+        for (let t = 0; t < 3; t++) { const w = h * (0.17 + t * 0.09), yy = y - h * (1 - t * 0.27); g.beginPath(); g.moveTo(x * S, yy * S); g.lineTo((x + w) * S, (yy + h * 0.46) * S); g.lineTo((x - w) * S, (yy + h * 0.46) * S); g.fill(); }
+      }
       return cv;
     };
     // 示例照片也带日期和心情，好让“回忆”功能有东西可看：第 1、2 张正好是一年前、两年前的今天
@@ -424,7 +447,13 @@ const dotVert = /* glsl */`
     gl_PointSize = mix(dotPx, cellPx * 1.15, es);
 
     vColor = texture2D(uAtlas, (aCell + aGrid) / uCells).rgb;
-    vColor = mix(vColor * uGlow + 0.06, vColor, es);   // 在树上亮一点，和枝叶一起发光
+    // 在树上像一颗彩色玻璃球：颜色加浓、压住亮度，浅色照片也不会亮成一团白
+    float lum = dot(vColor, vec3(0.3, 0.59, 0.11));
+    vec3 glass = max(mix(vec3(lum), vColor, 1.7), 0.0) + vec3(0.07, 0.045, 0.02);
+    float sat = (max(vColor.r, max(vColor.g, vColor.b)) - min(vColor.r, min(vColor.g, vColor.b))) / (max(vColor.r, max(vColor.g, vColor.b)) + 0.05);
+    glass = mix(lum * vec3(1.0, 0.62, 0.26), glass, smoothstep(0.05, 0.4, sat));   // 灰白的照片染成暖金色
+    glass *= uGlow * 0.5 / (0.35 + max(glass.r, max(glass.g, glass.b)));
+    vColor = mix(glass, vColor, es);
     vA = (1.0 - smoothstep(0.9, 1.0, es)) * mix(0.85, 1.0, es) * mix(0.75, 1.0, show + (1.0 - e));
     vSquare = es;
   }
@@ -458,7 +487,7 @@ export class PhotoLayer {
     this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.u = {
       uProg: uniforms.uProg, uTime: uniforms.uTime, uFocal: uniforms.uFocal,
-      uSize: { value: small ? 1.3 : 1.15 }, uGrid: { value: 16 }, uOrb: { value: 0.17 }, uMix: { value: 1 }, uGlow: { value: 1.25 },
+      uSize: { value: small ? 1.62 : 1.25 }, uGrid: { value: 16 }, uOrb: { value: 0.17 }, uMix: { value: 1 }, uGlow: { value: 1.25 },
       uAtlas: { value: this.tex }, uCells: { value: this.cells },
     };
     // 卡片写深度：近处的照片一定挡住远处的，不会被后画的远处照片盖住
@@ -575,7 +604,7 @@ export class PhotoLayer {
       show[i] = inBatch ? 1 : 0;
       if (inBatch) {
         const j = i - from, k = (j + 0.5) / c, phi = Math.acos(1 - 2 * k), th = j * 2.39996;
-        scat.set([Math.sin(phi) * Math.cos(th) * R * (tall ? 0.78 : 1.25), Math.cos(phi) * R * (tall ? 1.1 : 0.72) - 0.2, Math.sin(phi) * Math.sin(th) * R * 0.55 + 1.5], i * 3);
+        scat.set([Math.sin(phi) * Math.cos(th) * R * (tall ? 0.84 : 1.25), Math.cos(phi) * R * (tall ? 1.12 : 0.72) - 0.2, Math.sin(phi) * Math.sin(th) * R * 0.55 + 1.5], i * 3);
       } else {
         const k = (i + 0.5) / n, phi = Math.acos(1 - 2 * k), th = i * 2.39996, RR = 11;
         scat.set([Math.sin(phi) * Math.cos(th) * RR * (tall ? 0.8 : 1.35), Math.cos(phi) * RR * (tall ? 1.25 : 0.7), -Math.abs(Math.sin(phi) * Math.sin(th)) * RR * 0.5 - 3], i * 3);
@@ -687,7 +716,7 @@ export class Polaroids {
     }
   }
   // lit：场景有没有真实灯光（小屋里靠灯照亮，星空里自己微微发亮）
-  setLit(real) { this.lit = real ? 0.62 : 0.5; }
+  setLit(real) { this.lit = real ? 0.62 : 0.4; }
   update(prog, time) {
     const a = Math.max(0, 1 - prog * 2.5);
     this.group.visible = a > 0.01 && !this.hold;   // hold：拆礼物时先藏起来，树亮完再出现

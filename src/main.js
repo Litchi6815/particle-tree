@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Interact, sfx, useAudioContext } from './interact.js';
-import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival } from './themes.js';
+import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival, festivalDate } from './themes.js';
 import { buildTreeData, scatterPoint, BASE, H as TREE_H, R as TREE_R } from './tree.js';
 import { Falling, Fireworks, makeMoon, makeMilkyWay } from './effects.js';
 import { Greeting } from './greeting.js';
@@ -17,6 +17,9 @@ import { CALENDAR } from './calendar.js';
 import { Sky, Stars, makeGround, makeGroundDust } from './sky.js';
 import { SceneSet, SCENES, SCENE_IDS } from './scenes.js';
 import { openStore, processFile, samplePhotos, PhotoLayer, Polaroids, treeMax, isVideoFile } from './photos.js';
+import { Film, pickForFilm } from './film.js';
+import { makeCard } from './postcard.js';
+import { initJournal, viewerClosing, viewerStep } from './journal.js';
 import { FRAMES, frameOf, defaultFrame, setDefaultFrame } from './frames.js';
 import { MOODS, moodOf, fmtDate, ago, onThisDay, groupByMonth, monthName, toInputDate, fromInputDate, pickForTree } from './memories.js';
 
@@ -273,7 +276,8 @@ function applyTheme(t) {
 
   document.documentElement.style.setProperty('--accent', t.topper?.kind === 'none' ? t.leaf[2] : (t.topper?.color || t.lights[0]));
   $('titleMain').textContent = t.title;
-  $('titleSub').textContent = t.sub;
+  $('titleMain').classList.toggle('long', t.title.length > 3);
+  $('titleSub').textContent = innerWidth < 600 ? t.sub.replace(' · ', '\n') : t.sub;
   $('titleSub').className = /^[\x20-\x7e]+$/.test(t.sub) ? 'latin' : '';
   document.title = `${t.title} · 四季粒子树`;
   state.theme = t;
@@ -526,29 +530,36 @@ function switchTheme(t) {
 function updateCountdown() {
   const nf = nextFestival();
   const c = $('countdown');
-  c.textContent = '';
-  if (nf) {                               // 节日前几天已经换上节日主题时也照样数（比如 24 日显示“距圣诞 1 天”）
-    const b = document.createElement('b');
-    b.textContent = nf.days;
-    c.append(`距${nf.name}`, b, '天');
-  }
+  c.innerHTML = '';
+  if (!nf) return;                        // 节日前几天已经换上节日主题时也照样数（比如 24 日显示“距圣诞 1 天”）
+  c.setAttribute('aria-label', `距${nf.name}还有 ${nf.days} 天`);
+  c.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47"/><circle cx="50" cy="50" r="42.5" stroke-width=".8"/>
+    <text x="50" y="30" font-size="14">距${nf.name}</text><text class="n" x="50" y="66" font-size="${nf.days > 99 ? 36 : 42}">${nf.days}</text><text x="50" y="83" font-size="13">天</text></svg>`;
 }
 
 // 主题菜单
 const btnTheme = $('btnTheme'), menu = $('themeMenu');
 let manual = THEMES[location.hash.slice(1)] ? location.hash.slice(1) : null;
+// 每个主题画一棵小树：三层树冠用主题的叶子颜色，挂几点灯
+let glyphN = 0;
+function treeGlyph(t) {
+  const g = `tg${glyphN++}`, [a, b, c] = t.leaf, L = (i) => t.lights[i % t.lights.length];
+  return `<svg viewBox="0 0 34 40" aria-hidden="true"><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${b}"/><stop offset="1" stop-color="${a}"/></linearGradient>
+    <path fill="#8a6a4a" d="M15.5 33h3v5h-3z"/><path fill="url(#${g})" d="M17 5c2 5 5 8 8 10-2 .6-3 .5-4 .3 2 4 5 7 8 9-2 .6-4 .6-5 .4 2 3 4 5 6 7-8 3-18 3-26 0 2-2 4-4 6-7-1 .2-3 .2-5-.4 3-2 6-5 8-9-1 .2-2 .3-4-.3 3-2 6-5 8-10z"/>
+    <circle cx="17" cy="5" r="2.6" fill="${t.topper?.color || c}" stroke="rgba(60,40,20,.25)" stroke-width=".6"/><circle cx="14" cy="17" r="1.4" fill="${L(0)}"/><circle cx="20" cy="21" r="1.4" fill="${L(1)}"/><circle cx="12" cy="27" r="1.4" fill="${L(1)}"/><circle cx="22" cy="29" r="1.4" fill="${L(0)}"/></svg>`;
+}
 function renderThemeMenu() {
   const auto = pickTheme();
-  const chip = (id, label) => {
-    const [a, b, c] = THEMES[id].leaf;
-    return `<button type="button" data-theme="${id}" aria-pressed="${manual === id}"><i style="background:linear-gradient(135deg,${a},${b} 60%,${c});color:${b}"></i>${label}</button>`;
-  };
-  $('sceneChips').innerHTML = SCENE_IDS.map((id) => `<button type="button" data-scene="${id}" aria-pressed="${scenes.id === id}" title="${SCENES[id].desc}"><i style="background:${SCENE_ICON[id]};color:${SCENE_ICON[id]}"></i>${SCENES[id].name}</button>`).join('');
-  $('themeAuto').innerHTML = `<button type="button" data-theme="" aria-pressed="${!manual}"><span>跟随日期自动变化</span><small>今天 · ${auto.title}</small></button>`;
-  $('seasonChips').innerHTML = SEASON_IDS.map((id) => chip(id, THEMES[id].name)).join('');
-  $('festChips').innerHTML = FESTIVAL_IDS.map((id) => chip(id, THEMES[id].name)).join('');
+  const chip = (id, note = '') => `<button type="button" data-theme="${id}" class="${auto.id === id ? 'now' : ''}" aria-pressed="${manual === id}">${treeGlyph(THEMES[id])}<span>${THEMES[id].name}</span>${note && `<small>${note}</small>`}</button>`;
+  $('sceneChips').innerHTML = SCENE_IDS.map((id) => `<button type="button" data-scene="${id}" aria-pressed="${scenes.id === id}" style="background-image:url(vendor/ui/scene-${id}.jpg)"><span>${SCENES[id].name}</span></button>`).join('');
+  $('themeAuto').innerHTML = `<button type="button" data-theme="" aria-pressed="${!manual}"><span>跟着日子自动换</span><small>今天是${auto.name}</small></button>`;
+  $('seasonChips').innerHTML = SEASON_IDS.map((id) => chip(id)).join('');
+  // 节日按接下来先到哪个排
+  const fest = FESTIVAL_IDS.map((id) => [id, festivalDate(id)]).sort((a, b) => a[1] - b[1]);
+  $('festChips').innerHTML = fest.map(([id, d]) => chip(id, `${d.getMonth() + 1}.${d.getDate()}`)).join('');
 }
 function closeMenu() { menu.hidden = true; btnTheme.setAttribute('aria-expanded', 'false'); }
+$('themeClose').addEventListener('click', closeMenu);
 btnTheme.addEventListener('click', () => {
   if (!book.hidden) closeBook();
   menu.hidden = !menu.hidden;
@@ -572,6 +583,7 @@ addEventListener('hashchange', () => {
 
 // ---------- 散开 / 聚合 ----------
 const btnScatter = $('btnScatter');
+let hinted = false;
 function setScattered(v) {
   state.scattered = v;
   document.body.classList.toggle('scattered', v);
@@ -579,6 +591,7 @@ function setScattered(v) {
   updateBatchNav();
   btnScatter.querySelector('.lbl').textContent = v ? '聚合' : '散开';
   btnScatter.setAttribute('aria-pressed', String(v));
+  if (v && !hinted) { hinted = true; showHint('点开一张照片看看 · 两指可以拉近'); }
 }
 btnScatter.addEventListener('click', () => setScattered(!state.scattered));
 
@@ -660,6 +673,7 @@ el.addEventListener('pointermove', (e) => {
 });
 const up = (e) => {
   pointers.delete(e.pointerId);
+  if (wakeTap) { wakeTap = false; down = null; }          // 界面退场时点的第一下只是叫醒它
   if (down && pointers.size === 0 && !down.drag && e.timeStamp - down.t < 700) {
     const hit = photos.pick(e.clientX, e.clientY, camera);
     if (hit >= 0) openViewer(hit, items);
@@ -681,9 +695,11 @@ function pinchCenter() { const [a, b] = [...pointers.values()]; return { x: (a.x
 
 addEventListener('keydown', (e) => {
   if (!$('memoDialog').hidden) return;
+  if (!$('postcard').hidden) { if (e.key === 'Escape') closeCard(); return; }
+  if (film.open) { film.key(e); return; }
   if (!viewer.hidden) {
-    if (e.target.id === 'viewerCaption') return;
-    if (e.key === 'Escape') closeViewer();
+    if (e.target.id === 'viewerCaption' || e.target.tagName === 'INPUT') return;
+    if (e.key === 'Escape') { if (!$('viewerMenu').hidden) viewerMenu(false); else closeViewer(); }
     if (e.key === 'ArrowLeft') stepViewer(-1);
     if (e.key === 'ArrowRight') stepViewer(1);
     return;
@@ -806,7 +822,12 @@ $('fileInput').addEventListener('change', async (e) => {
   await loadPhotos();
   const note = store.kind === 'memory' ? '（当前环境不能长期保存，刷新后会消失）' : '';
   toast(ok ? `已添加 ${ok} 个${note}。散开就能看到，也可以在“回忆”里翻看。${failMsg ? `另有 ${recs.length - ok} 个没传上：${failMsg}` : ''}` : failMsg === '已取消' ? '已取消上传' : (failMsg || '上传失败，请稍后再试。'));
-  if (ok) setScattered(true);
+  if (ok) {                                             // 散开，并翻到刚传的那一批
+    const at = items.reduce((b, x, i) => ((x.added || 0) > (items[b].added || 0) ? i : b), 0);
+    const d = Math.floor(at / photos.batch) - photos.page;
+    if (d) turnBatch(d);
+    setScattered(true);
+  }
 });
 
 // ---------- 查看器：照片、动图、视频；缩放、全屏、幻灯片、收藏、下载、相框 ----------
@@ -817,16 +838,24 @@ function applyZoom() {
   vFrame.style.transform = zoom.s === 1 ? '' : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`;
   viewer.classList.toggle('zoomed', zoom.s > 1);
 }
-// 小图（比如动图）放大到合适大小再显示，大图缩小到屏幕内
-function fitMedia(el, nw, nh) {
-  if (!nw || !nh) return;
-  const small = innerWidth < 600;
-  const maxW = innerWidth - (small ? 32 : 200) - 60, maxH = innerHeight - (small ? 330 : 290) - 60;
-  const k = Math.min(maxW / nw, maxH / nh, nw < 600 && nh < 600 ? 3 : 1);
-  el.style.width = `${Math.round(nw * k)}px`; el.style.height = `${Math.round(nh * k)}px`;
+// 照片尽量占满说明上面的空间；小图（比如动图）放大到合适大小
+function fitMedia(m) {
+  const nw = m.naturalWidth || m.videoWidth, nh = m.naturalHeight || m.videoHeight, st = $('viewerStage');
+  if (!nw || !nh || viewer.hidden || m.hidden) return;
+  const cs = getComputedStyle(vFrame), px = (...k) => k.reduce((a, x) => a + parseFloat(cs[x]), 0);
+  const maxW = st.clientWidth - (innerWidth < 600 ? 28 : 40) - px('paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth');
+  const maxH = st.clientHeight - 8 - px('paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth');
+  const k = Math.min(maxW / nw, maxH / nh, nw < 600 && nh < 600 ? 3 : 1.6);
+  m.style.width = `${Math.round(nw * k)}px`; m.style.height = `${Math.round(nh * k)}px`;
 }
-vImg.addEventListener('load', () => fitMedia(vImg, vImg.naturalWidth, vImg.naturalHeight));
-vVid.addEventListener('loadedmetadata', () => fitMedia(vVid, vVid.videoWidth, vVid.videoHeight));
+const refit = () => fitMedia(vVid.hidden ? vImg : vVid);
+vImg.addEventListener('load', refit);
+vVid.addEventListener('loadedmetadata', refit);
+new ResizeObserver(refit).observe($('viewerStage'));
+new MutationObserver(refit).observe(vFrame, { attributes: true, attributeFilter: ['class'] });
+const growCaption = () => { if (CSS.supports('field-sizing', 'content')) return; vCap.style.height = 'auto'; vCap.style.height = `${vCap.scrollHeight}px`; };
+vCap.addEventListener('input', growCaption);
+vCap.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); vCap.blur(); } if (e.key === 'Escape') vCap.blur(); });
 function resetZoom() { zoom.s = 1; zoom.x = 0; zoom.y = 0; applyZoom(); }
 function zoomViewer(f, cx, cy) {
   const r = vFrame.getBoundingClientRect();
@@ -861,9 +890,12 @@ async function openViewer(i, list) {
     if (isVid) { vVid.poster = thumbCache.url(it); vVid.src = url; if (slideshow) vVid.play().catch(() => {}); }
     else vImg.src = url;
   }
+  $('viewerBg').style.backgroundImage = `url("${thumbCache.url(it)}")`;
+  viewerMenu(false);
   vCap.value = it.caption || '';
+  growCaption();
   vCap.disabled = !!it.sample;
-  for (const id of ['viewerDelete', 'viewerFav', 'viewerDownload']) $(id).hidden = !!it.sample;
+  for (const id of ['viewerDelete', 'viewerFav', 'viewerDownload', 'viewerEditDate']) $(id).hidden = !!it.sample;
   $('viewerDelete').querySelector('.lbl').textContent = '删除'; delArmed = 0;
   $('viewerFav').setAttribute('aria-pressed', String(!!it.fav));
   $('viewerFav').querySelector('.lbl').textContent = it.fav ? '已收藏' : '收藏';
@@ -872,10 +904,10 @@ async function openViewer(i, list) {
   drawViewerMood(it);
   const ab = $('viewerAlbum');
   ab.hidden = !!it.sample;
-  ab.textContent = it.album ? `相册 · ${it.album}` : '＋ 相册';
+  ab.textContent = it.album ? `「${it.album}」` : '＋ 放进相册';
   $('viewerMoods').hidden = true; $('viewerFrames').hidden = true;
   const kind = isVid ? `视频 ${fmtDur(it.dur)} · ` : it.type === 'gif' ? '动图 · ' : '';
-  $('viewerMeta').textContent = `${it.sample ? '示例 · ' : ''}${kind}第 ${vIndex + 1} / ${vList.length} 张`;
+  $('viewerMeta').textContent = `${vIndex + 1} / ${vList.length}${kind && ' · ' + kind.replace(/ · $/, '')}${it.sample ? ' · 示例' : ''}`;
   if (slideshow) scheduleSlide();
 }
 const fmtDur = (d) => (d ? `${Math.floor(d / 60)}:${String(Math.round(d % 60)).padStart(2, '0')}` : '');
@@ -911,7 +943,7 @@ $('viewerAlbum').addEventListener('click', () => {
     input.replaceWith(b);
     const v = input.value.trim().slice(0, 20);
     if (v !== (it.album || '')) await saveField(it, { album: v }, '相册没有保存');
-    b.textContent = it.album ? `相册 · ${it.album}` : '＋ 相册';
+    b.textContent = it.album ? `「${it.album}」` : '＋ 放进相册';
   };
   input.addEventListener('blur', done, { once: true });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') input.blur(); e.stopPropagation(); });
@@ -972,6 +1004,77 @@ $('viewerFull').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen?.();
   else (viewer.requestFullscreen || viewer.webkitRequestFullscreen)?.call(viewer);
 });
+// “更多”小菜单：改日期、全屏、下载、删除
+function viewerMenu(v) { $('viewerMenu').hidden = !v; $('viewerMore').setAttribute('aria-expanded', String(v)); }
+$('viewerMore').addEventListener('click', () => viewerMenu($('viewerMenu').hidden));
+$('viewerMenu').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.id !== 'viewerDelete') viewerMenu(false); });
+viewer.addEventListener('pointerdown', (e) => { if (!$('viewerMenu').hidden && !e.target.closest('#viewerMenu,#viewerMore')) viewerMenu(false); });
+$('viewerEditDate').addEventListener('click', () => {
+  const it = vList[vIndex], span = $('viewerDate');
+  if (!it || it.sample || span.querySelector('input')) return;
+  const old = span.textContent, input = document.createElement('input');
+  input.type = 'date'; input.value = toInputDate(it.taken); input.max = toInputDate(Date.now());
+  span.textContent = ''; span.append(input); input.focus();
+  if (isSmall) try { input.showPicker?.(); } catch {}      // 手机直接弹出系统的日历
+  let done = false;
+  const finish = async (save) => {
+    if (done) return; done = true;
+    const ms = save && fromInputDate(input.value);
+    if (!ms || ms < Date.UTC(1900, 0) || input.value === toInputDate(it.taken)) { if (vList[vIndex] === it) span.textContent = old; return; }
+    if (vList[vIndex] === it) span.textContent = fmtDate(ms);
+    await saveField(it, { taken: ms }, '日期没有保存');
+    allItems.sort((a, b) => a.taken - b.taken);
+    showOnThisDay();
+    if (!book.hidden) renderBook();
+  };
+  input.addEventListener('blur', () => finish(true));
+  if (isSmall) input.addEventListener('change', () => finish(true));   // 手机选完日期不会离开输入框；电脑上还在一位一位地敲，等回车或点别处
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') finish(false); e.stopPropagation(); });
+});
+// 明信片
+let cardUrl = '', cardName = '';
+async function showCard(opts, file) {
+  toast('正在做明信片…', 0);
+  try {
+    const cv = await makeCard(opts), blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.92));
+    if (!blob) throw new Error('empty');
+    URL.revokeObjectURL(cardUrl);
+    cardUrl = URL.createObjectURL(blob); cardName = file;
+    $('cardImg').src = cardUrl;
+    const f = new File([blob], file, { type: 'image/jpeg' });
+    const can = !!navigator.canShare?.({ files: [f] });      // 只有 https 网站才有系统分享；没有时长按图片也能存、能转发
+    $('cardShare').hidden = !can;
+    $('cardShare').onclick = () => navigator.share({ files: [f] }).catch(() => {});
+    $('cardHelp').textContent = isSmall ? '长按图片，也能保存或发给朋友' : '';
+    $('postcard').hidden = false;
+    $('toast').hidden = true;
+  } catch (err) { console.error(err); toast('明信片没做成，再试一次'); }
+}
+function closeCard() { $('postcard').hidden = true; }
+$('cardClose').addEventListener('click', closeCard);
+$('postcard').addEventListener('click', (e) => { if (e.target.id === 'postcard') closeCard(); });
+$('cardSave').addEventListener('click', () => { const a = document.createElement('a'); a.href = cardUrl; a.download = cardName; document.body.append(a); a.click(); a.remove(); });
+$('viewerCard').addEventListener('click', async () => {
+  const it = vList[vIndex];
+  if (!it) return;
+  const im = new Image();
+  im.src = it.type === 'video' || it.type === 'gif' ? thumbCache.url(it) : vImg.src;
+  try { await im.decode(); } catch { return toast('照片还没加载好，等一下再试'); }
+  const d = new Date(it.taken);
+  showCard({ src: im, sw: im.naturalWidth, sh: im.naturalHeight, text: it.caption || '', title: '那一天', date: d, name: pickTheme(d).name }, `明信片-${toInputDate(d)}.jpg`);
+});
+// 给树拍一张：画完一帧马上把画布抄下来（晚一步浏览器就清空了），取树周围竖着的一块
+$('treeCard').addEventListener('click', () => {
+  closeMenu();
+  composer.render();
+  const c = renderer.domElement, w = Math.min(c.width, c.height * 0.8), h = w / 0.8, snap = document.createElement('canvas');
+  snap.width = w; snap.height = h;
+  const v = new THREE.Vector3(0, 0.3, 0).applyMatrix4(tree.matrixWorld).project(camera), cy = (1 - v.y) / 2 * c.height;
+  snap.getContext('2d').drawImage(c, (c.width - w) / 2, THREE.MathUtils.clamp(cy - h / 2, 0, c.height - h), w, h, 0, 0, w, h);
+  const now = new Date();
+  showCard({ src: snap, sw: w, sh: h, title: state.theme.title, date: now, name: state.theme.name }, `${state.theme.title}-${toInputDate(now)}.jpg`);
+});
+
 // 幻灯片：照片停 5 秒，视频播完再换
 let slideshow = false, slideTimer = 0;
 function scheduleSlide() {
@@ -991,12 +1094,14 @@ $('viewerPlay').addEventListener('click', () => setSlideshow(!slideshow));
 vVid.addEventListener('ended', () => { if (slideshow) stepViewer(1); });
 
 function closeViewer() {
+  if (vIndex >= 0) viewerClosing(thumbCache.url(vList[vIndex]));
   viewer.hidden = true; vIndex = -1;
+  viewerMenu(false);
   setSlideshow(false);
   vVid.pause();
   if (document.fullscreenElement) document.exitFullscreen?.();
 }
-function stepViewer(d) { if (vIndex >= 0) openViewer(vIndex + d); }
+function stepViewer(d) { if (vIndex >= 0) { viewerStep(d); openViewer(vIndex + d); } }
 $('viewerClose').addEventListener('click', closeViewer);
 $('viewerPrev').addEventListener('click', () => stepViewer(-1));
 $('viewerNext').addEventListener('click', () => stepViewer(1));
@@ -1018,14 +1123,14 @@ $('viewerDelete').addEventListener('click', async (e) => {
 // 缩放：滚轮、双指捏合、双击；放大后拖动平移；没放大时左右滑动切换
 {
   const pts = new Map();
-  let sx = null, last = null, span0 = 0, lastTap = 0;
+  let sx = null, sy = 0, last = null, span0 = 0, lastTap = 0;
   const stage = $('viewerStage');
   stage.addEventListener('wheel', (e) => { if (vImg.hidden) return; e.preventDefault(); zoomViewer(Math.exp(-e.deltaY * 0.0022), e.clientX, e.clientY); }, { passive: false });
   stage.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button,input,video')) return;
+    if (e.target.closest('button,input,textarea,video')) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     stage.setPointerCapture(e.pointerId);
-    if (pts.size === 1) { sx = e.clientX; last = { x: e.clientX, y: e.clientY }; }
+    if (pts.size === 1) { sx = e.clientX; sy = e.clientY; last = { x: e.clientX, y: e.clientY }; }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; span0 = Math.hypot(a.x - b.x, a.y - b.y); sx = null; }
   });
   stage.addEventListener('pointermove', (e) => {
@@ -1044,7 +1149,8 @@ $('viewerDelete').addEventListener('click', async (e) => {
     pts.delete(e.pointerId);
     if (pts.size) return;
     const now = performance.now();
-    if (sx !== null && zoom.s === 1 && Math.abs(e.clientX - sx) > 60) stepViewer(e.clientX < sx ? 1 : -1);
+    if (sx !== null && zoom.s === 1 && e.type === 'pointerup' && e.clientY - sy > 90 && e.clientY - sy > Math.abs(e.clientX - sx) * 1.5) closeViewer();   // 往下一划就关掉
+    else if (sx !== null && zoom.s === 1 && Math.abs(e.clientX - sx) > 60) stepViewer(e.clientX < sx ? 1 : -1);
     else if (sx !== null && Math.abs(e.clientX - sx) < 8 && !vImg.hidden) {
       if (now - lastTap < 300) { zoom.s > 1 ? resetZoom() : zoomViewer(2.5, e.clientX, e.clientY); lastTap = 0; } else lastTap = now;
     }
@@ -1063,10 +1169,7 @@ function showOnThisDay() {
   if (!list.length || dismissed === toInputDate(Date.now())) { card.hidden = true; return; }
   const years = [...new Set(list.map((x) => new Date().getFullYear() - new Date(x.taken).getFullYear()))];
   const CNY = ['', '一', '两', '三', '四', '五', '六', '七', '八', '九', '十'];
-  const y = (n) => (n < CNY.length ? CNY[n] : n);
-  $('otdTitle').textContent = years.length > 2 ? `过去 ${years.length} 年的今天` : `${years.map((n) => `${y(n)}年前`).join('、')}的今天`;
-  const first = list[0], m = moodOf(first.mood);
-  $('otdSub').textContent = [list.length > 1 ? `${list.length} 张照片` : '', m ? `心情：${m.name}` : '', first.caption].filter(Boolean).join(' · ');
+  $('otdTitle').textContent = years.length > 1 ? '往年的今天' : `${CNY[years[0]] || years[0]}年前的今天`;
   $('otdThumbs').innerHTML = '';
   for (const it of list.slice(0, 3).reverse()) {
     const img = new Image();
@@ -1082,21 +1185,41 @@ $('otdClose').addEventListener('click', () => {
   try { localStorage.setItem(OTD_KEY, toInputDate(Date.now())); } catch {}
 });
 
-// ---------- 回忆册：按年月翻看，可按心情筛选 ----------
+// ---------- 回忆册：按年月翻看，可按收藏、相册、心情筛选 ----------
 const book = $('book'), btnMemory = $('btnMemory');
 let bookMood = '', bookKind = '', bookAlbum = '';
+const KINDS = [['', '全部', () => true], ['fav', '收藏', (x) => x.fav], ['video', '视频', (x) => x.type === 'video'], ['gif', '动图', (x) => x.type === 'gif']];
+const HEART = '<svg class="f" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/></svg>';
+let bookJump = null, bookObserver = null;
+function bookList() {
+  const kind = (KINDS.find((k) => k[0] === bookKind) || KINDS[0])[2];
+  return allItems.filter((x) => kind(x) && (!bookAlbum || x.album === bookAlbum) && (!bookMood || x.mood === bookMood));
+}
+// 一张贴在纸上的照片。big / solo：大图，用原图，下面写说明
+function bookPhoto(it, list, { size = '', year = false } = {}) {
+  const b = document.createElement('button'), d = new Date(it.taken), m = moodOf(it.mood);
+  b.type = 'button'; b.className = `ph ${size}`;
+  b.setAttribute('aria-label', [fmtDate(it.taken), m && m.name, it.caption].filter(Boolean).join(' · '));
+  const badge = it.type === 'video' ? `<span class="k">▶ ${fmtDur(it.dur)}</span>` : it.type === 'gif' ? '<span class="k">GIF</span>' : '';
+  b.innerHTML = `<span class="pic"><img alt="" loading="lazy" decoding="async">${badge}${it.fav ? HEART : ''}</span>${size ? '<span class="cap"><span class="t"></span><span class="d"></span></span>' : ''}`;
+  const img = b.querySelector('img'), thumb = thumbCache.url(it);
+  if (size && it.fullUrl && (!it.type || it.type === 'image')) {
+    b.querySelector('.pic').style.background = `center/cover url("${thumb}")`;
+    img.src = it.fullUrl; img.onerror = () => { img.onerror = null; img.src = thumb; };
+  } else img.src = thumb;
+  if (size) {
+    b.querySelector('.t').textContent = it.caption || '';
+    b.querySelector('.d').textContent = year ? d.getFullYear() : `${d.getMonth() + 1}.${d.getDate()}`;
+  }
+  b.addEventListener('click', () => openViewer(list.indexOf(it), list));
+  return b;
+}
 function renderBook() {
-  const all = allItems;
-  const counts = {};
-  for (const it of all) if (it.mood) counts[it.mood] = (counts[it.mood] || 0) + 1;
-  const KINDS = [['', '全部', () => true], ['fav', '收藏', (x) => x.fav], ['video', '视频', (x) => x.type === 'video'], ['gif', '动图', (x) => x.type === 'gif'], ['image', '照片', (x) => !x.type || x.type === 'image']];
-  const kindTest = (KINDS.find((k) => k[0] === bookKind) || KINDS[0])[2];
-  const albums = albumNames();
+  const all = allItems, albums = albumNames();
   if (bookAlbum && !albums.includes(bookAlbum)) bookAlbum = '';
-  const list = all.filter((x) => kindTest(x) && (!bookAlbum || x.album === bookAlbum) && (!bookMood || x.mood === bookMood));
-  const filtered = !!(bookKind || bookAlbum || bookMood);
+  if (bookKind && !all.some((KINDS.find((k) => k[0] === bookKind) || KINDS[0])[2])) bookKind = '';
+  const list = bookList(), filtered = !!(bookKind || bookAlbum || bookMood);
 
-  // 类型、相册筛选
   const chipRow = (box, entries, cur, onPick) => {
     box.innerHTML = '';
     for (const [id, label, n] of entries) {
@@ -1105,102 +1228,121 @@ function renderBook() {
       b.setAttribute('aria-pressed', String(cur === id));
       b.textContent = label;
       if (n !== undefined) b.insertAdjacentHTML('beforeend', `<small>${n}</small>`);
-      b.addEventListener('click', () => onPick(cur === id && id ? '' : id));
+      b.addEventListener('click', () => { onPick(cur === id && id ? '' : id); renderBook(); $('bookBody').scrollTop = 0; });
       box.append(b);
     }
   };
-  chipRow($('bookKinds'), KINDS.map(([id, label, t]) => [id, label, all.filter(t).length]).filter(([id, , n]) => !id || n), bookKind, (id) => { bookKind = id; renderBook(); });
-  $('bookAlbums').hidden = !albums.length;
-  chipRow($('bookAlbums'), albums.map((a) => [a, `相册 · ${a}`, all.filter((x) => x.album === a).length]), bookAlbum, (id) => { bookAlbum = id; renderBook(); });
+  chipRow($('bookKinds'), KINDS.map(([id, label, t]) => [id, label, id ? all.filter(t).length : undefined]).filter(([id, , n]) => !id || n),
+    filtered && !bookKind ? null : bookKind, (id) => { bookKind = id; if (!id) bookAlbum = bookMood = ''; });
+  chipRow($('bookAlbums'), albums.map((a) => [a, a, all.filter((x) => x.album === a).length]), bookAlbum, (id) => { bookAlbum = id; });
 
-  // 统计：几张、跨越几年、最常见的心情
-  const yearsSet = new Set(all.map((x) => new Date(x.taken).getFullYear()));
-  const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-  const stats = $('bookStats');
-  stats.innerHTML = '';
-  const add = (pre, n, post) => { stats.append(pre); const b = document.createElement('b'); b.textContent = n; stats.append(b, post); };
-  add('共', all.length, '张');
-  add(' · 跨越', yearsSet.size, '年');
-  if (top) stats.append(` · 最常的心情：${moodOf(top[0]).name}`);
-  if (all.some((x) => x.sample)) stats.append(' · 现在是示例');
+  // 一句话统计
+  const from = all.length ? new Date(Math.min(...all.map((x) => x.taken))) : null;
+  $('bookStats').textContent = all.some((x) => x.sample) ? '现在放的是示例，添加照片后会自动消失'
+    : from ? `从${from.getFullYear()}年${from.getMonth() + 1}月到今天，${all.length}个瞬间` : '';
 
-  // 心情光谱：每种心情占的比例
-  const spec = $('bookSpectrum'), total = Object.values(counts).reduce((a, b) => a + b, 0);
-  spec.innerHTML = '';
-  spec.hidden = !total;
-  for (const m of MOODS) if (counts[m.id]) {
-    const i = document.createElement('i');
-    i.style.setProperty('--m', m.color);
-    i.style.width = `${(counts[m.id] / total) * 100}%`;
-    spec.append(i);
-  }
-  moodButtons($('bookMoods'), bookMood, (id) => { bookMood = id; renderBook(); }, counts);
-
-  const body = $('bookBody');
-  body.innerHTML = '';
-  const grid = (arr, showYear, list = arr) => {
-    const g = document.createElement('div');
-    g.className = 'grid';
-    for (const it of arr) {
-      const b = document.createElement('button'), d = new Date(it.taken), m = moodOf(it.mood);
-      b.type = 'button';
-      b.title = [fmtDate(it.taken), m && m.name, it.caption].filter(Boolean).join(' · ');
-      const badge = it.type === 'video' ? `<span class="k">▶ ${fmtDur(it.dur)}</span>` : it.type === 'gif' ? '<span class="k">GIF</span>' : '';
-      b.innerHTML = `<img alt="" loading="lazy"><span class="d">${showYear ? `${d.getMonth() + 1}.${d.getDate()}` : d.getDate()}</span>${showYear ? `<span class="y">${d.getFullYear()}</span>` : ''}${m ? `<i class="m" style="--m:${m.color}"></i>` : ''}${badge}${it.fav ? '<span class="f">♥</span>' : ''}`;
-      b.querySelector('img').src = thumbCache.url(it);
-      b.addEventListener('click', () => openViewer(list.indexOf(it), list));
-      g.append(b);
-    }
-    return g;
-  };
+  // 最上面：那年今天 + 心情的颜色
+  const lead = $('bookLead');
+  lead.innerHTML = '';
   const otd = filtered ? [] : onThisDay(all);
   if (otd.length) {
-    const sec = document.createElement('section');
-    sec.className = 'special';
+    const sec = document.createElement('section'), strip = document.createElement('div');
+    sec.className = 'then'; strip.className = 'strip';
     sec.innerHTML = '<h3>那年今天</h3>';
-    sec.append(grid(otd, true));
-    body.append(sec);
+    for (const it of otd) strip.append(bookPhoto(it, otd, { size: 'solo', year: true }));
+    sec.append(strip); lead.append(sec);
   }
-  if (!list.length) { body.insertAdjacentHTML('beforeend', '<p class="empty">没有符合条件的照片</p>'); return; }
+  const counts = {};
+  for (const it of all) if (moodOf(it.mood)) counts[it.mood] = (counts[it.mood] || 0) + 1;
+  if (Object.keys(counts).length > 1) {
+    const box = document.createElement('section'), bar = document.createElement('div'), p = document.createElement('p');
+    box.id = 'moodBand'; bar.className = bookMood ? 'picked' : '';
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+    p.innerHTML = '<span></span>';
+    p.firstChild.textContent = bookMood ? `${moodOf(bookMood).name}的 ${counts[bookMood] || 0} 个瞬间` : `大多数时候是${moodOf(top[0]).name}的。点一种颜色，只看那种心情`;
+    if (bookMood) { const c = document.createElement('button'); c.type = 'button'; c.textContent = '看全部'; c.onclick = () => { bookMood = ''; renderBook(); }; p.append(c); }
+    for (const m of MOODS) if (counts[m.id]) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.title = m.name;
+      b.setAttribute('aria-label', `${m.name}，${counts[m.id]} 张`);
+      b.setAttribute('aria-pressed', String(bookMood === m.id));
+      b.style.setProperty('--m', m.color); b.style.setProperty('--n', counts[m.id]);
+      b.onclick = () => { bookMood = bookMood === m.id ? '' : m.id; renderBook(); };
+      bar.append(b);
+    }
+    box.append(p, bar); lead.append(box);
+  }
+
+  const pages = $('bookPages'), body = $('bookBody'), rail = $('bookYears');
+  pages.innerHTML = ''; rail.innerHTML = '';
+  $('bookFoot').hidden = !list.length;
+  bookObserver?.disconnect();
+  if (!list.length) { pages.innerHTML = '<p class="empty">没有符合条件的照片</p>'; return; }
   // 照片可能有上万张：先画前面一部分，滚到底再接着画，不一次把所有缩略图都放进页面
-  const steps = [];
-  for (const [y, months] of groupByMonth(list)) {
+  const steps = [], grouped = groupByMonth(list), years = [...grouped.keys()], heads = new Map();
+  const ordered = [...list].sort((a, b) => b.taken - a.taken);       // 看大图时左右翻的顺序和页面上一致
+  for (const [y, months] of grouped) {
     const n = [...months.values()].reduce((a, b) => a + b.length, 0);
-    steps.push([0, () => { const h = document.createElement('h3'); h.innerHTML = `${y}<small>${n} 张</small>`; return h; }]);
+    steps.push([0, () => { const h = document.createElement('h3'); h.innerHTML = `${y}<small>${n}个瞬间</small>`; heads.set(y, h); return h; }]);
     for (const [m, arr] of months) {
-      steps.push([0, () => { const h4 = document.createElement('h4'); h4.textContent = monthName(m); return h4; }]);
       for (let k = 0; k < arr.length; k += 60) {
         const chunk = arr.slice(k, k + 60);
-        steps.push([chunk.length, () => { const g = grid(chunk, false, list); if (k) g.style.marginTop = '10px'; return g; }]);
+        steps.push([chunk.length, () => {
+          const sec = document.createElement('section'), g = document.createElement('div');
+          sec.className = arr.length < 5 ? 'month few' : 'month';        // 照片少的月份在大屏幕上两个月并排
+          if (!k) { const h4 = document.createElement('h4'); h4.textContent = monthName(m); sec.append(h4); } else g.style.marginTop = '10px';
+          g.className = arr.length === 2 ? 'grid pair' : 'grid';
+          // 每个月挑一张放大：收藏的、写过说明的优先；只有一张时整行都给它
+          const hero = k || chunk.length < 3 ? null : chunk.find((x) => x.fav && x.caption) || chunk.find((x) => x.fav) || chunk.find((x) => x.caption);
+          for (const it of chunk) g.append(bookPhoto(it, ordered, { size: arr.length === 1 ? 'solo' : it === hero ? 'big' : '' }));
+          sec.append(g);
+          return sec;
+        }]);
       }
     }
   }
-  bookObserver?.disconnect();
   let at = 0;
-  const more = () => {
+  const more = (untilYear) => {
     let drawn = 0;
-    while (at < steps.length && drawn < 240) { const [cnt, make] = steps[at++]; body.append(make()); drawn += cnt; }
+    pages.querySelector('.sentinel')?.remove();
+    bookObserver?.disconnect();
+    while (at < steps.length && (drawn < 240 || (untilYear && !heads.has(untilYear)))) { const [cnt, make] = steps[at++]; pages.append(make()); drawn += cnt; }
     if (at < steps.length) {
       const sentinel = document.createElement('div');
-      sentinel.style.height = '1px';
-      body.append(sentinel);
-      bookObserver = new IntersectionObserver((es) => {
-        if (es.some((e) => e.isIntersecting)) { bookObserver.disconnect(); sentinel.remove(); more(); }
-      }, { root: body, rootMargin: '600px' });
+      sentinel.className = 'sentinel'; sentinel.style.height = '1px';
+      pages.append(sentinel);
+      bookObserver = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more(); }, { root: body, rootMargin: '600px' });
       bookObserver.observe(sentinel);
     }
   };
   more();
+  // 右边的年份：点一下跳过去，滚动时跟着亮
+  bookJump = null;
+  if (years.length > 1) {
+    for (const y of years) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = y;
+      b.onclick = () => { if (!heads.has(y)) more(y); heads.get(y).scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); };
+      rail.append(b);
+    }
+    bookJump = () => {
+      const line = body.getBoundingClientRect().top + 140;
+      let cur = years[0];
+      for (const [y, h] of heads) if (h.getBoundingClientRect().top < line) cur = y;
+      [...rail.children].forEach((b, i) => b.setAttribute('aria-current', String(years[i] === cur)));
+    };
+    bookJump();
+  }
 }
-let bookObserver = null;
-function bookList() {
-  return allItems.filter((x) => (!bookKind || (bookKind === 'fav' ? x.fav : bookKind === 'image' ? (!x.type || x.type === 'image') : x.type === bookKind))
-    && (!bookAlbum || x.album === bookAlbum) && (!bookMood || x.mood === bookMood));
-}
+let railT = 0;
+$('bookBody').addEventListener('scroll', () => {
+  bookJump?.();
+  const rail = $('bookYears'); rail.classList.add('on'); clearTimeout(railT); railT = setTimeout(() => rail.classList.remove('on'), 1600);
+}, { passive: true });
 function openBook() {
   closeMenu();
-  renderBook();
   book.hidden = false;
+  renderBook();
   btnMemory.setAttribute('aria-expanded', 'true');
   $('bookBody').scrollTop = 0;
 }
@@ -1211,6 +1353,24 @@ $('bookRandom').addEventListener('click', () => {
   const list = bookList();
   if (list.length) openViewer(Math.floor(Math.random() * list.length), list);
 });
+
+// ---------- 回忆放映 ----------
+const film = new Film({
+  urlOf: (it) => (it.type === 'video' && !it.sample ? store.url(it) : it.type === 'gif' && !it.sample ? store.url(it) : photoUrl(it)),
+  thumbOf: (it) => thumbCache.url(it),
+});
+const filmTune = () => (isXmas() || state.theme?.id === 'shengdan' ? 'shengdan' : 'lullaby');
+function playFilm(all, title) {
+  const list = pickForFilm(all, onThisDay(all));
+  if (!list.length) return toast('先添加几张照片，就能放映了');
+  const y = [...new Set(list.map((x) => new Date(x.taken).getFullYear()))];
+  closeMenu();
+  greeting.stop(); clearTimeout(greetTimer);
+  film.play(list, { title: title || (y.length > 1 ? `${y[0]}–${String(y[y.length - 1]).slice(2)}` : String(y[0])), tune: filmTune() });
+}
+$('filmBack').addEventListener('click', closeBook);
+$('btnFilm').addEventListener('click', () => playFilm(allItems));
+$('bookFilm').addEventListener('click', () => playFilm(bookList(), bookAlbum || (bookMood && moodOf(bookMood)?.name) || (bookKind === 'fav' ? '最喜欢的' : '')));
 
 // 邀请码 / 管理码输入框
 function askCode(kind) {
@@ -1236,13 +1396,47 @@ function toast(msg, ms = 4500) {
 }
 $('toast').addEventListener('click', () => { $('toast').hidden = true; });
 
+// ---------- 流畅度：手机跟不上时自动把画质降一档，宁可软一点也不要卡 ----------
+let slowT = 0, slowN = 0, slowAt = 0, quality = 0;
+function watchSpeed(now) {
+  const d = now - slowAt; slowAt = now;
+  if (RECORD || quality >= 3 || d > 400 || now < 5000) return;          // 刚打开、切回标签页时的停顿不算
+  slowT += d; slowN++;
+  if (slowN < 90) return;
+  const avg = slowT / slowN; slowT = slowN = 0;
+  if (avg < 27) return;                                                 // 低于约 37 帧才降
+  quality++;
+  const pr = Math.max(1, renderer.getPixelRatio() * 0.8);
+  renderer.setPixelRatio(pr); composer.setPixelRatio(pr);
+  if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
+  uniforms.uScale.value = pr * innerHeight * 0.5;
+  updateFocal();
+}
+
+// ---------- 放着不动半分钟：界面退场，只留下树；碰一下就回来 ----------
+let lastTouch = performance.now(), wakeTap = false;
+const wake = (e) => {
+  lastTouch = performance.now();
+  if (document.body.classList.contains('calm')) { document.body.classList.remove('calm'); if (e?.type === 'pointerdown' && e.target === renderer.domElement) wakeTap = true; }
+};
+for (const t of ['pointerdown', 'keydown', 'wheel']) addEventListener(t, wake, { capture: true, passive: true });
+addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') wake(e); }, { capture: true, passive: true });
+setInterval(() => {
+  const busy = state.scattered || !menu.hidden || !book.hidden || !viewer.hidden || film.open || ceremony.running
+    || ['postcard', 'memoDialog', 'codeDialog', 'greetDialog', 'toast'].some((id) => !$(id).hidden);
+  if (busy) lastTouch = performance.now();
+  else if (performance.now() - lastTouch > 30000) document.body.classList.add('calm');
+}, 1000);
+
 // ---------- 动画循环 ----------
 const timer = new THREE.Timer();
 let lastDay = new Date().getDate();
 function frame() {
+  const now0 = performance.now();
   timer.update();
   // 回忆册或照片铺满屏幕时，背后的树停止渲染，省电也让翻页更顺
-  if (!book.hidden || !viewer.hidden) { nextFrame(); return; }
+  if (!book.hidden || !viewer.hidden || film.open) { nextFrame(); return; }
+  watchSpeed(now0);
   const dt = Math.min(timer.getDelta(), RECORD ? 0.1 : 0.05);
   const now = performance.now();
   uniforms.uTime.value += dt;
@@ -1350,6 +1544,7 @@ addEventListener('resize', () => {
 });
 
 // ---------- 启动 ----------
+initJournal();
 // 先等标题字体加载好（树顶的“福”“粽”等字也用它来画），最多等 1.5 秒
 const fontsReady = Promise.race([
   document.fonts ? document.fonts.load('700 100px "Tree Serif"', '福粽') : Promise.resolve(),
@@ -1361,9 +1556,9 @@ fontsReady.then(() => {
   requestAnimationFrame(() => $('loading').classList.add('done'));
 });
 const hint = $('hint');
-const fadeHint = () => hint.classList.add('fade');
-setTimeout(fadeHint, 9000);
-el.addEventListener('pointerdown', () => setTimeout(fadeHint, 1500), { once: true });
+let hintT = 0;
+function showHint(text) { hint.textContent = text; hint.classList.remove('fade'); clearTimeout(hintT); hintT = setTimeout(() => hint.classList.add('fade'), 7000); }
+showHint(hint.textContent);
 openStore(askCode).then(async (s) => {
   store = s;
   await loadPhotos();

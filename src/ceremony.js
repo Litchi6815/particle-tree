@@ -41,7 +41,7 @@ const LULLABY = (() => {
 })();
 const FREQ = (n) => { const m = n.match(/^([A-G])(#?)(\d)$/); const k = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0); return 440 * 2 ** ((k - 9) / 12 + (Number(m[3]) - 4)); };
 
-class MusicBox {
+export class MusicBox {
   constructor() { this.ac = null; this.out = null; this.timer = 0; this.muted = false; }
   start(kind) {
     const A = window.AudioContext || window.webkitAudioContext;

@@ -3,11 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>四季粒子树</title>
 <meta name="claude:search" content="一棵由数万个发光粒子组成的 3D 树，会随四季和节日换装：春天开樱花、秋天落叶、冬天下雪，春节挂红灯笼和福字，中秋有月亮和桂花。上传的照片像拍立得一样挂在树上，散开时可以点开看大图。可以拖动旋转、点一下散开或聚合。">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%23f2c76a%22 d=%22M16 2l4 9 10 1-8 7 3 10-9-5-9 5 3-10-8-7 10-1z%22/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="vendor/ui/icon.png">
+<link rel="apple-touch-icon" href="vendor/ui/icon.png">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="ceremony.css">
 <script>
 // 第三方库从哪里加载：网站（服务器或启动文件）从自带的 vendor/ 文件夹加载，国内也能用；
 // 直接双击 index.html 打开时浏览器不允许读本地模块，只能用 CDN。
@@ -34,46 +40,51 @@
 </header>
 <p id="countdown"></p>
 
-<div id="loading"><span>正在点亮这棵树</span><i></i></div>
+<div id="loading">
+  <svg viewBox="0 0 120 150" aria-hidden="true">
+    <path class="t" pathLength="1" d="M60 26 C 54 42 44 52 34 58 C 41 59 46 58 50 56 C 44 72 32 84 20 91 C 29 93 38 91 44 88 C 37 106 22 118 8 126 C 40 134 80 134 112 126 C 98 118 83 106 76 88 C 82 91 91 93 100 91 C 88 84 76 72 70 56 C 74 58 79 59 86 58 C 76 52 66 42 60 26Z"/>
+    <path class="k" pathLength="1" d="M60 131v13"/>
+    <path class="s" d="M60 6l2.9 6.6 7.1.7-5.4 4.7 1.6 7L60 21.3 53.8 25l1.6-7-5.4-4.7 7.1-.7z"/>
+    <g class="l"><circle cx="58" cy="50" r="2"/><circle cx="70" cy="70" r="2"/><circle cx="46" cy="76" r="2"/><circle cx="62" cy="92" r="2"/><circle cx="84" cy="102" r="2"/><circle cx="36" cy="108" r="2"/><circle cx="60" cy="117" r="2"/></g>
+  </svg>
+  <span>正在点亮这棵树</span>
+</div>
 
 <nav id="bar" aria-label="操作">
-  <button id="btnScatter" type="button">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M5.3 5.3l3.2 3.2M15.5 15.5l3.2 3.2M5.3 18.7l3.2-3.2M15.5 8.5l3.2-3.2"/></svg>
-    <span class="lbl">散开</span>
-  </button>
-  <button id="btnPhotos" type="button">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M3.5 17.5l5-4.5 4 3.5 3-2.5 5 4"/></svg>
-    <span class="lbl">照片</span>
-  </button>
-  <button id="btnMemory" type="button" aria-expanded="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 015.5 4H11v16H5.5A1.5 1.5 0 014 18.5zM20 5.5A1.5 1.5 0 0018.5 4H13v16h5.5a1.5 1.5 0 001.5-1.5z"/><path d="M16.5 8.2l.6 1.3 1.3.6-1.3.6-.6 1.3-.6-1.3-1.3-.6 1.3-.6z"/></svg>
-    <span class="lbl">回忆</span>
-  </button>
-  <button id="btnTheme" type="button" aria-expanded="false">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z"/><path d="M5 17.5l.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9zM18.5 15l.7 1.5 1.5.7-1.5.7-.7 1.5-.7-1.5-1.5-.7 1.5-.7z"/></svg>
-    <span class="lbl">主题</span>
-  </button>
+  <button id="btnMemory" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.2C10 4.7 7 4.3 3.8 4.6v13.6c3.2-.3 6.2.1 8.2 1.6 2-1.5 5-1.9 8.2-1.600V4.600C17 4.3 14 4.7 12 6.200zM12 6.200v13.6"/></svg><span class="lbl">回忆</span></button>
+  <button id="btnFilm" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M10 9.200v5.600l4.8-2.800z"/></svg><span class="lbl">放映</span></button>
+  <button id="btnScatter" type="button" aria-label="散开或聚合这棵树"><span class="lbl">散开</span></button>
+  <button id="btnPhotos" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="1"/><path d="M4 16h16M12 6.800v5.600M9.2 9.600h5.6"/></svg><span class="lbl">添加</span></button>
+  <button id="btnTheme" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.200L7.6 9h2.200L6 14h3l-4.2 4.800h14.400L15 14h3l-3.8-5h2.200zM12 18.800V21.5"/></svg><span class="lbl">换景</span></button>
 </nav>
 <div id="batchNav" hidden>
   <button id="batchPrev" type="button" aria-label="上一批"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
   <span id="batchLabel">1 / 1</span>
   <button id="batchNext" type="button">换一批<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
-<p id="hint">拖动旋转 · 轻点散开 · 散开后点照片查看</p>
+<p id="hint">点一下树，照片就会飞出来</p>
 <input id="fileInput" type="file" accept="image/*,video/*,.mov,.mp4,.webm,.gif" multiple hidden>
 
-<section id="themeMenu" hidden aria-label="选择主题">
-  <h3>场景</h3>
-  <div class="chips" id="sceneChips"></div>
+<section id="themeMenu" hidden aria-label="换场景和主题">
+  <div class="sheetHead"><h2>换一处风景</h2><button id="themeClose" type="button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="sceneChips"></div>
   <div id="themeAuto"></div>
   <h3>四季</h3>
   <div class="chips" id="seasonChips"></div>
   <h3>节日</h3>
   <div class="chips" id="festChips"></div>
-  <button id="greetEdit" type="button">准备节日礼物 · 写信给 TA</button>
+  <div class="sheetFoot">
+    <button id="greetEdit" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 6h17v12.500h-17zM3.5 6.500l8.5 6.5 8.5-6.5"/></svg><span>写一封节日的信</span></button>
+    <button id="treeCard" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="1"/><path d="M12.5 5v14M15.5 8.500h2.500v3h-2.500zM15 14.500h3.500M15 16.500h3.5"/></svg><span>给树拍张明信片</span></button>
+  </div>
 </section>
 
 <section id="viewer" hidden aria-label="查看照片">
+  <div id="viewerBg" aria-hidden="true"></div>
+  <div class="viewerTop">
+    <span id="viewerMeta"></span>
+    <button id="viewerClose" type="button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
   <figure>
     <div id="viewerStage">
       <div id="viewerFrame" class="frame-classic">
@@ -82,30 +93,33 @@
       </div>
     </div>
     <figcaption>
-      <input id="viewerCaption" type="text" maxlength="80" placeholder="写一句话…">
+      <textarea id="viewerCaption" rows="1" maxlength="80" placeholder="写一句话…" aria-label="照片说明"></textarea>
       <span id="viewerInfo"><span id="viewerDate"></span><button id="viewerMood" type="button" aria-expanded="false"></button><button id="viewerAlbum" type="button"></button></span>
       <div id="viewerMoods" class="moods" hidden></div>
       <div id="viewerFrames" class="moods" hidden></div>
-      <span id="viewerMeta"></span>
     </figcaption>
   </figure>
   <button id="viewerPrev" class="nav" type="button" aria-label="上一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
   <button id="viewerNext" class="nav" type="button" aria-label="下一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
   <nav id="viewerTools" aria-label="照片操作">
-    <button id="viewerFav" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/></svg><span class="lbl">收藏</span></button>
+    <button id="viewerFav" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.600A4 4 0 0119 10c0 5.6-7 10-7 10z"/></svg><span class="lbl">收藏</span></button>
     <button id="viewerFrameBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="1"/><rect x="7.5" y="7.5" width="9" height="9"/></svg><span class="lbl">相框</span></button>
-    <button id="viewerPlay" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg><span class="lbl">幻灯片</span></button>
-    <button id="viewerFull" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lbl">全屏</span></button>
-    <button id="viewerDownload" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></svg><span class="lbl">下载</span></button>
-    <button id="viewerDelete" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/></svg><span class="lbl">删除</span></button>
-    <button id="viewerClose" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="lbl">关闭</span></button>
+    <button id="viewerCard" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="1"/><path d="M12.5 5v14M15.5 8.500h2.500v3h-2.500zM15 14.500h3.500M15 16.500h3.5"/></svg><span class="lbl">明信片</span></button>
+    <button id="viewerPlay" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l10.5-6.500z"/></svg><span class="lbl">幻灯片</span></button>
+    <button id="viewerMore" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.6"/></svg><span class="lbl">更多</span></button>
   </nav>
+  <div id="viewerMenu" hidden>
+    <button id="viewerEditDate" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="1.5"/><path d="M4 10h16M8.5 3.500v4M15.5 3.500v4"/></svg><span class="lbl">改日期</span></button>
+    <button id="viewerFull" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lbl">全屏</span></button>
+    <button id="viewerDownload" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.500l5 5 5-5M5 19.500h14"/></svg><span class="lbl">下载原图</span></button>
+    <button id="viewerDelete" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13"/></svg><span class="lbl">删除</span></button>
+  </div>
 </section>
 
 <aside id="otd" hidden>
   <button id="otdOpen" type="button">
     <span id="otdThumbs"></span>
-    <span class="txt"><small>那年今天</small><b id="otdTitle"></b><em id="otdSub"></em></span>
+    <span class="txt"><b id="otdTitle"></b><em id="otdSub"></em></span>
   </button>
   <button id="otdClose" type="button" aria-label="收起"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </aside>
@@ -113,17 +127,50 @@
 <section id="book" hidden aria-label="回忆册">
   <header>
     <div>
-      <h2>回忆</h2>
+      <h2>我们的回忆</h2>
       <p id="bookStats"></p>
     </div>
-    <button id="bookRandom" type="button">随手翻一张</button>
     <button id="bookClose" type="button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </header>
-  <div id="bookSpectrum" aria-hidden="true"></div>
-  <div id="bookKinds" class="moods filter"></div>
-  <div id="bookAlbums" class="moods filter"></div>
-  <div id="bookMoods" class="moods filter"></div>
-  <div id="bookBody"></div>
+  <div id="bookFilters">
+    <div id="bookKinds" class="moods filter"></div>
+    <div id="bookAlbums" class="moods filter"></div>
+  </div>
+  <div id="bookBody">
+    <div id="bookLead"></div>
+    <div id="bookPages"></div>
+  </div>
+  <nav id="bookYears" aria-label="跳到某一年"></nav>
+  <div id="bookFoot">
+    <button id="bookRandom" type="button">随手翻一张</button>
+    <button id="bookFilm" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.500v13l10.5-6.500z"/></svg><span>放映这些</span></button>
+  </div>
+</section>
+
+<section id="film" hidden aria-label="回忆放映">
+  <div id="filmShots"></div>
+  <div id="filmShade"></div>
+  <div id="filmTitle"></div>
+  <p id="filmCap"><span></span><small></small></p>
+  <div id="filmBar"></div>
+  <div id="filmTools">
+    <button id="filmMute" type="button" aria-label="关掉音乐"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.500V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg></button>
+    <button id="filmClose" type="button" aria-label="退出放映"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div id="filmEnd" hidden>
+    <p>未完待续</p>
+    <div><button id="filmAgain" type="button">再看一遍</button><button id="filmBack" type="button">回到树下</button></div>
+  </div>
+</section>
+
+<section id="postcard" hidden role="dialog" aria-modal="true" aria-label="明信片">
+  <img id="cardImg" alt="做好的明信片">
+  <p id="cardHelp"></p>
+  <div class="row">
+    <button id="cardClose" type="button">关闭</button>
+    <button id="cardShare" type="button">分享</button>
+    <button id="cardSave" type="button">保存图片</button>
+  </div>
 </section>
 
 <section id="memoDialog" class="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="memoTitle">

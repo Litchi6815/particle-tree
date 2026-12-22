@@ -241,3 +241,9 @@ export function nextFestival(date = new Date()) {
   if (best) best.days = Math.round((best.date - d) / 86400000);
   return best;
 }
+
+// 某个节日接下来（含今天）是哪一天，换景面板里用来排顺序、写日期
+export function festivalDate(id, date = new Date()) {
+  const d = day(date), y = d.getFullYear();
+  return [y, y + 1].flatMap((k) => windowsFor(k)).filter(([w, , , at]) => w === id && at >= d).map((w) => w[3]).sort((a, b) => a - b)[0] || new Date(y + 9, 0, 1);
+}
