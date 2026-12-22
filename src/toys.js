@@ -20,7 +20,7 @@ export class Kit {
   rod(a, b, r, col, layer, seg = 6) { const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), d = q.clone().sub(p), L = d.length(); this.m.compose(p.add(q).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UP, d.normalize()), new THREE.Vector3(1, 1, 1)); return this.put(new THREE.CylinderGeometry(r, r, L, seg), col, layer); }
   build(atm, { glow = 0.8, shadow = true, rough = 0.6 } = {}) {
     const g = new THREE.Group(); g.userData.keep = g.userData.noTap = true;
-    const add = (l, mat, cast) => { if (!l.length) return; const m = new THREE.Mesh(mergeGeos(l), mat); m.castShadow = cast; m.receiveShadow = cast; m.userData.keep = true; g.add(m); };
+    const add = (l, mat, cast) => { if (!l.length) return; const m = new THREE.Mesh(mergeGeos(l), mat); m.castShadow = cast; m.receiveShadow = cast; m.userData.keep = true; m.userData.noShadow = !cast; g.add(m); };
     add(this.l.paint, vcMat({ roughness: rough }), shadow); add(this.l.glass, vcMat({ roughness: 0.15 }), false); if (this.l.glow.length) add(this.l.glow, lampMat(atm, glow), false); return g;
   }
 }
