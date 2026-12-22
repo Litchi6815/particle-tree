@@ -14,13 +14,33 @@ const cache = new Map();
 // 素材的进度：页面用它显示“正在布置场景”。want = 要的件数，got = 到了的，bad = 几次都没下载成的
 export const stock = { want: 0, got: 0, bad: 0, change: () => {} };
 const count = (p) => { stock.want++; p.then(() => stock.got++, () => stock.bad++).then(() => stock.change()); stock.change(); return p; };
-const tries = (f, n = 3, wait = 900) => f().catch((e) => { if (n <= 1) throw e; return new Promise((r) => setTimeout(r, wait)).then(() => tries(f, n - 1, wait * 2.5)); });   // 手机网络断一下很常见，隔一会儿再试
+const tries = (f, n = 4, wait = 900) => f().catch((e) => { if (n <= 1) throw e; return new Promise((r) => setTimeout(r, wait)).then(() => tries(f, n - 1, wait * 2)); });   // 手机网络断一下很常见，隔一会儿再试
+// 同时最多下 6 件，其余排队：一次要三四十个文件，手机网络和服务器都容易丢几个
+let running = 0; const queue = [];
+const next = () => { if (running < 6 && queue.length) { running++; queue.shift()(); } };
+const inLine = (f) => new Promise((ok, no) => { queue.push(() => f().then(ok, no).finally(() => { running--; next(); })); next(); });
+// 下载并解析一个模型。预览页不能放 .glb，也不许读 data: 地址，所以那里是内嵌 base64 的 .gltf.json，在这里自己还原成 .glb
+const MODEL = '.glb';
+function toGlb(j) {
+  const bin = Uint8Array.from(atob(j.buffers[0].uri.split(',')[1]), (c) => c.charCodeAt(0)); delete j.buffers[0].uri;
+  const txt = new TextEncoder().encode(JSON.stringify(j)), a = Math.ceil(txt.length / 4) * 4, b = Math.ceil(bin.length / 4) * 4;
+  const out = new Uint8Array(28 + a + b), v = new DataView(out.buffer);
+  [0x46546C67, 2, out.length, a, 0x4E4F534A].forEach((n, i) => v.setUint32(i * 4, n, true));
+  out.fill(32, 20, 20 + a); out.set(txt, 20); v.setUint32(20 + a, b, true); v.setUint32(24 + a, 0x004E4942, true); out.set(bin, 28 + a);
+  return out.buffer;
+}
+async function fetchModel(name) {
+  const res = await fetch(BASE + name + MODEL, { signal: AbortSignal.timeout?.(30000) });
+  if (!res.ok) throw new Error(`${name} ${res.status}`);
+  const buf = MODEL.endsWith('.json') ? toGlb(await res.json()) : await res.arrayBuffer();
+  return loader.parseAsync(buf, BASE);
+}
 let leaves;      // 树叶贴图没到之前先不放树，不然叶子会是一块块方片
-const leafReady = () => leaves ||= count(tries(() => new THREE.ImageLoader().loadAsync(BASE + 'leaves.webp'))).catch((e) => { leaves = null; throw e; });
+const leafReady = () => leaves ||= count(tries(() => inLine(() => new THREE.ImageLoader().loadAsync(BASE + 'leaves.webp')))).catch((e) => { leaves = null; throw e; });
 
 function loadGLB(name) {
   if (!ONLINE) return Promise.reject(new Error('offline'));
-  if (!cache.has(name)) cache.set(name, count(tries(() => Promise.all([loader.loadAsync(BASE + name + '.glb'), name.startsWith('flora/') && leafReady()]).then(([g]) => { g.scene.updateMatrixWorld(true); return g.scene; }))).catch((e) => { cache.delete(name); throw e; }));
+  if (!cache.has(name)) cache.set(name, count(tries(() => Promise.all([inLine(() => fetchModel(name)), name.startsWith('flora/') && leafReady()]).then(([g]) => { g.scene.updateMatrixWorld(true); return g.scene; }))).catch((e) => { cache.delete(name); throw e; }));
   return cache.get(name);
 }
 
@@ -80,12 +100,12 @@ export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint =
 
 // 照片贴图（木地板、砖、油画等）。离线打开时返回 null，调用方用画布贴图代替
 const texCache = new Map();
-const tl = new THREE.TextureLoader();
 export function photoTex(file, repeat = [1, 1], { srgb = true } = {}) {
   if (!ONLINE) return null;
   const key = file + repeat.join('x') + srgb;
   if (texCache.has(key)) return texCache.get(key);
-  const t = tl.load(BASE + file);
+  const t = new THREE.Texture();
+  count(tries(() => inLine(() => new THREE.ImageLoader().loadAsync(BASE + file)))).then((im) => { t.image = im; t.needsUpdate = true; }, () => texCache.delete(key));
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   t.repeat.set(repeat[0], repeat[1]);
