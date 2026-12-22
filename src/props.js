@@ -158,31 +158,11 @@ export function branch(g, x, y, z, h, flower, n = 60, droop = 0) {
     }
   }
 }
-export function mug(col = '#b8423a') {
-  const g = new THREE.Group(), m = std(col, { roughness: 0.35 });
-  const b = cyl(0.14, 0.13, 0.3, m, 18); b.position.y = 0.15; g.add(b);
-  const h = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.025, 6, 12), m); h.position.set(0.17, 0.15, 0); g.add(h);
-  const c = cyl(0.125, 0.125, 0.01, std('#4a2a1a', { roughness: 0.3 }), 18); c.position.y = 0.27; g.add(c);
-  return g;
-}
+export const mug = (col = '#b8423a') => asset('treats', 'mug', { tint: { ceramic: col } });
 export function steam(pb, x, y, z, n = 30) { for (let i = 0; i < n; i++) pb.add(x + (rand() - 0.5) * 0.15, y, z + (rand() - 0.5) * 0.15, C('#ffffff').multiplyScalar(0.12), 0.18, 3); }
-export function teapot(col = '#e8e4dc') {
-  const g = new THREE.Group(), m = std(col, { roughness: 0.25 });
-  const b = sphere(0.22, m, 18); b.scale.y = 0.8; b.position.y = 0.18; g.add(b);
-  const lid = sphere(0.09, m, 10); lid.position.y = 0.36; lid.scale.y = 0.5; g.add(lid);
-  const sp = cyl(0.025, 0.05, 0.25, m, 8); sp.position.set(0.24, 0.24, 0); sp.rotation.z = -0.9; g.add(sp);
-  const h = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 6, 12), m); h.position.set(-0.22, 0.2, 0); g.add(h);
-  return g;
-}
-export function cup(col = '#e8e4dc') { const c = cyl(0.08, 0.06, 0.12, std(col, { roughness: 0.25 }), 14); c.position.y = 0.06; return c; }
-export function pumpkin(r = 0.35, col = '#d9701a') {
-  const geo = new THREE.SphereGeometry(r, 32, 16), p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), y = p.getY(i), a = Math.atan2(z, x), k = 1 - 0.08 * Math.abs(Math.sin(a * 5)); p.setXYZ(i, x * k, y * 0.72, z * k); }
-  geo.computeVertexNormals();
-  const g = new THREE.Group(), m = new THREE.Mesh(geo, std(col, { roughness: 0.55 })); m.position.y = r * 0.72; g.add(m);
-  const st = cyl(0.03, 0.05, 0.16, std('#4a5a2a'), 6); st.position.y = r * 1.5; g.add(st);
-  return g;
-}
+export const teapot = (col = '#e8e4dc') => asset('treats', 'teapot', { tint: { ceramic: col } });
+export const cup = (col = '#e8e4dc') => asset('treats', 'cup', { tint: { ceramic: col } });
+export function pumpkin(r = 0.35, col = '#d9701a') { const g = new THREE.Group(); g.add(asset('treats', 'pumpkin', { scale: r, tint: { pumpkin: col } })); return g; }
 export function fruitPile(g, base, n, r, col, leaf) {
   const m = std(col, { roughness: 0.45 }), lm = std('#3a7a2a', { roughness: 0.6, side: THREE.DoubleSide });
   for (let i = 0; i < n; i++) {

@@ -142,13 +142,15 @@ def persimmon():
         used.append(p); r = R.uniform(0.125, 0.16); q += [ball(r, M, p, (1.05, 0.88, 1.05), 10), tube([P[i], p + UP * r * 0.8], 0.012, K, 4, 3), cyl(r * 0.5, r * 0.42, 0.025, K, 5, p + UP * r * 0.84), ball(r * 0.72, S, p + UP * r * 0.86, (1.05, 0.38, 1.05), 7)]
     return pack('persimmon', w, None, [join(q, 'persimmon_f')])
 def willow():
-    w, C0, P, par, rad, kids, R = tree('willow', 'willow', 52, 7, 0.36, [((-1.5, 5.4, 0), (1.5, 1.0, 1.3)), ((1.4, 5.7, 0), (1.5, 1.0, 1.3)), ((0, 6.4, 0), (1.3, 0.8, 1.2))], [(0, 0, 0), (0.35, 1.0, 0), (0.1, 2.1, 0.1), (0.3, 3.3, 0)], 0, 1, ('#3a3228', '#7c6c54'), 0.0, 900, gam=2.3)
+    w, C0, P, par, rad, kids, R = tree('willow', 'willow', 52, 7, 0.36, [((-1.5, 5.4, 0), (1.5, 1.0, 1.3)), ((1.4, 5.7, 0), (1.5, 1.0, 1.3)), ((0, 6.4, 0), (1.3, 0.8, 1.2))], [(0, 0, 0), (0.35, 1.0, 0), (0.1, 2.1, 0.1), (0.3, 3.3, 0)], 0, 1, ('#3a3626', '#74704c'), 0.0, 900, gam=2.3)
     C = Cards(TILE['willow'], 'willow', (0, 4.6, 0), (3.6, 3.0, 3.2), (0.5, 1.02)); thin = [i for i in range(9, len(P)) if rad[i] < 0.09]
     tops = sorted(thin, key=lambda i: -P[i].y)[:len(thin) // 4]
     for k in range(520):
         i = R.choice(tops if k % 3 == 0 else thin); d = P[i] - P[par[i]]; o = V((P[i].x, 0, P[i].z)); o = (o.normalized() * 0.7 if o.length > 0.1 else V()) + d.normalized() * 0.5 + V((R.gauss(0, 0.3), 0, R.gauss(0, 0.3))); o.y = 0.35; L = min(P[i].y - R.uniform(0.5, 1.6), R.uniform(2.2, 4.4)); n = 7; rows = []
         for j in range(n + 1): t = j / n; e = 1 - math.exp(-3.2 * t); rows.append(P[i] + V((o.x, 0, o.z)) * 0.75 * e + UP * (0.35 * math.sin(min(1, t * 4) * math.pi) * 0.6 - L * max(0, t - 0.06) ** 1.12) + V((math.sin(t * 3 + k) * 0.05, 0, math.cos(t * 2.4 + k) * 0.05)))
         sd = V((R.gauss(0, 1), 0.001, R.gauss(0, 1))).normalized(); z = R.choice((0.02, 0.52)); f = V((-sd.z, 0, sd.x)); C.add(P[i], UP, 0.92, f, 1.0, path=rows, v0=z, v1=z + 0.46, u1=R.choice((1.0, 1.0, 0.98)), k=R.uniform(0.78, 1.12), flat=0.2)
+    for k in range(300):      # 树顶的短枝，盖住光秃的枝干
+        i = R.choice(tops if k % 2 else thin); o = V((P[i].x, 0, P[i].z)); d = (o.normalized() if o.length > 0.1 else V((1, 0, 0))) + V((R.gauss(0, 0.6), R.gauss(0.1, 0.4), R.gauss(0, 0.6))); z = R.choice((0.02, 0.52)); C.add(P[i] - d.normalized() * 0.1, d, 1.15, (UP + V((R.gauss(0, 0.6), 0, R.gauss(0, 0.6)))).normalized(), 1.0, 0.65, 3, v0=z, v1=z + 0.46, k=R.uniform(0.85, 1.1), flat=0.4)
     return pack('willow', w, C.make())
 def bamboo():
     R = random.Random(61); M = mat('culm', '#ffffff', 0.45); parts = []; C = Cards(TILE['bamboo'], 'bamboo', (0, 5.2, 0), (2.6, 4.2, 2.2), (0.5, 1.02)); spots = []
