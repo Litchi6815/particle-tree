@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { FLOOR, C, PB, envUniforms, TEX, std, glow, box, roundBox, cyl, sphere, canvasTex, mergeStatic, picture } from './scenekit.js';
 import { photoTex, asset, woods as makeWoods, ONLINE } from './models.js';
 import { tween, ease, sfx, hop, makeTappable } from './interact.js';
-import { atmosphere, terrain, forest, pineGeo, ridged, fbm, noise, sstep, lerp, mixC, seeded, drift, glows, flames, aurora, moonDisc, vcMat, mergeGeos } from './world.js';
+import { atmosphere, terrain, forest, pineGeo, ridged, fbm, noise, sstep, lerp, level, mixC, seeded, drift, glows, flames, aurora, moonDisc, vcMat, mergeGeos } from './world.js';
 import { bookshelf, lampShade, floorLamp, train, bookStack, floorLantern, blob, edge } from './furniture.js';
 import { wallFrame } from './memo.js';
 import { gift, garland, catenary, stringLights, carousel, mug, steam } from './props.js';
@@ -30,14 +30,14 @@ export function stoneMat(tint = '#ffffff') {
 }
 
 // ---------- 窗外：雪山、湖、松林、小村子。冬天的户外场景也用这一套 ----------
-export function snowValley(g, u, small, { base = FLOOR - 1.2, near = 13, arc = 1.5 } = {}) {
+export function snowValley(g, u, small, { base = FLOOR - 1.2, near = 13, arc = 1.5, homes = null } = {}) {
   const lake = (x, z) => sstep(1.0, 0.55, Math.hypot((x + 5) / 17, (z + 40) / 11));
-  const H = (a, r, x, z) => {
-    const mt = sstep(50, 104, r), pk = ridged(x * 0.016 + 4.3, z * 0.016 + 2, 4) + (fbm(x * 0.13, z * 0.13, 3) - 0.5) * 0.12;
+  const rise = (x, z) => {
+    const r = Math.hypot(x, z), a = Math.atan2(x, -z), mt = sstep(50, 104, r), pk = ridged(x * 0.016 + 4.3, z * 0.016 + 2, 4) + (fbm(x * 0.13, z * 0.13, 3) - 0.5) * 0.12;
     let y = base + (fbm(x * 0.07, z * 0.07, 4) - 0.5) * 4.5 * sstep(near, near + 9, r) - sstep(near, 34, r) * 2.4;
     y = lerp(y, base - 3.6, lake(x, z));
     return y + mt * (Math.pow(Math.max(0, pk), 1.5) * 44 * (0.8 + 0.4 * Math.cos((a - 0.32) * 2.2)) + 3) + sstep(30, 60, r) * fbm(x * 0.04 + 7, z * 0.04, 4) * 7 * (1 - mt * 0.6);
-  };
+  }, flat = level(rise, homes || []), H = (a, r, x, z) => flat(x, z);
   const land = terrain({ r0: near - 3, r1: 122, a0: -arc, a1: arc, na: small ? 150 : 230, nr: small ? 54 : 80, pow: 1.25, h: H, col: (y, s, a, r, n) => {
     const x = Math.sin(a) * r, z = -Math.cos(a) * r; if (lake(x, z) > 0.6) return mixC('#8fb0cf', '#b9d2e6', n);
     const rock = sstep(0.36, 0.56, s + (n - 0.5) * 0.3) * sstep(44, 70, r); return mixC(mixC('#dfeaf6', '#f6fafe', n), mixC('#46505f', '#6b7482', n), rock);
@@ -47,12 +47,13 @@ export function snowValley(g, u, small, { base = FLOOR - 1.2, near = 13, arc = 1
   const r = seeded(21), pines = [], big = [];
   for (let i = 0; pines.length < (small ? 260 : 460) && i < 4000; i++) {
     const a = (r() * 2 - 1) * arc * 0.95, d = lerp(near + 7, 78, Math.pow(r(), 0.8)), x = Math.sin(a) * d, z = -Math.cos(a) * d;
-    if (lake(x, z) > 0.02 || noise(x * 0.09 + 3, z * 0.09) < 0.46 || Math.abs(a - 0.14) < 0.035) continue;
+    if (lake(x, z) > 0.02 || noise(x * 0.09 + 3, z * 0.09) < 0.46 || Math.abs(a - 0.14) < 0.035 || homes?.some(([hx, hz, hr]) => Math.hypot(x - hx, z - hz) < hr + 1.6)) continue;
     pines.push([x, H(a, d, x, z) - 0.15, z, lerp(3.2, 5.6, r()), lerp(0.85, 1.15, r())]);
   }
   for (const [x, z, h] of [[-8.6, -15.5, 8.6], [-5.6, -19.5, 7.2], [8.4, -16.5, 9.4], [6.2, -21, 7.0], [11.5, -21, 8.2], [-12.5, -20, 9.2], [15.5, -17.5, 9.6], [-17, -17, 8.8], [19, -13, 8.6], [-20, -12.5, 9]]) { const d = Math.hypot(x, z); big.push([x, H(Math.atan2(x, -z), d, x, z) - 0.2, z, h, 1.05]); }
   const woods = [forest([pineGeo(1, 1), pineGeo(2, 0.9), pineGeo(3, 1.05)], pines), makeWoods(['snowfir'], big)]; for (const w of woods) { w.traverse((o) => { o.renderOrder = -9; }); g.add(w); }
-  // 山谷里的小村子
+  if (homes) return land;   // 冬天的山谷由 places.js 放 Blender 做的木屋
+  // 窗外远处的小村子
   const lights = [], houses = [], snow = '#f1f6fc';
   for (let i = 0; i < 13; i++) {
     const x = lerp(-3, 17, r()) + (i % 3), z = -lerp(27, 47, r()), d = Math.hypot(x, z); if (lake(x, z) > 0.02) continue;
@@ -64,7 +65,7 @@ export function snowValley(g, u, small, { base = FLOOR - 1.2, near = 13, arc = 1
   const pane = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.42, 0.52), new THREE.MeshBasicMaterial({ color: C('#ffb458').multiplyScalar(1.25) }), lights.length), mm = new THREE.Matrix4();
   lights.forEach(([x, y, z, ry], i) => pane.setMatrixAt(i, mm.makeRotationY(ry).setPosition(x, y, z))); pane.userData.keep = true; pane.frustumCulled = false; pane.renderOrder = -8; g.add(pane);
   g.add(glows(u, lights.map(([x, y, z]) => [x, y, z + 0.1, '#ff9a3c', 3.4]), { k: 0.55, day: 0.1 }));
-  return H;
+  return land;
 }
 
 const sheenMat = () => new THREE.MeshBasicMaterial({ map: canvasTex('sheen', [256, 256], (c, W) => { for (const [x, w, k] of [[70, 34, 0.17], [116, 12, 0.13], [205, 22, 0.1]]) { const q = c.createLinearGradient(x - w, 0, x + w, 0); q.addColorStop(0, 'rgba(210,228,255,0)'); q.addColorStop(0.35, `rgba(210,228,255,${k})`); q.addColorStop(0.65, `rgba(210,228,255,${k})`); q.addColorStop(1, 'rgba(210,228,255,0)'); c.save(); c.transform(1, 0, -0.55, 1, W * 0.3, 0); c.fillStyle = q; c.fillRect(-W, 0, W * 3, W); c.restore(); } }), transparent: true, depthWrite: false, fog: false });
@@ -102,7 +103,7 @@ export function buildChalet(u, small, portrait) {
   g.add(asset('parlor', 'archwin', { pos: [WX, FLOOR, WZ], tap: false, shadow: false }), asset('parlor', 'windowseat', { pos: [WX, FLOOR, WZ + 0.02], shadow: false, tint: { cloth: '#8e2430' } }));
   { const gs = new THREE.Shape(); gs.moveTo(-1.9, 1.5); gs.lineTo(1.9, 1.5); gs.lineTo(1.9, 5); gs.absarc(0, 5, 1.9, 0, Math.PI, false); const q = new THREE.Mesh(new THREE.ShapeGeometry(gs, 24), sheenMat()), uv = q.geometry.attributes.uv, ps = q.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (ps.getX(i) + 1.9) / 3.8, (ps.getY(i) - 1.5) / 5.4); q.position.set(WX, FLOOR, WZ - 0.2); q.userData.keep = true; q.userData.noShadow = true; g.add(q); }
   const drapes = new THREE.Group(); g.add(drapes); { const brass = std('#c39a4a', { metalness: 0.6, roughness: 0.32 }), rod = cyl(0.06, 0.06, 6.0, brass, 14); rod.rotation.z = Math.PI / 2; rod.position.set(WX, FLOOR + 7.95, WZ + 0.5); drapes.add(rod); for (const s of [-1, 1]) { const b = sphere(0.14, brass, 16); b.position.set(WX + s * 3.05, FLOOR + 7.95, WZ + 0.5); const br = box(0.08, 0.08, 0.5, brass, WX + s * 2.75, FLOOR + 7.95, WZ + 0.25); drapes.add(b, br); const c = asset('parlor', 'curtain', { tap: false, shadow: false, tint: { velvet: '#8c1c28' } }); c.position.set(WX + s * -2.78, FLOOR + 0.06, WZ + 0.5); if (s < 0) c.scale.x = -1; drapes.add(c); } }
-  for (const [x, t, r] of [[-1.7, '#c08a34', 0.12], [-1.15, '#2f5a4b', -0.1], [1.65, '#efe4cf', -0.14]]) { const p = asset('home', 'pillow', { pos: [WX + x, FLOOR + 1.55, WZ + 0.42], shadow: false, scale: 0.86, tint: { cloth: t } }); p.rotation.set(-0.25, 0, r); g.add(p); }
+  for (const [x, t, r] of [[-1.2, '#c08a34', 0.12], [-0.5, '#2f5a4b', -0.1], [1.42, '#efe4cf', -0.14]]) { const p = asset('home', 'pillow', { pos: [WX + x, FLOOR + 1.55, WZ + 0.42], shadow: false, scale: 0.86, tint: { cloth: t } }); p.rotation.set(-0.25, 0, r); g.add(p); }
 
   // 窗外
   const out = new THREE.Group(); out.userData.keep = true; out.userData.noTap = true; g.add(out);
@@ -140,7 +141,7 @@ export function buildChalet(u, small, portrait) {
   let playing = false; pno.userData.keep = true; pno.userData.tap = (ctx) => { if (playing) return; const len = sfx.piano?.() || 0; if (!len) return; playing = true; const p = new THREE.Vector3(0, 2.7, 0.2); pno.localToWorld(p); const n = Math.floor(len / 0.6); for (let i = 0; i < n; i++) setTimeout(() => ctx.burst.emit(p, 7, i % 2 ? '#ffe0a0' : '#ffc0a8', 0.9, 1.5), i * 600); setTimeout(() => { playing = false; }, len * 1000); };
 
   // ---------- 家具 ----------
-  const CH = portrait ? [-6.1, -2.0, 1.2] : [-8.4, -1.2, 1.15], SO = portrait ? [6.0, 1.4, -1.2] : [8.9, 1.4, -1.15], TB = portrait ? [-5.0, 1.9] : [-7.0, 2.6];
+  const CH = portrait ? [-6.1, -2.0, 1.2] : [-8.4, -1.2, 1.15], SO = portrait ? [6.0, 1.4, -1.2] : [8.9, 1.4, -1.15], TB = portrait ? [-5.15, 2.0] : [-7.0, 2.6];
   g.add(asset('home', 'armchair', { pos: [CH[0], FLOOR, CH[1]], rotY: CH[2], tint: { cloth: '#7e1f2b' }, scale: portrait ? 0.92 : 1 }));
   g.add(asset('home', 'sofa', { pos: [SO[0], FLOOR, SO[1]], rotY: SO[2], tint: { cloth: '#cdb998' }, scale: portrait ? 0.8 : 0.95 }));
   { const s = new THREE.Group(); s.position.set(SO[0], FLOOR, SO[1]); s.rotation.y = SO[2]; s.scale.setScalar(portrait ? 0.8 : 0.95); g.add(s); s.userData.keep = true; s.userData.noTap = true;
@@ -157,7 +158,7 @@ export function buildChalet(u, small, portrait) {
   // 落地灯在扶手椅后面
   const FLP = portrait ? [-6.9, -4.9] : [-8.6, -4.4], lampF = floorLamp(); lampF.position.set(FLP[0], FLOOR, FLP[1]); g.add(lampF);
   // 猫窝在炉火边
-  const CT = portrait ? [-3.3, -4.0] : [-4.4, -3.9], kitty = new THREE.Group(); kitty.position.set(CT[0], FLOOR, CT[1]); kitty.rotation.y = 0.5; kitty.scale.setScalar(portrait ? 0.86 : 1); g.add(kitty);
+  const CT = portrait ? [-3.6, -4.35] : [-4.65, -4.1], kitty = new THREE.Group(); kitty.position.set(CT[0], FLOOR, CT[1]); kitty.rotation.y = 0.5; kitty.scale.setScalar(portrait ? 0.86 : 1); g.add(kitty);
   kitty.add(asset('home', 'catbed', { tint: { cloth: '#6f8272', trim: '#a89c88' }, scale: 1.02 })); const cat = asset('home', 'cat', { pos: [0, 0.16, 0], rotY: -0.75, scale: 0.86 }); kitty.add(cat);
   kitty.userData.keep = true; kitty.userData.tap = () => { if (kitty.userData.busy) return; kitty.userData.busy = true; sfx.purr(); tween(1.8, (k) => { cat.scale.y = 0.86 * (1 + 0.07 * Math.sin(k * 19) * (1 - k)); cat.rotation.y = Math.sin(k * 6.3) * 0.12; }, () => { kitty.userData.busy = false; }); };
   // 摇马
@@ -190,11 +191,13 @@ export function buildChalet(u, small, portrait) {
   // 礼物堆：盒子大小、花纹各不相同，围着树放，有的叠着
   const G = [[-2.5, 1.9, 1.25, 0.95, 1.05, '#9c1f2a', '#e0b85a', 1, 0.35], [-1.35, 2.95, 0.85, 0.6, 0.8, '#2b5746', '#f2e8d6', 2, -0.25], [0.15, 3.15, 0.7, 0.5, 0.7, '#e3c48a', '#9c1f2a', 1, 0.7], [1.45, 2.75, 1.2, 0.75, 0.9, '#d9ccb6', '#a51f2b', 0, 0.3], [2.7, 1.6, 0.9, 1.15, 0.9, '#2f4a78', '#e8cf8c', 3, -0.35], [-3.3, 0.35, 0.8, 0.7, 0.8, '#efe3cf', '#2b5746', 2, 0.15], [3.2, 0.25, 0.75, 0.6, 0.75, '#a51f2b', '#f6efe0', 2, 0.5], [-0.65, 2.1, 0.6, 0.9, 0.6, '#c79a4a', '#7e1f2b', 0, 0.1], [2.15, 3.35, 0.5, 0.38, 0.5, '#2b5746', '#e0b85a', 3, 0.9]];
   // 留白：竖屏五盒，横屏六盒，树前面要看得见地毯
-  const keepG = portrait ? [0, 1, 3, 4, 8] : [0, 1, 2, 3, 4, 8];
+  const keepG = portrait ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 8];
+  // 小火车绕着外圈开，盒子的角不能伸到轨道上：伸出去的往树这边收一点
+  for (const q of G) { const [x, z, w, , d, , , , ry] = q, c = Math.cos(ry), s = Math.sin(ry), far = (k) => Math.max(...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => Math.hypot(x * k + a * w / 2 * c + b * d / 2 * s, z * k - a * w / 2 * s + b * d / 2 * c))); let k = 1; while (k > 0.7 && far(k) > R - 0.4) k -= 0.01; q[0] *= k; q[1] *= k; }
   for (const [x, z, w, hh, d, p, r, pat, ry] of G.filter((_, i) => keepG.includes(i))) { const b = gift(w, hh, d, p, r, pat, pat !== 1 || w < 1); b.position.set(x, FLOOR + 0.05, z); b.rotation.y = ry; g.add(b); }
-  for (const [x, y, z, w, p, r, ry] of [[-2.5, 0.99, 1.9, 0.62, '#2f4a78', '#f2e8d6', 0.9]]) { const b = gift(w, w * 0.7, w, p, r, 3); b.position.set(x, FLOOR + 0.05 + y, z); b.rotation.y = ry; g.add(b); }
-  { const orn = ['#a51f2b', '#d9ae4a', '#2f6a55', '#c9d2de']; for (const [x, z, i] of [[-0.5, 3.65, 0], [0.95, 3.6, 1], [-1.95, 3.55, 2], [3.45, 1.25, 1], [-3.55, 1.5, 3], [2.95, 2.75, 0]]) { const o = new THREE.Group(), b = sphere(0.17, std(orn[i], { metalness: 0.55, roughness: 0.18 }), 24), c = cyl(0.045, 0.045, 0.06, std('#e0c070', { metalness: 0.8, roughness: 0.3 }), 10); c.position.set(0.1, 0.14, 0); c.rotation.z = -0.6; o.add(b, c); o.position.set(x, FLOOR + 0.22, z); o.userData.keep = true; o.userData.tap = () => hop(o, 0.5, 0.45); g.add(o); } }
-  const sm = asset('cozy', 'snowman', { pos: portrait ? [3.9, FLOOR, -0.9] : [5.4, FLOOR, 0.2], rotY: -0.55, scale: portrait ? 0.62 : 0.8 }); sm.userData.tap = () => hop(sm, 0.4); g.add(sm);
+  for (const [x, y, z, w, p, r, ry] of [[G[0][0], 0.99, G[0][1], 0.62, '#2f4a78', '#f2e8d6', 0.9]]) { const b = gift(w, w * 0.7, w, p, r, 3); b.position.set(x, FLOOR + 0.05 + y, z); b.rotation.y = ry; g.add(b); }
+  { const orn = ['#a51f2b', '#d9ae4a', '#2f6a55', '#c9d2de']; for (const [x, z, i] of portrait ? [[-0.7, 4.5, 0], [1.1, 4.45, 1], [-2.3, 3.95, 2], [4.35, 1.6, 1], [-3.6, 3.0, 3], [3.35, 3.2, 0]] : [[-0.5, 3.65, 0], [0.95, 3.6, 1], [-1.8, 3.35, 2], [3.45, 1.25, 1], [-3.5, 1.45, 3], [2.8, 2.6, 0]]) { const o = new THREE.Group(), b = sphere(0.17, std(orn[i], { metalness: 0.55, roughness: 0.18 }), 24), c = cyl(0.045, 0.045, 0.06, std('#e0c070', { metalness: 0.8, roughness: 0.3 }), 10); c.position.set(0.1, 0.14, 0); c.rotation.z = -0.6; o.add(b, c); o.position.set(x, FLOOR + 0.22, z); o.userData.keep = true; o.userData.tap = () => hop(o, 0.5, 0.45); g.add(o); } }
+  const sm = asset('cozy', 'snowman', { pos: portrait ? [4.95, FLOOR, -1.3] : [5.8, FLOOR, 0.05], rotY: -0.55, scale: portrait ? 0.62 : 0.8 }); sm.userData.tap = () => hop(sm, 0.4); g.add(sm);
   // 茶几上：旋转木马八音盒、热可可、饼干
   const car = carousel(pb, portrait ? 0.72 : 0.85); car.position.copy(T).add(new THREE.Vector3(-0.1, 0, -0.3)); g.add(car);
   car.userData.tap = () => { if (car.userData.busy) return; car.userData.busy = true; const len = sfx.musicBox() || 6, spin = car.userData.spin, ry = spin.rotation.y; tween(len, (k) => { spin.rotation.y = ry + k * len * 1.2; spin.children.forEach((c, i) => { if (c.userData.bob) c.position.y = c.userData.bob + Math.sin(k * len * 4 + i) * 0.05; }); }, () => { car.userData.busy = false; }); };

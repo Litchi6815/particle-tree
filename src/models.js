@@ -90,7 +90,7 @@ const faced = (m) => { const [a, b, k] = FACE[m.name]; m.map = photoTex(a, [k, k
   if (m.name === 'citybrick') { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = vColor.rgb * diffuse * (0.42 + 1.1 * dot(texture2D(map, vMapUv).rgb, vec3(0.3, 0.5, 0.2)));').replace('#include <color_fragment>', ''); }; m.customProgramCacheKey = () => 'citybrick'; } };
 const packMats = new Map(), meshesOf = (src, name) => { const l = []; src.getObjectByName(name).traverse((o) => { if (o.isMesh) l.push(o); }); return l; };
 export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint = {}, tap = true, shadow = true, onLoad } = {}) {
-  const g = new THREE.Group(); g.position.set(...pos); g.rotation.y = rotY; g.scale.setScalar(scale); g.userData.keep = true; late.set(g, []);
+  const g = new THREE.Group(); g.position.set(...pos); g.rotation.y = rotY; g.scale.setScalar(scale); g.name = pack + '/' + name; g.userData.keep = true; late.set(g, []);
   loadGLB(pack + '/' + name).then((src) => {
     const list = meshesOf(src, name);
     for (const o of list) {
@@ -125,7 +125,7 @@ export function photoTex(file, repeat = [1, 1], { srgb = true } = {}) {
 
 // 成批摆放同一个物件（云、鸟、花、树）：fn(i, M, color) 填好每一件的矩阵和颜色。返回的组里 userData.each 可以每帧重摆
 export function scatter(pack, name, n, fn, { tint = {}, shadow = false, mat: tweak } = {}) {
-  const g = new THREE.Group(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), c = new THREE.Color(); g.userData.keep = true; g.userData.noTap = true; late.set(g, []);
+  const g = new THREE.Group(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), c = new THREE.Color(); g.name = pack + '/' + name; g.userData.keep = true; g.userData.noTap = true; late.set(g, []);
   loadGLB(pack + '/' + name).then((src) => {
     const list = meshesOf(src, name).map((o) => {
       const m = o.material.clone(); m.vertexColors = true; if (tint[o.material.name]) m.color.set(tint[o.material.name]); if (o.material.name.startsWith('leaf_')) leafMat(m); if (o.material.name === 'glassy') glassy(m); m.name = o.material.name; if (FACE[m.name]) faced(m); if (/grass|petal|paper$/.test(m.name)) m.side = THREE.DoubleSide; const plain = tweak?.(m, o.material.name) === 'plain'; if ((m.map || m.emissiveMap) && !o.geometry.attributes.uv) boxUV(o);

@@ -181,8 +181,20 @@ export function terrain({ r0 = 20, r1 = 120, a0 = -1.9, a1 = 1.9, na = 170, nr =
   for (let k = 0; k < n.count; k++) { const x = pos[k * 3], y = pos[k * 3 + 1], z = pos[k * 3 + 2]; q.set(col(y, 1 - Math.abs(n.getY(k)), Math.atan2(x, -z), Math.hypot(x, z), fbm(x * 0.35 + 90, z * 0.35, 3))); q.toArray(c, k * 3); }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   if (!mat) { const uv = new Float32Array(n.count * 2); for (let k = 0; k < n.count; k++) { uv[k * 2] = pos[k * 3] * 0.07; uv[k * 2 + 1] = (pos[k * 3 + 2] + pos[k * 3 + 1] * 0.8) * 0.07; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
-  const m = new THREE.Mesh(g, mat || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map: grain(), bumpMap: grain(), bumpScale: 5 })); m.userData.keep = true; m.frustumCulled = false; return m;
+  const m = new THREE.Mesh(g, mat || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map: grain(), bumpMap: grain(), bumpScale: 5 })); m.userData.keep = m.userData.ground = true; m.frustumCulled = false;
+  // 画出来的地面在 (x, z) 有多高：按同一套三角面插值，东西照着放就不会浮空或陷进去。不在这块地上返回 null
+  const ring = Array.from({ length: nr + 1 }, (_, j) => r0 + (r1 - r0) * Math.pow(j / nr, pow)), Y = (j, i) => pos[(j * W + i) * 3 + 1];
+  m.userData.y = (x, z) => {
+    const d = Math.hypot(x, z), s = (Math.atan2(x, -z) - a0) / (a1 - a0) * na; if (d < r0 || d > r1 || s < 0 || s > na) return null;
+    const j = Math.min(nr - 1, Math.floor(Math.pow((d - r0) / (r1 - r0), 1 / pow) * nr)), i = Math.min(na - 1, Math.floor(s)), v = Math.min(1, Math.max(0, (d - ring[j]) / (ring[j + 1] - ring[j]))), t = s - i;
+    return t + v <= 1 ? Y(j, i) + t * (Y(j, i + 1) - Y(j, i)) + v * (Y(j + 1, i) - Y(j, i)) : Y(j + 1, i + 1) + (1 - t) * (Y(j + 1, i) - Y(j + 1, i + 1)) + (1 - v) * (Y(j, i + 1) - Y(j + 1, i + 1));
+  };
+  return m;
 }
+// 房子压着的一块地最低有多高：按最低的一角放，斜坡上也不会有一边悬空。rx、rz 是半宽和半深
+export const lowest = (y, x, z, rx, rz = rx, ry = 0) => { let m = Infinity; const c = Math.cos(ry), s = Math.sin(ry); for (const a of [-1, -0.5, 0, 0.5, 1]) for (const b of [-1, -0.5, 0, 0.5, 1]) { const q = y(x + a * rx * c + b * rz * s, z - a * rx * s + b * rz * c); if (q !== null && q < m) m = q; } return m; };
+// 盖房子的地方先推平：spots = [x, z, 半径]，半径以内全平，往外慢慢接上原来的坡
+export const level = (h, spots) => { const l = spots.map(([x, z, r]) => [x, z, r, h(x, z)]); return (x, z) => { let y = h(x, z); for (const [px, pz, r, py] of l) { const k = sstep(r * 1.8, r, Math.hypot(x - px, z - pz)); if (k > 0) y = lerp(y, py, k); } return y; }; };
 export const mixC = (a, b, t) => C(a).lerp(C(b), Math.min(1, Math.max(0, t)));
 
 // ---------- 树木 ----------
