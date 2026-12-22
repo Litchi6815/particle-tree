@@ -79,8 +79,8 @@ def box(w, h, d, m, pos=(0, 0, 0), rot=(0, 0, 0), r=0.03, seg=2, cuts=0):
     return move(o, pos, rot)
 
 
-def lathe(profile, m, seg=32, pos=(0, 0, 0), rot=(0, 0, 0), smooth_angle=0.7, wob=None):
-    """profile=[(半径, 高)] 绕 y 轴转一圈"""
+def lathe(profile, m, seg=32, pos=(0, 0, 0), rot=(0, 0, 0), smooth_angle=0.7, wob=None, cap=True):
+    """profile=[(半径, 高)] 绕 y 轴转一圈；cap=False 两头不封口"""
     bm = bmesh.new(); rings = []
     for r, y in profile:
         if r < 1e-5: rings.append([bm.verts.new((0, y, 0))]); continue
@@ -92,7 +92,7 @@ def lathe(profile, m, seg=32, pos=(0, 0, 0), rot=(0, 0, 0), smooth_angle=0.7, wo
             u = list(dict.fromkeys(q))
             if len(u) > 2: bm.faces.new(u)
     for R in (rings[0], rings[-1]):
-        if len(R) > 2: bm.faces.new(R)
+        if cap and len(R) > 2: bm.faces.new(R)
     o = _obj(bm, m)
     mod(o, 'EDGE_SPLIT', split_angle=smooth_angle, use_edge_sharp=False)
     return move(o, pos, rot)

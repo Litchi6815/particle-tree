@@ -66,8 +66,8 @@ export function atmosphere(g, u, over = {}, { fog = 0.008, clouds = 0.8, stars =
         vec3 c = mix(cHor, cMid, smoothstep(-0.02, 0.2, h)); c = mix(c, cTop, smoothstep(0.12, 0.62, h));
         float s = max(dot(d, uDir), 0.0); c += cGlow * uGlowK * (0.5 * pow(s, 6.0) + 0.55 * pow(s, 60.0));
         if (uCloud > 0.01 && h > 0.0) {      // 慢慢飘的积云，云顶受光、云底带天色
-          vec4 t = texture2D(map, vec2(atan(d.x, -d.z) / 6.2832 + 0.5 + uTime * 0.00025, clamp((asin(h) - 0.05) / 0.95, 0.0, 1.0)));
-          float m = t.r * smoothstep(0.05, 0.16, h) * smoothstep(1.0, 0.8, asin(h)), top = max(max(cHor.r, cHor.g), cHor.b);
+          float el = asin(min(h, 1.0)); vec4 t = texture2D(map, vec2(atan(d.x, -d.z) / 6.2832 + 0.5 + uTime * 0.00025, clamp((el - 0.05) / 0.95, 0.0, 1.0)));
+          float m = t.r * smoothstep(0.05, 0.16, h) * smoothstep(1.0, 0.8, el), top = max(max(cHor.r, cHor.g), cHor.b);
           vec3 lit = mix(mix(cMid, cHor, 0.6) * 0.96, mix(cHor, vec3(top), 0.6) * 1.12 + cGlow * uGlowK * 0.1, t.g);
           c = mix(c, lit, m * uCloud); }
         float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;   // 消除色带的固定抖动，不随时间变

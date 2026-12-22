@@ -49,6 +49,12 @@ const fuzzy = (m, k) => {
   m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n  { float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2); reflectedLight.directDiffuse *= 1.0 + ${k.toFixed(2)} * rim; reflectedLight.indirectDiffuse *= 1.0 + ${(k * 1.4).toFixed(2)} * rim; }`); };
   m.customProgramCacheKey = () => 'fuzz' + k; return m;
 };
+// 白纸、照片、雪人：离灯再近、太阳再晒也只亮到“纸白”，不会被辉光糊成一片
+export function papery(m, top = 0.66) {
+  const a = top * 0.6, b = top - a, f = (v) => v.toFixed(3);
+  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ float v = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (v > ${f(a)}) outgoingLight *= (${f(a)} + ${f(b)} * (1.0 - exp((${f(a)} - v) / ${f(b)}))) / v; }\n#include <opaque_fragment>`); };
+  m.customProgramCacheKey = () => 'paper' + top; return m;
+}
 // 没带贴图坐标：按朝向从三个方向投影
 function boxUV(o) {
   const geo = o.geometry, p = geo.attributes.position, n = geo.attributes.normal, uv = new Float32Array(p.count * 2), v = new THREE.Vector3(), w = new THREE.Vector3();
@@ -56,7 +62,7 @@ function boxUV(o) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
 // 布和毛：边缘有一圈绒光，布还有细细的织纹
-const SOFT = { cloth: [0.9, 0.3], fur: [1.4, 0.22], fur2: [1.2, 0.2], yarn: [0.9, 0], trim: [0.9, 0], scarf: [0.9, 0], hat: [0.9, 0], felt: [0.8, 0] };
+const SOFT = { cloth: [0.9, 0.3], plaid: [0.9, 0.3], fur: [1.4, 0.22], fur2: [1.2, 0.2], yarn: [0.9, 0], trim: [0.9, 0], scarf: [0.9, 0], hat: [0.9, 0], felt: [0.8, 0] };
 // Blender 里建的模型（tools/blender/*.py → vendor/room/<包名>/<物件>.glb）。颜色、粗糙度、接触阴影都在文件里；
 // tint 按材质名换颜色。同一种材质全场共用一份，不多占显存。先返回空的组，模型到了再填进去
 // 枝叶：贴 leaves.webp 的小叶片。背面也按朝外受光；wind 让叶子在风里轻轻晃（越高晃得越多）
@@ -89,7 +95,7 @@ export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint =
     const list = meshesOf(src, name);
     for (const o of list) {
       const mn = o.material.name, col = tint[mn], key = pack + mn + (col || '');
-      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (mn.startsWith('leaf_')) leafMat(m); if (mn === 'glassy') glassy(m); if (FACE[mn]) faced(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
+      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (mn.startsWith('leaf_')) leafMat(m); if (mn === 'glassy') glassy(m); if (mn === 'card') papery(m); if (name === 'snowman' && mn === 'snow') papery(m, 0.8); if (FACE[mn]) faced(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
       if ((SOFT[mn]?.[1] || FACE[mn]) && !o.geometry.attributes.uv) boxUV(o);
       const m = new THREE.Mesh(o.geometry, packMats.get(key)); m.userData.shared = true; o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
       m.castShadow = shadow; m.receiveShadow = true; g.add(m);

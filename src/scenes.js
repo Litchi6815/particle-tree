@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { C } from './scenekit.js';
 import { buildChalet } from './chalet.js';
 import * as P from './places.js';
+import { wiggle } from './interact.js';
 
 // 主题 → [名字, 怎么搭]
 const PLACES = {
@@ -62,13 +63,12 @@ export class SceneSet {
       if (o.geometry && !o.userData.sculpt) o.geometry.dispose();
     });
   }
-  // 屋里、院子里摆照片的位置（相框、画架、屏风、宫灯、展示栏）：填上真的照片。list = [{ map, tap }]
+  // 场景里的照片位置（拍立得、明信片、相册、墙上的小相框）：填上真的照片，不够的格子画小涂鸦。list = [{ map, tap }]
   setPhotos(list) {
     this.photos = list;
-    (this.current?.userData.slots || []).forEach(({ o, pic }, i) => {
-      const p = list[i]; o.visible = !!p; if (!p) return;
-      pic.material.map = p.map; pic.material.color.set('#ffffff'); pic.material.needsUpdate = true;
-      o.userData.tap = p.tap;
+    (this.current?.userData.slots || []).forEach(({ o, pic, spare }, i) => {
+      const p = list[i], m = pic.material; m.map = m.emissiveMap = p ? p.map : spare; m.needsUpdate = true;
+      o.userData.tap = p ? p.tap : () => wiggle(o, 0.12);
     });
   }
   // 点壁炉：灭火 / 点火；点火车：停 / 开。返回操作后的状态（true = 着了 / 开了）

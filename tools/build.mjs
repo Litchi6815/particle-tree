@@ -30,7 +30,7 @@ function bundle(file) {
     exported.push(id);
     return `${kind} ${id}`;
   });
-  const head = imports.map(([what, from]) => `const ${what.replace(/\s+as\s+/g, ': ')} = ${bundle(from)};`).join('\n');
+  const head = imports.map(([what, from]) => `const ${what.startsWith('* as ') ? what.slice(5) : what.replace(/\s+as\s+/g, ': ')} = ${bundle(from)};`).join('\n');
   chunks.push(`const ${name} = (() => {\n${head}\n${src}\nreturn { ${exported.join(', ')} };\n})();`);
   done.set(file, name);
   return name;

@@ -19,7 +19,7 @@ SRC = pathlib.Path(os.environ.get('FONT_SRC', '/tmp/fonts'))
 OUT = ROOT / 'src' / 'fonts'
 OUT.mkdir(parents=True, exist_ok=True)
 
-PAGE = ['page.html', 'themes.js', 'calendar.js', 'main.js', 'photos.js', 'memories.js', 'scenes.js', 'props.js', 'greeting.js', 'ceremony.js', 'journal.js', 'film.js', 'postcard.js']
+PAGE = ['page.html', 'themes.js', 'calendar.js', 'main.js', 'photos.js', 'frames.js', 'memories.js', 'scenes.js', 'props.js', 'greeting.js', 'ceremony.js', 'journal.js', 'film.js', 'postcard.js']
 def page_chars(files=PAGE):
     text = ''
     for f in files:
@@ -48,8 +48,8 @@ noto = SRC / 'expo-google-fonts-noto-serif-sc-0.4.4/package'
 corm = SRC / 'expo-google-fonts-cormorant-garamond-0.4.1/package'
 # 页面上的正文和按钮：霞鹜文楷
 make(SRC / 'LXGWWenKai-Regular.ttf', OUT / 'kai-400.woff2', chars)
-# 思源宋体粗体只用来画粒子字、春联、福字这些
-make(noto / '700Bold/NotoSerifSC_700Bold.ttf', OUT / 'serif-700.woff2', page_chars(['themes.js', 'calendar.js', 'props.js', 'greeting.js', 'photos.js', 'scenes.js']))
+# 思源宋体粗体只用来画粒子字、春联、福字、场景里的牌子这些
+make(noto / '700Bold/NotoSerifSC_700Bold.ttf', OUT / 'serif-700.woff2', page_chars(['themes.js', 'calendar.js', 'props.js', 'greeting.js', 'photos.js', 'scenes.js', 'places.js', 'memo.js']))
 # 手写体只用在大标题上，只收这些字（手写字笔画多，整页的字都收会大一倍）
 def hand_chars():
     themes = (ROOT / 'src' / 'themes.js').read_text('utf-8')
