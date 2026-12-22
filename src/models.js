@@ -97,6 +97,7 @@ export function leafMat(m) {
 const late = new WeakMap();
 export function follow(src, copy) { if (late.has(src)) late.get(src).push(copy); }
 const arrive = (g) => { for (const c of late.get(g) || []) for (const o of g.children) { const k = o.clone(); k.castShadow = false; k.userData.shared = true; c.add(k); } late.delete(g); };
+const glassy = (m) => { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; m.side = THREE.DoubleSide; };
 const packMats = new Map(), meshesOf = (src, name) => { const l = []; src.getObjectByName(name).traverse((o) => { if (o.isMesh) l.push(o); }); return l; };
 export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint = {}, tap = true, shadow = true, onLoad } = {}) {
   const g = new THREE.Group(); g.position.set(...pos); g.rotation.y = rotY; g.scale.setScalar(scale); g.userData.keep = true; late.set(g, []);
@@ -104,7 +105,7 @@ export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint =
     const list = meshesOf(src, name);
     for (const o of list) {
       const mn = o.material.name, col = tint[mn], key = pack + mn + (col || '');
-      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (mn.startsWith('leaf_')) leafMat(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
+      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (mn.startsWith('leaf_')) leafMat(m); if (mn === 'glassy') glassy(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
       if (SOFT[mn]?.[1] && !o.geometry.attributes.uv) boxUV(o);
       const m = new THREE.Mesh(o.geometry, packMats.get(key)); m.userData.shared = true; o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
       m.castShadow = shadow; m.receiveShadow = true; g.add(m);
@@ -137,7 +138,7 @@ export function scatter(pack, name, n, fn, { tint = {}, shadow = false, mat: twe
   const g = new THREE.Group(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), c = new THREE.Color(); g.userData.keep = true; g.userData.noTap = true; late.set(g, []);
   loadGLB(pack).then((src) => {
     const list = meshesOf(src, name).map((o) => {
-      const m = o.material.clone(); m.vertexColors = true; if (tint[o.material.name]) m.color.set(tint[o.material.name]); if (o.material.name.startsWith('leaf_')) leafMat(m); tweak?.(m, o.material.name);
+      const m = o.material.clone(); m.vertexColors = true; if (tint[o.material.name]) m.color.set(tint[o.material.name]); if (o.material.name.startsWith('leaf_')) leafMat(m); if (o.material.name === 'glassy') glassy(m); tweak?.(m, o.material.name); if ((m.map || m.emissiveMap) && !o.geometry.attributes.uv) boxUV(o);
       const im = new THREE.InstancedMesh(o.geometry, m, n); im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.userData.keep = true; im.userData.base = o.matrixWorld.clone(); g.add(im); return im;
     });
     g.userData.each = (f = fn, colors = false) => { for (let i = 0; i < n; i++) { M.identity(); c.set('#ffffff'); f(i, M, c); for (const im of list) { im.setMatrixAt(i, W.multiplyMatrices(M, im.userData.base)); if (colors) im.setColorAt(i, c); } } for (const im of list) { im.instanceMatrix.needsUpdate = true; if (colors) im.instanceColor.needsUpdate = true; } };
