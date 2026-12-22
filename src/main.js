@@ -199,6 +199,14 @@ composer.renderTarget1.samples = composer.renderTarget2.samples = 4;
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.7, 0.4, 0.18);
 composer.addPass(bloom);
+// 保险：万一哪个像素算出无效值或大得离谱，辉光的模糊会把它摊成整屏的白或黑（夏日的灯塔光柱出过这个问题）。
+// 取亮部之前先把无效的去掉、把过亮的压到 12（各场景正常的灯和火都在 8 以内）
+{
+  const m = bloom.materialHighPassFilter, line = 'float v = luminance( texel.xyz );';
+  if (m.fragmentShader.includes(line)) m.fragmentShader = m.fragmentShader.replace(line, `if (any(isnan(texel)) || any(isinf(texel))) texel = vec4(0.0);
+    texel = clamp(texel, 0.0, 12.0); ${line}`);
+  else console.warn('辉光的着色器变了，去掉无效像素的保险没有装上');
+}
 const photoPass = new RenderPass(photoScene, camera);
 photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的

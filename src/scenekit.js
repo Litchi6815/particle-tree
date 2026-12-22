@@ -20,7 +20,7 @@ const envVert = /* glsl */`
     vec3 p = position;
     float a = 1.0, s = aSize, t = uTime;
     vec3 col = aColor;
-    if (aKind == 1.0) { a = 0.55 + 0.45 * pow(0.5 + 0.5 * sin(t * (0.8 + aSeed * 1.4) + aSeed * 70.0), 2.0); }
+    if (aKind == 1.0) { float q = 0.5 + 0.5 * sin(t * (0.8 + aSeed * 1.4) + aSeed * 70.0); a = 0.55 + 0.45 * q * q; }
     else if (aKind == 2.0) {
       float life = fract(t * (1.1 + aSeed * 0.9) + aSeed * 13.0);
       p.y += life * (0.35 + aSeed * 0.9);

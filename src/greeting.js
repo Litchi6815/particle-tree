@@ -204,7 +204,7 @@ export class Greeting {
           float h = halo.r * wrote(halo.g) * (1.0 - smoothstep(uHold, uHold + 0.9, uT));
           // 刚写到的地方亮一下，写完后有一道柔光慢慢扫过
           float fresh = 1.0 - smoothstep(0.0, 0.7, uT - uAt - ink.g * uSpan), done = uT - uAt - uSpan - 0.5;
-          float sheen = exp(-pow((vUv.x + vUv.y * 0.25 - done * 0.6) * 9.0, 2.0)) * step(0.0, done);
+          float sw = (vUv.x + vUv.y * 0.25 - done * 0.6) * 9.0, sheen = exp(-sw * sw) * step(0.0, done);
           vec3 base = mix(vec3(1.0, 0.975, 0.92), uTint, smoothstep(0.3, 0.85, ink.b) * 0.75);
           base = mix(base, vec3(1.0), clamp(fresh + sheen * 0.8, 0.0, 1.0));
           // 外圈先压一层暗，亮背景上也有对比；再加一点同色的暖光
