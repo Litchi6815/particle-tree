@@ -3,15 +3,16 @@
 import * as THREE from 'three';
 import { C } from './scenekit.js';
 import * as P from './places.js';
+import * as V from './vistas.js';
 import { wiggle } from './interact.js';
 import { setLook, look } from './anime.js';
 
 // 主题 → [名字, 怎么搭]
 const PLACES = {
-  shengdan: ['雪坡黄昏', P.shengdan], yuandan: ['江边天台', P.yuandan], chunjie: ['古镇雪夜', P.chunjie], yuanxiao: ['水乡灯会', P.yuanxiao],
-  qingming: ['江南烟雨', P.qingming], duanwu: ['青山龙舟', P.duanwu], qixi: ['银河鹊桥', P.qixi], zhongqiu: ['湖心赏月', P.zhongqiu],
-  guoqing: ['秋山长城', P.guoqing], chongyang: ['登高云海', P.chongyang], dongzhi: ['雪天农家', P.dongzhi],
-  spring: ['樱花谷', P.spring], summer: ['海边夏夜', P.summer], autumn: ['金色林湖', P.autumn], winter: ['雪谷木屋', P.winter],
+  shengdan: ['雪坡黄昏', P.shengdan], yuandan: ['屋顶日出', V.yuandan], chunjie: ['雪夜山城', V.chunjie], yuanxiao: ['鱼灯夜游', V.yuanxiao],
+  qingming: ['雨后梯田', V.qingming], duanwu: ['青江龙影', V.duanwu], qixi: ['星海小站', V.qixi], zhongqiu: ['芒草望月', V.zhongqiu],
+  guoqing: ['长城气球节', V.guoqing], chongyang: ['孤峰云海', V.chongyang], dongzhi: ['冬夜小城', V.dongzhi],
+  spring: ['蓝花坡', V.spring], summer: ['海边道口', V.summer], autumn: ['枫林光影', V.autumn], winter: ['极光冰湖', V.winter],
 };
 export const placeName = (id) => (PLACES[id] || PLACES.shengdan)[0];
 

@@ -98,7 +98,7 @@ export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint =
   loadGLB(pack + '/' + name).then((src) => {
     const list = meshesOf(src, name);
     for (const o of list) {
-      const mn = o.material.name, col = tint[mn], twig = pack === 'flora' && mn === 'bark' && TWIG[name], key = pack + mn + (col || '') + (twig || '');
+      const mn = o.material.name, col = tint[mn], twig = pack === 'flora' && mn === 'bark' && !col && TWIG[name], key = pack + mn + (col || '') + (twig || '');
       if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (twig) twigs(m, twig); if (mn.startsWith('leaf_')) leafMat(m); if (mn === 'glassy') glassy(m); if (mn === 'card') papery(m); if (name === 'snowman' && mn === 'snow') papery(m, 0.8); if (FACE[mn]) faced(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
       if ((SOFT[mn]?.[1] || FACE[mn]) && !o.geometry.attributes.uv) boxUV(o);
       const m = new THREE.Mesh(o.geometry, packMats.get(key)); m.userData.shared = true; o.matrixWorld.decompose(m.position, m.quaternion, m.scale);

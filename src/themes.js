@@ -105,7 +105,7 @@ const FESTIVALS = {
     bg: '#060a1a', leaf: ['#7a5a14', '#ffd36b', '#fff2c4'], accent: ['#fff2c4'], accentRate: 0.12,
     garland: { colors: ['#fff2c4', '#ffe08a'], turns: 4, rate: 0.06 },
     lights: ['#ffcf5a', '#ff9a3c', '#fff4d6'],
-    topper: { kind: 'moon', color: '#fff1c4' },
+    topper: { kind: 'star', color: '#fff1c4' },
     fall: { kind: 'osmanthus', colors: ['#ffcf4a', '#fff0a0'], count: 700, speed: 0.3 },
     extras: ['moon', 'skylanterns'],
   },
