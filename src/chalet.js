@@ -7,8 +7,8 @@ import { photoTex, asset, woods as makeWoods, ONLINE } from './models.js';
 import { tween, ease, sfx, hop, makeTappable } from './interact.js';
 import { atmosphere, terrain, forest, pineGeo, ridged, fbm, noise, sstep, lerp, mixC, seeded, drift, glows, flames, aurora, moonDisc, vcMat, mergeGeos } from './world.js';
 import { bookshelf, lampShade, floorLamp, train, bookStack, floorLantern, blob, edge } from './furniture.js';
-import { wallFrame, standFrame } from './memo.js';
-import { gift, garland, catenary, stringLights, candle, carousel, mug, steam } from './props.js';
+import { wallFrame } from './memo.js';
+import { gift, garland, catenary, stringLights, carousel, mug, steam } from './props.js';
 
 // 贴图坐标按真实尺寸来：木板、石头在大小不同的墙上比例一致
 export function worldUV(mesh, k, rot = 0) {
@@ -183,7 +183,6 @@ export function buildChalet(u, small, portrait) {
   [['#a51f2b', '#cfc6b6'], ['#2f5d4b', '#cfc6b6'], ['#cfc1aa', '#a51f2b'], ['#a51f2b', '#cfc6b6']].forEach(([a, b], i, arr) => { const s = new THREE.Group(); s.position.set((i - (arr.length - 1) / 2) * 0.72, FH - 0.24, SZ + 0.08); s.rotation.set(0, 0.12, (i % 2 - 0.5) * 0.08); const o = { noTap: true }; const x = asset('cozy', 'stocking', { tint: { yarn: a, trim: b }, tap: false }); Object.assign(x.userData, o); s.add(x); s.userData.keep = true; s.userData.tap = (ctx, p) => { if (s.userData.busy) return; s.userData.busy = true; sfx.tap(1, 'swing'); const z0 = s.rotation.z; ctx.burst.emit(p, 26, '#ffe2a0', 1.4, 1); tween(1.5, (k) => { s.rotation.z = z0 + Math.sin(k * 16) * 0.2 * (1 - k); }, () => { s.rotation.z = z0; s.userData.busy = false; }); }; mg.add(s); });
   // 拱窗正中挂一只大花环
   { const w = new THREE.Group(), wp = [], X = WX - HX; for (let i = 0; i <= 24; i++) { const a = i / 24 * 6.2832; wp.push(new THREE.Vector3(Math.cos(a) * 0.78, Math.sin(a) * 0.78, 0)); } for (let k = 0; k < 2; k++) garland(w, mpb0(mpb, w, [X, 5.3, 0.3]), wp, warm); w.add(asset('treats', 'bow', { pos: [0, -0.78, 0.26], scale: 1.05, tint: { satin: '#b3202c' }, tap: false })); w.position.set(X, 5.3, 0.3); mg.add(w); w.userData.keep = false; }
-  for (const [x, hh] of [[-2.25, 0.75], [-1.9, 0.5], [2.25, 0.85], [1.9, 0.55]]) mg.add(candle(mpb, x, FH + 0.02, 0.42, hh));
   h.add(mpb.build(envUniforms(u)));
   // 灯串沿着顶角线，一段一段垂下来
   const lights = new THREE.Group(); g.add(lights); lights.userData.noTap = true;
@@ -202,11 +201,13 @@ export function buildChalet(u, small, portrait) {
   g.add(asset('cozy', 'cookies', { pos: [T.x + 0.45, T.y, T.z + 0.42], rotY: 0.2, scale: 1.05 }));
   {    for (const [x, z, c] of [[-0.6, 0.45, '#a33038'], [-0.25, 0.68, '#e9dfcf']]) { const m = asset('cozy', 'mug', { tint: { glaze: c }, scale: 1.15 }); m.position.set(T.x + x, T.y, T.z + z); m.rotation.y = x * 4; g.add(m); steam(pb, T.x + x, T.y + 0.4, T.z + z, 10); } }
 
-  // ---------- 你们的照片：壁炉上方一组相框，炉台上两只立式相框，书柜和钢琴上方也挂着 ----------
-  const slots = [], fr = (x, y, w, t) => wallFrame(slots, g, x, FLOOR + y, WZ + 0.06, w, 0, t);
-  fr(MX, 6.75, 1.75, '#8a5a34'); fr(MX - 1.75, 7.25, 0.88, '#5a3a26'); fr(MX + 1.75, 7.25, 0.88, '#5a3a26'); fr(MX - 1.75, 6.0, 0.88, '#a8783c'); fr(MX + 1.75, 6.0, 0.88, '#a8783c');
-  standFrame(slots, h, -0.95, FH + 0.01, 0.45, 0.16, 0.62, '#4a2c1e'); standFrame(slots, h, 1.0, FH + 0.01, 0.45, -0.2, 0.56, '#a8783c');
-  fr(PX - 0.75, 5.0, 1.15, '#8a5a34'); fr(PX + 0.85, 5.1, 0.95, '#5a3a26');
+  // ---------- 墙上：壁炉上方一幅雪山小屋的油画，两边是你们的照片，钢琴上方也有一小片。炉台上是一座小小的圣诞村 ----------
+  const slots = [], fr = (x, y, w, t) => wallFrame(slots, g, x, FLOOR + y, WZ + 0.06, w, t);
+  fr(MX - 1.92, 7.28, 0.86, '#8a5a34'); fr(MX + 1.92, 7.2, 0.94, '#c89a4a'); fr(MX + 1.9, 6.02, 0.8, '#5a3a26'); fr(MX - 1.88, 6.04, 0.98, '#d8ccb4');
+  { const oil = asset('snap', 'oilframe', { pos: [MX, FLOOR + 6.62, WZ + 0.05], shadow: false }); const m = new THREE.Mesh(new THREE.PlaneGeometry(1.98, 1.28), std('#ffffff', { map: photoTex('painting.jpg'), roughness: 0.62 })); m.position.z = 0.05; m.userData.noShadow = true; oil.add(m); g.add(oil); }
+  h.add(asset('snap', 'village', { pos: [0, FH + 0.01, 0.42], scale: 0.92, tap: false }), asset('snap', 'brushtrees', { pos: [-2.02, FH + 0.02, 0.4], rotY: 0.2, scale: 1.12, tap: false }));
+  { const b = asset('snap', 'snowglobe', { pos: [2.02, FH + 0.02, 0.4], rotY: -0.25, scale: 1.0 }); b.userData.keep = true; b.userData.tap = (ctx, p) => { sfx.chime(); hop(b, 0.16); ctx.burst.emit(p, 40, '#ffffff', 0.9, 1); }; h.add(b); }
+  fr(PX - 1.0, 5.2, 0.96, '#8a5a34'); fr(PX + 0.02, 5.42, 0.8, '#d8ccb4'); fr(PX + 0.98, 5.14, 0.92, '#5a3a26'); fr(PX - 0.02, 4.5, 0.74, '#c89a4a');
 
   // ---------- 灯光 ----------
   const hp = new THREE.Vector3(0, 1.7, 2.5).applyAxisAngle(new THREE.Vector3(0, 1, 0), HR).add(new THREE.Vector3(HX, FLOOR, HZ));
