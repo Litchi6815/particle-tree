@@ -76,6 +76,26 @@ export function sculpt(name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint = '#ff
   return g;
 }
 
+// Blender 里建的模型（tools/blender/*.py → vendor/room/<包名>.glb）。颜色、粗糙度、接触阴影都在文件里；
+// tint 按材质名换颜色。同一种材质全场共用一份，不多占显存。先返回空的组，模型到了再填进去
+const packMats = new Map();
+export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint = {}, tap = true, shadow = true, onLoad } = {}) {
+  const g = new THREE.Group(); g.position.set(...pos); g.rotation.y = rotY; g.scale.setScalar(scale); g.userData.keep = true;
+  loadGLB(pack).then((src) => {
+    const node = src.getObjectByName(name), list = node.isMesh ? [node] : node.children;
+    for (const o of list) {
+      const mn = o.material.name, col = tint[mn], key = pack + mn + (col || '');
+      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; packMats.set(key, m); }
+      const m = new THREE.Mesh(o.geometry, packMats.get(key)); m.userData.shared = true; o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
+      m.castShadow = shadow; m.receiveShadow = true; g.add(m);
+    }
+    let owned = !tap || g.userData.noTap; for (let p = g; p; p = p.parent) if (p.userData.tap || p.userData.noTap) owned = true;
+    if (!owned) makeTappable(g, FLOOR);
+    onLoad?.(g);
+  }).catch(() => {});
+  return g;
+}
+
 // 照片贴图（木地板、砖、油画等）。离线打开时返回 null，调用方用画布贴图代替
 const texCache = new Map();
 const tl = new THREE.TextureLoader();

@@ -3,6 +3,7 @@
 // 发光小点在屏幕上至少两个像素大。以前窗外像屏幕故障一样闪，就是一像素大的硬边亮点在跳。
 import * as THREE from 'three';
 import { FLOOR, C } from './scenekit.js';
+import { photoTex } from './models.js';
 
 // ---------- 随机和噪声 ----------
 export function seeded(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
@@ -267,7 +268,7 @@ export function flames(u, w, h, fade) {
         float x = (p.x - 0.5) * 2.0 + (n - 0.5) * 0.9 * p.y; float tongues = 0.62 + 0.38 * texture2D(map, vec2(p.x * 0.35 + vS * 0.3, uTime * 0.09)).g * 1.6;
         float body = (1.0 - p.y / tongues) * 1.25 - abs(x) * abs(x) * 1.15 + (n * 0.75 + m * 0.45 - 0.68) * (0.4 + p.y * 1.5);
         float a = smoothstep(0.06, 0.62, body) * smoothstep(0.0, 0.06, p.y); vec3 c = mix(vec3(0.95, 0.16, 0.02), vec3(1.0, 0.52, 0.10), smoothstep(0.1, 0.55, body)); c = mix(c, vec3(1.0, 0.86, 0.45), smoothstep(0.5, 1.05, body));
-        gl_FragColor = vec4(c * a * 0.72 * uK * (1.0 - uProg * 0.5), 1.0); }` });
+        gl_FragColor = vec4(c * a * 0.5 * uK * (1.0 - uProg * 0.5), 1.0); }` });
   for (const [x, z, s, ry] of [[0, 0, 1, 0], [-w * 0.2, 0.16, 0.72, 0.35], [w * 0.22, 0.1, 0.78, -0.35]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w * s, h * s), mat); m.position.set(x, h * s / 2, z); m.rotation.y = ry; m.renderOrder = 3; g.add(m); }
   g.userData.keep = true; g.traverse((o) => { o.userData.keep = true; }); return g;
 }
@@ -331,21 +332,35 @@ export function skyLanterns(u, n, { center = [0, 14, -46], box = [80, 40, 50], s
 }
 
 // 树芯：发光粒子里面藏一棵深色的实心树，树不再是透明的，窗棂、远山不会从树里透出来
+// 一枝松针：一根微微下垂的小枝，两侧和上面长满针叶（朝 +x）
+export function sprigGeo() {
+  const s = [], tri = (ax, ay, az, bx, by, bz, w) => { const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, px = -dz / l * w, pz = dx / l * w; s.push(ax - px, ay, az - pz, ax + px, ay, az + pz, bx, by, bz); };
+  for (let i = 0; i < 13; i++) { const x = i / 13, y = -0.24 * x * x, L = 0.36 * (1 - x * 0.55); for (const e of [-1, 1]) tri(x, y, 0, x + 0.22, y + 0.02 + (i % 2) * 0.07, e * L, 0.028); if (i % 2) tri(x, y, 0, x + 0.24, y + 0.2, 0.03, 0.024); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(s, 3)); g.computeVertexNormals(); return g;
+}
+// 冷杉枝：Blender 里一根根松针长出来的枝子（tools/blender/fir.py），贴在顺着主梗弯下去的小叶片上。
+// 离线直接双击打开时读不到贴图，退回纯几何的 sprigGeo
+export function firBranch(rough = 0.8) {
+  const map = photoTex('fir.webp'); if (!map) return { geo: sprigGeo(), mat: null };
+  const geo = new THREE.PlaneGeometry(1.04, 0.78, 4, 2).rotateX(-Math.PI / 2).translate(0.5, 0, 0), p = geo.attributes.position, nn = geo.attributes.normal;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, -0.24 * x * x - Math.abs(z) * 0.3 + 0.03); const v = new THREE.Vector3(0.45, 1, z * 0.9).normalize(); nn.setXYZ(i, v.x, v.y, v.z); }
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: rough, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true });
+  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };   // 背面也按朝外受光，不会出现黑片
+  return { geo, mat };
+}
 export function treeCore(envelope, H, BASE) {
   const pos = [], idx = [], N = 84, M = 72, r = seeded(9), ph = Array.from({ length: 8 }, () => r() * 6.28);
   for (let j = 0; j <= N; j++) { const t = j / N, tier = Math.min(6, Math.floor(t * 7)); for (let i = 0; i <= M; i++) { const a = i / M * 6.2832, R = envelope(Math.min(0.999, t)) * (0.58 + 0.06 * Math.sin(a * 9 + ph[tier]) + 0.05 * Math.sin(a * 17 + ph[tier + 1])); pos.push(Math.cos(a) * R, BASE + 0.12 + t * H * 0.97, Math.sin(a) * R); } }
   const W = M + 1; for (let j = 0; j < N; j++) for (let i = 0; i < M; i++) { const p = j * W + i; idx.push(p, p + W, p + 1, p + 1, p + W, p + W + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#10281a', roughness: 1, transparent: true })); m.castShadow = true; m.renderOrder = -1.5;
-  // 一枝枝松针：每枝是一根微微下垂的小枝，两侧和上面长满针叶
-  const s = [], tri = (ax, ay, az, bx, by, bz, w) => { const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, px = -dz / l * w, pz = dx / l * w; s.push(ax - px, ay, az - pz, ax + px, ay, az + pz, bx, by, bz); };
-  for (let i = 0; i < 13; i++) { const x = i / 13, y = -0.24 * x * x, L = 0.36 * (1 - x * 0.55); for (const e of [-1, 1]) tri(x, y, 0, x + 0.22, y + 0.02 + (i % 2) * 0.07, e * L, 0.028); if (i % 2) tri(x, y, 0, x + 0.24, y + 0.2, 0.03, 0.024); }
-  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(s, 3)); bg.computeVertexNormals();
-  const n = 2300, im = new THREE.InstancedMesh(bg, m.material, n), M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
+  // 一枝枝松针铺满表面
+  const { geo: bg, mat: fm } = firBranch(), big = fm ? 1.42 : 1; if (fm) fm.transparent = true;
+  const n = fm ? 1900 : 2300, im = new THREE.InstancedMesh(bg, fm || m.material, n), M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
   for (let i = 0; i < n; i++) {
-    const t = 1 - Math.pow(1 - r() * 0.985, 0.62), a = i * 2.39996 + r() * 0.5, R = envelope(Math.min(0.97, t)), L = (0.3 + R * 0.15) * (0.8 + r() * 0.4);
+    const t = 1 - Math.pow(1 - r() * 0.985, 0.62), a = i * 2.39996 + r() * 0.5, R = envelope(Math.min(0.97, t)), L = (0.3 + R * 0.15) * (0.8 + r() * 0.4) * big;
     v.set(Math.cos(a) * Math.max(0.02, R * 0.96 - L), BASE + 0.16 + t * H * 0.97, Math.sin(a) * Math.max(0.02, R * 0.96 - L));
-    m.updateMatrix(); q.setFromEuler(e.set((r() - 0.5) * 0.7, -a + (r() - 0.5) * 0.5, -0.12 - r() * 0.3 + t * 0.5)); im.setMatrixAt(i, M4.compose(v, q, sc.setScalar(L))); im.setColorAt(i, c.setScalar(0.9 + r() * 1.5));
+    m.updateMatrix(); q.setFromEuler(e.set((r() - 0.5) * 0.7, -a + (r() - 0.5) * 0.5, -0.12 - r() * 0.3 + t * 0.5)); im.setMatrixAt(i, M4.compose(v, q, sc.setScalar(L))); im.setColorAt(i, c.setScalar(fm ? 0.62 + r() * 0.5 : 0.9 + r() * 1.5));
   }
   m.material.side = THREE.DoubleSide; im.castShadow = true; im.frustumCulled = false; im.renderOrder = -1.4; m.add(im); return m;
 }

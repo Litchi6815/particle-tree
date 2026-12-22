@@ -203,7 +203,7 @@ export function qingming(u, small, portrait) {
   const T = S.table(S.p(-3.0, -4.6), S.p(4.4, 4.6), 0.95, 0.8, '#7a5a42'); tea(S, T, '#cfe0d6'); S.on(plate(0.34, '#e8ece4'), T, -0.45, 0.02, -0.1); for (let i = 0; i < 6; i++) { const q = sphere(0.12, std('#5f8a3c', { roughness: 0.35 }), 16); q.scale.y = 0.75; S.on(q, T, -0.45 + (i < 5 ? Math.cos(i * 1.257) * 0.17 : 0), i < 5 ? 0.12 : 0.26, -0.1 + (i < 5 ? Math.sin(i * 1.257) * 0.17 : 0)); }
   S.photos([S.p(-4.2, -7.2), 4.6, S.p(-3.8, -3.4)], [S.p(4.6, 8.8), 4.6, S.p(-5.1, -4.4)], S.p(4, 6), 0.82, 0.6);
   S.far(rain(u, small ? 700 : 1500, {})); S.light('warm', '#ffcf9a', 6, 12, S.p(-2, -4), 2.6, 4, 1.5);
-  return S.end({ expo: [1.12, 0.92], treeI: 8 });
+  return S.end({ expo: [1.22, 0.92], treeI: 8 });
 }
 
 // ========== 端午：青山绿水赛龙舟 ==========
@@ -230,7 +230,7 @@ export function duanwu(u, small, portrait) {
   const T = S.table(S.p(3.1, 5.6), S.p(3.4, 3.2), 1.1, 0.95, '#8a6a42'); S.on(plate(0.55, '#e8ece0'), T, 0, 0.02, 0.1); { const leaf = new THREE.MeshStandardMaterial({ map: canvasTex('zong', [128, 128], (c, w) => { c.fillStyle = '#5f8a44'; c.fillRect(0, 0, w, w); for (let i = 0; i < 26; i++) { c.fillStyle = i % 2 ? 'rgba(40,80,30,.35)' : 'rgba(170,200,110,.3)'; c.fillRect(i * 5, 0, 2, w); } }), roughness: 0.6, flatShading: true }), str = std('#e8d8a8'); for (const [x, y, z, a] of [[-0.24, 0.2, 0, 0.2], [0.22, 0.2, -0.06, 2.2], [0.02, 0.2, 0.36, 4], [0.0, 0.47, 0.1, 1]]) { const z1 = new THREE.Group(), t = new THREE.Mesh(new THREE.TetrahedronGeometry(0.3), leaf); t.rotation.set(0.62, 0, 0.78); z1.add(t); for (const q of [0.02, 0.1]) { const s = new THREE.Mesh(new THREE.TorusGeometry(0.165 - q * 0.5, 0.012, 5, 20), str); s.rotation.x = PI / 2; s.position.y = q; z1.add(s); } S.on(z1, T, x, y, z + 0.1, a); } } S.on(cup('#d8c8a0'), T, -0.7, 0, 0.5, 0, 1.4); S.on(cup('#d8c8a0'), T, 0.75, 0, 0.35, 0, 1.4);
   S.gifts([[-2.4, 2.2, 1.0, 0.8, '#2f7a4a', '#f0d070', 3, 0.3], [-1.0, 3.1, 0.75, 0.5, '#f0d9a0', '#b3231e', 1, -0.3], [1.5, 2.8, 0.95, 0.62, '#b3231e', '#f0d070', 2, 0.4]]);
   S.photos([S.p(-4.4, -7.4), 5.2, S.p(-4.4, -3.6)], [S.p(4.4, 7.4), 5.2, S.p(-4.4, -3.6)], S.p(4, 7), 0.88, 0.7, '#8aa04a'); S.light('warm', '#ffc080', 9, 13, S.p(2.6, 4.6), 3, 3.6, 1.5);
-  return S.end({ expo: [1.15, 0.92] });
+  return S.end({ expo: [1.32, 0.92] });
 }
 
 // ========== 七夕：银河上的鹊桥 ==========
@@ -304,7 +304,7 @@ export function guoqing(u, small, portrait) {
   // 花坛
   { const l = [], q = seeded(2); for (let i = 0; i < 420; i++) { const a = q() * 2 * PI, d = 3.55 + q() * 0.85; if (Math.sin(a) > 0.3 && Math.abs(Math.cos(a)) < 0.75) continue; const x = Math.cos(a) * d, z = Math.sin(a) * d; l.push([new THREE.SphereGeometry(0.11, 7, 5).scale(1, 0.75, 1).translate(x, FLOOR + 0.42 + q() * 0.12, z), d < 3.95 ? ['#e8b030', '#f0c84a'][i % 2] : ['#c8202a', '#e0403a'][i % 2]], [new THREE.ConeGeometry(0.1, 0.34, 4).translate(x, FLOOR + 0.2, z), '#4a7a38']); } const m = new THREE.Mesh(mergeGeos(l), vcMat()); m.userData.keep = true; S.add(m); }
   S.gifts([[-1.4, 4.7, 0.95, 0.7, '#b81a20', '#f0c84a', 3, 0.3], [1.3, 4.8, 0.85, 0.55, '#f0c84a', '#b81a20', 1, -0.3]]); S.far(drift(u, small ? 90 : 180, { box: [30, 16, 22], center: [0, 3, -2], cols: ['#d8642c', '#eab040', '#b83a24'], size: [0.16, 0.28], fall: 0.6, wind: 0.6, petal: 1, hole: 3 }));
-  S.light('warm', '#ff9a50', 7, 15, 0, 4.4, -3.4, 1.3); return S.end({ expo: [1.18, 0.9] });
+  S.light('warm', '#ff9a50', 7, 15, 0, 4.4, -3.4, 1.3); return S.end({ expo: [1.45, 0.9] });
 }
 
 // ========== 重阳：登高望云海，枫红菊黄 ==========
@@ -323,7 +323,7 @@ export function chongyang(u, small, portrait) {
   { const kt = new THREE.Group(), l = [[new THREE.SphereGeometry(0.5, 14, 8).scale(1.5, 0.16, 0.5), '#b83a2a'], [new THREE.SphereGeometry(0.22, 12, 8).translate(0.75, 0.05, 0), '#d8a040']]; for (const s of [-1, 1]) l.push([new THREE.SphereGeometry(1, 16, 8).scale(0.5, 0.05, 1.5).rotateY(s * 0.35).translate(0.1, 0.1, s * 1.35), (x, y, z) => (Math.abs(z) > 1.7 ? '#e8b84a' : Math.abs(z) > 1.0 ? '#c8432a' : '#f0e4cc')], [new THREE.BoxGeometry(1.8, 0.03, 0.12).rotateY(s * 0.2).translate(-1.3, 0, s * 0.22), '#e8b84a']); kt.add(new THREE.Mesh(mergeGeos(l), vcMat({ side: THREE.DoubleSide }))); kt.userData.keep = true; kt.scale.setScalar(1.3); S.far(kt); S.tick((dt, t) => { kt.position.set(S.p(-3.2, -10) + Math.sin(t * 0.3) * 1.5, FLOOR + S.p(17, 13) + Math.sin(t * 0.5) * 0.7, -24); kt.rotation.set(0.5, 0.9 + Math.sin(t * 0.4) * 0.2, 0.35 + Math.sin(t * 0.7) * 0.1); }); }
   S.gifts([[-2.2, 2.3, 0.95, 0.7, '#a8441c', '#f0d080', 3, 0.3], [1.4, 2.8, 0.9, 0.58, '#e8b84a', '#7a3a1c', 2, 0.35]]); S.photos([S.p(-4.4, -7.0), 4.8, S.p(-4.2, -3.6)], [S.p(2.6, 4.8), 4.2, S.p(-4.2, -3.6)], S.p(4, 6), 0.86, 0.6);
   S.far(drift(u, small ? 130 : 260, { box: [30, 15, 22], center: [0, 3, -1], cols: ['#d8442a', '#eaa040', '#b82a1c', '#f0c050'], size: [0.18, 0.3], fall: 0.55, wind: 0.6, petal: 1, hole: 2.5 })); S.light('pav', '#ffb060', 9, 12, S.p(3.4, 6.2), 2.6, -3.6, 1.4);
-  return S.end({ expo: [1.18, 0.9] });
+  return S.end({ expo: [1.45, 0.9] });
 }
 
 // ========== 冬至：北方农家小院，饺子出锅 ==========
@@ -433,5 +433,5 @@ export function autumn(u, small, portrait) {
   S.add(sculpt('armchair', { pos: [S.p(-4.0, -6.8), FLOOR, S.p(0.4, 0.9)], rotY: 0.9, scale: S.p(0.78, 0.92), tint: '#9a5a2c', bump: 0.35 })); const T = S.table(S.p(3.5, 6.0), S.p(1.2, 2.2), 0.9, 0.85, '#7a5238'); S.on(mug('#a8482c'), T, -0.25, 0, 0.35, 0, 1.2); steam(S.pb, T.x - 0.25, T.y + 0.4, T.z + 0.35, 10); S.on(bookStack(3), T, 0.35, 0, -0.1, 0.4, 0.7); { const bk = cyl(0.36, 0.28, 0.28, std('#8a6a3a', { roughness: 0.95 }), 20); S.on(bk, T, -0.3, 0.14, -0.35); fruitPile(S.g, T.clone().add(new THREE.Vector3(-0.3, 0.2, -0.35)), 6, 0.11, '#b8201c', true); }
   S.gifts([[-1.3, 2.9, 0.8, 0.55, '#a8481c', '#f4e0b0', 2, 0.3], [1.2, 2.9, 0.75, 0.52, '#7a7a3c', '#f4e0b0', 1, -0.3]]); S.photos([S.p(-4.5, -7.2), 4.6, S.p(-4.0, -3.4)], [S.p(4.8, 8.4), 4.6, S.p(-4.6, -3.4)], S.p(4, 7), 0.86, 0.6);
   S.far(drift(u, small ? 160 : 320, { box: [32, 16, 24], center: [0, 3, -1], cols: ['#e8952c', '#f0b83c', '#d8562a', '#c8862c'], size: [0.18, 0.32], fall: 0.55, wind: 0.6, petal: 1, hole: 2.5 })); S.light('warm', '#ffb060', 10, 14, S.p(-2.4, -4.4), 3, 3, 1.5);
-  return S.end({ expo: [1.18, 0.9] });
+  return S.end({ expo: [1.28, 0.9] });
 }

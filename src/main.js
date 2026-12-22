@@ -202,7 +202,8 @@ photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
 composer.addPass(photoPass);
 composer.addPass(new OutputPass());
-if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, sfx, useAudioContext, uniforms, get greeting() { return greeting; }, frame: () => frame(), get ceremony() { return ceremony; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
+const DEBUG = new URLSearchParams(location.search).has('debug');
+if (DEBUG) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, sfx, useAudioContext, uniforms, get greeting() { return greeting; }, frame: () => frame(), get ceremony() { return ceremony; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
@@ -215,6 +216,7 @@ function applyTheme(t) {
   for (const k of ['aTree', 'aColor', 'aSize', 'aSeed', 'aTwinkle', 'aFace']) a[k].needsUpdate = true;
 
   scenes.setTheme(t);
+  if (core.children[0].material.map) core.children[0].material.color.set('#6c9474').lerp(new THREE.Color(t.leaf[0]), ({ spring: 0.6, qixi: 0.4 })[t.id] || 0.12);
   core.material.color.set('#0f2c1c').lerp(new THREE.Color(t.leaf[0]).multiplyScalar(0.16), ({ spring: 0.75, qixi: 0.45 })[t.id] || 0.14);   // 真枝叶：以深松绿打底，带一点主题色
   { const b = scenes.current.userData.body; if (b) { bodyUni.uBodyK.value.set(...b[0]); bodyUni.uBodyA.value = b[1]; } }
   bloom.strength = t.calm ? 0.5 : 0.7;
@@ -229,6 +231,7 @@ function applyTheme(t) {
   updateCountdown();
   renderThemeMenu();
   document.body.classList.toggle('festive', canGreet(t));
+  document.body.dataset.scene = t.id;
   if (!celebrating && !ceremony.running) {
     greeting.stop();
     greetReady.then(() => { if (state.theme === t && !offerGift(greetedOnce ? 300 : 1500)) greet(greetedOnce ? 600 : 1800); });
@@ -1405,7 +1408,7 @@ function frame() {
   polaroids.update(state.prog, uniforms.uTime.value);
   updateCeremonyFx();
   const greeting_on = greeting.update(uniforms.uTime.value);
-  hush.material.opacity += ((greeting.playing && !celebrating ? 0.6 : 0) - hush.material.opacity) * Math.min(1, dt * 2.5); hush.visible = hush.material.opacity > 0.004;
+  hush.material.opacity += ((greeting.playing && !celebrating ? 0.14 : 0) - hush.material.opacity) * Math.min(1, dt * 2.5); hush.visible = hush.material.opacity > 0.004;
   if (!greeting_on && countdownLast === null) celebrating = false;
   party.points.visible = uniforms.uTime.value < partyUntil + 2.5;
   if (uniforms.uTime.value < partyUntil) {
@@ -1443,13 +1446,14 @@ function frame() {
   const lift = (scenes.current?.userData.portraitLift ?? 0) * portraitBg;
   camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y + lift;
   camera.lookAt(panCur.x, 0.2 + panCur.y + lift, 0);
+  if (DEBUG && window.__t.view) { const [p, q, f] = window.__t.view; camera.position.set(...p); camera.lookAt(...q); if (f && camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } }   // 调试：把镜头搬到某件东西跟前
   const tilt = state.tilt * 0.6;
   scenes.update(dt, state.viewRot, tilt, camera);
   {
     // 白天环境光亮一点，但整体曝光收一收，不刺眼
     const day = scenes.u.uDay.value, [e0, e1] = scenes.current?.userData.expo || [1.25, 0.95];
-    scene.environmentIntensity = 0.1 + 0.12 * day;
-    renderer.toneMappingExposure = e0 + (e1 - e0) * day;
+    scene.environmentIntensity = 0.17 + 0.05 * day;
+    renderer.toneMappingExposure = e0 * 1.14 + (e1 - e0 * 1.14) * day;
   }
   {
     const r = (scenes.current?.userData.reflect || 0) * scenes.u.uFade.value * (1 - state.prog);
@@ -1457,7 +1461,7 @@ function frame() {
     reflection.visible = r > 0.01;
     bloom.threshold = (scenes.current?.userData.bloom ?? 0.18) + 0.25 * scenes.u.uDay.value;   // 白天辉光只留给真正亮的灯
     // 明亮的房间里，发光粒子叠加会把树冲成一片白：在下面垫一层普通混合的“树身”，让树的颜色和形状立得住
-    core.visible = state.prog < 0.35 && !polaroids.hold; core.material.opacity = Math.max(0, 1 - state.prog * 3); core.castShadow = core.children[0].castShadow = state.prog < 0.02;
+    core.visible = state.prog < 0.35 && !polaroids.hold; core.material.opacity = core.children[0].material.opacity = Math.max(0, 1 - state.prog * 3); core.castShadow = core.children[0].castShadow = state.prog < 0.02;
     treeBody.visible = !!scenes.current?.userData.bright && state.prog < 0.99;
   }
   composer.render(); greeting.render(renderer);
