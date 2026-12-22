@@ -245,7 +245,7 @@ setBuiltinText(Object.values(THEMES).map((t) => t.title + t.sub).join('') + Obje
 scene.add(greeting.points);
 const canGreet = (t) => t && FESTIVAL_IDS.includes(t.id) && t.id !== 'qingming' && !reduceMotion;
 let greetTimer = 0, customGreet = {};
-const greetText = (t) => customGreet[t.id] || { l1: t.title, l2: t.sub };
+const greetText = (t) => customGreet[t.id] ? giftLine(t, customGreet[t.id]) : { l1: t.title, l2: t.sub };   // 只写了名字或信、没写祝福语的，用默认那句
 // 一打开就去取自己写的祝福（服务器上的，没有服务器就用这台设备上存的），取到了再放动画
 const greetReady = (async () => {
   try {
@@ -396,7 +396,7 @@ setInterval(() => {
   } else if (countdownLast !== null && lastEvent && now >= lastEvent.at) {
     countdownLast = null;
     const ft = themeById(lastEvent.id) || t;
-    playGreeting(ft, customGreet[lastEvent.id] || { l1: ft.title, l2: ft.sub }, { morph: true, quick: true, hold: 8 });
+    playGreeting(ft, greetText(ft), { morph: true, quick: true, hold: 8 });
     partyUntil = uniforms.uTime.value + 40;
     setTimeout(() => offerGift(), 13000);
   }
