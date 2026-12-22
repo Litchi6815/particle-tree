@@ -80,4 +80,7 @@ def magpie():
 
 if __name__ == '__main__':
     reset(); out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/extra.glb'
-    a = [door()]; bake_ao(a, 0.4, 24, ground=False, k=0.7); i = isle(); bake_ao([i], 2.5, 20, ground=False, k=0.6); b = magpie(); bake_ao(b, 0.1, 16, ground=False, k=0.4); export(out, a + [i] + b)
+    d = door(); bake_ao([d], 0.4, 24, ground=False, k=0.7)
+    i = isle(); bake_ao([i], 2.5, 20, ground=False, k=0.6)
+    b = magpie(); bake_ao(b, 0.1, 16, ground=False, k=0.4); b[0] = slim(b[0], 0.4)      # 喜鹊成群飞，身子只留四成面数
+    export(out, [d, i] + b)

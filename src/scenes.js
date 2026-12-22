@@ -7,7 +7,7 @@ import * as P from './places.js';
 
 // 主题 → [名字, 怎么搭]
 const PLACES = {
-  shengdan: ['雪山木屋', buildChalet], yuandan: ['江边天台', P.yuandan], chunjie: ['古镇雪夜', P.chunjie], yuanxiao: ['水乡灯会', P.yuanxiao],
+  shengdan: ['雪山小屋', buildChalet], yuandan: ['江边天台', P.yuandan], chunjie: ['古镇雪夜', P.chunjie], yuanxiao: ['水乡灯会', P.yuanxiao],
   qingming: ['江南烟雨', P.qingming], duanwu: ['青山龙舟', P.duanwu], qixi: ['银河鹊桥', P.qixi], zhongqiu: ['湖心赏月', P.zhongqiu],
   guoqing: ['秋山长城', P.guoqing], chongyang: ['登高云海', P.chongyang], dongzhi: ['雪天农家', P.dongzhi],
   spring: ['樱花谷', P.spring], summer: ['海边夏夜', P.summer], autumn: ['金色林湖', P.autumn], winter: ['雪谷木屋', P.winter],
@@ -62,7 +62,7 @@ export class SceneSet {
       if (o.geometry && !o.userData.sculpt) o.geometry.dispose();
     });
   }
-  // 屋里、院子里摆照片的位置（相框、绳子上的拍立得）：填上真的照片。list = [{ map, tap }]
+  // 屋里、院子里摆照片的位置（相框、画架、屏风、宫灯、展示栏）：填上真的照片。list = [{ map, tap }]
   setPhotos(list) {
     this.photos = list;
     (this.current?.userData.slots || []).forEach(({ o, pic }, i) => {

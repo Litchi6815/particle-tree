@@ -99,10 +99,10 @@ export function buildChalet(u, small, portrait) {
   // 天花：米白的方格藻井
   { const c = new THREE.Mesh(new THREE.PlaneGeometry(SX * 2, DEPTH), std('#d8cdb8', { roughness: 0.95 })); c.rotation.x = Math.PI / 2; c.position.set(0, FLOOR + H, WZ + DEPTH / 2); c.userData.noShadow = true; g.add(c); const q = new THREE.Group(); g.add(q); for (let z = WZ + 3.6; z < WZ + 24; z += 3.6) { const b = box(SX * 2, 0.36, 0.42, cream, 0, FLOOR + H - 0.18, z); b.userData.noShadow = true; q.add(b); } for (let i = -3; i <= 3; i++) { const b = box(0.42, 0.32, 24, cream, i * SX / 3.5, FLOOR + H - 0.16, WZ + 12); b.userData.noShadow = true; q.add(b); } }
   // 拱窗、窗边卧榻、丝绒窗帘
-  g.add(asset('parlor', 'archwin', { pos: [WX, FLOOR, WZ], tap: false }), asset('parlor', 'windowseat', { pos: [WX, FLOOR, WZ + 0.02], tint: { cloth: '#8e2430' } }));
+  g.add(asset('parlor', 'archwin', { pos: [WX, FLOOR, WZ], tap: false, shadow: false }), asset('parlor', 'windowseat', { pos: [WX, FLOOR, WZ + 0.02], shadow: false, tint: { cloth: '#8e2430' } }));
   { const gs = new THREE.Shape(); gs.moveTo(-1.9, 1.5); gs.lineTo(1.9, 1.5); gs.lineTo(1.9, 5); gs.absarc(0, 5, 1.9, 0, Math.PI, false); const q = new THREE.Mesh(new THREE.ShapeGeometry(gs, 24), sheenMat()), uv = q.geometry.attributes.uv, ps = q.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (ps.getX(i) + 1.9) / 3.8, (ps.getY(i) - 1.5) / 5.4); q.position.set(WX, FLOOR, WZ - 0.2); q.userData.keep = true; q.userData.noShadow = true; g.add(q); }
-  const drapes = new THREE.Group(); g.add(drapes); { const brass = std('#c39a4a', { metalness: 0.6, roughness: 0.32 }), rod = cyl(0.06, 0.06, 6.0, brass, 14); rod.rotation.z = Math.PI / 2; rod.position.set(WX, FLOOR + 7.95, WZ + 0.5); drapes.add(rod); for (const s of [-1, 1]) { const b = sphere(0.14, brass, 16); b.position.set(WX + s * 3.05, FLOOR + 7.95, WZ + 0.5); const br = box(0.08, 0.08, 0.5, brass, WX + s * 2.75, FLOOR + 7.95, WZ + 0.25); drapes.add(b, br); const c = asset('parlor', 'curtain', { tap: false, tint: { velvet: '#8c1c28' } }); c.position.set(WX + s * -2.78, FLOOR + 0.06, WZ + 0.5); if (s < 0) c.scale.x = -1; drapes.add(c); } }
-  for (const [x, t, r] of [[-1.7, '#c08a34', 0.12], [-1.15, '#2f5a4b', -0.1], [1.65, '#efe4cf', -0.14]]) { const p = asset('home', 'pillow', { pos: [WX + x, FLOOR + 1.55, WZ + 0.42], scale: 0.86, tint: { cloth: t } }); p.rotation.set(-0.25, 0, r); g.add(p); }
+  const drapes = new THREE.Group(); g.add(drapes); { const brass = std('#c39a4a', { metalness: 0.6, roughness: 0.32 }), rod = cyl(0.06, 0.06, 6.0, brass, 14); rod.rotation.z = Math.PI / 2; rod.position.set(WX, FLOOR + 7.95, WZ + 0.5); drapes.add(rod); for (const s of [-1, 1]) { const b = sphere(0.14, brass, 16); b.position.set(WX + s * 3.05, FLOOR + 7.95, WZ + 0.5); const br = box(0.08, 0.08, 0.5, brass, WX + s * 2.75, FLOOR + 7.95, WZ + 0.25); drapes.add(b, br); const c = asset('parlor', 'curtain', { tap: false, shadow: false, tint: { velvet: '#8c1c28' } }); c.position.set(WX + s * -2.78, FLOOR + 0.06, WZ + 0.5); if (s < 0) c.scale.x = -1; drapes.add(c); } }
+  for (const [x, t, r] of [[-1.7, '#c08a34', 0.12], [-1.15, '#2f5a4b', -0.1], [1.65, '#efe4cf', -0.14]]) { const p = asset('home', 'pillow', { pos: [WX + x, FLOOR + 1.55, WZ + 0.42], shadow: false, scale: 0.86, tint: { cloth: t } }); p.rotation.set(-0.25, 0, r); g.add(p); }
 
   // 窗外
   const out = new THREE.Group(); out.userData.keep = true; out.userData.noTap = true; g.add(out);
@@ -116,7 +116,7 @@ export function buildChalet(u, small, portrait) {
   const HX = MX, HZ = WZ, HR = 0, FW = 5.2, FH = 4.05, FD = 0, ow = 1.12, oh = 1.3, SZ = 0.95;     // SZ：炉台前沿离墙多远
   const h = new THREE.Group(); h.position.set(HX, FLOOR, HZ); g.add(h); h.userData.noTap = true;
   const ember = new THREE.MeshStandardMaterial({ color: C('#3a1a0c'), emissive: C('#ff5a14'), emissiveIntensity: 1.1, roughness: 1 });
-  if (ONLINE) h.add(asset('parlor', 'mantel', { tap: false }));
+  if (ONLINE) h.add(asset('parlor', 'mantel', { tap: false, shadow: false }));
   else { h.add(box(FW, 0.3, 1, cream, 0, FH - 0.15, 0.5), box(1.2, FH - 0.3, 0.7, cream, -1.9, (FH - 0.3) / 2, 0.35), box(1.2, FH - 0.3, 0.7, cream, 1.9, (FH - 0.3) / 2, 0.35), box(2.6, 1.3, 0.7, cream, 0, 3.1, 0.35), box(2.8, 2.6, 0.1, std('#2a201b', { roughness: 1 }), 0, 1.3, -0.95)); }
   for (let i = 0; i < 18; i++) { const c = new THREE.Mesh(new THREE.DodecahedronGeometry(0.07 + (i % 3) * 0.02), ember); c.position.set((i / 17 - 0.5) * 1.5, 0.24, -0.55 + (i % 4) * 0.12); h.add(c); }
   const fl = flames(u, ow * 1.75, oh * 1.35, u.uFireFade); fl.position.set(0, 0.55, -0.35); h.add(fl);
@@ -124,7 +124,7 @@ export function buildChalet(u, small, portrait) {
 
   // ---------- 左墙书柜，右墙钢琴 ----------
   const lp = new THREE.Group();
-  const bs = ONLINE ? asset('home', 'bookcase') : bookshelf(5.6, 4.6, 0.9, '#5a3a28'); bs.position.set(BX, FLOOR, WZ + 0.72); g.add(bs);
+  const bs = ONLINE ? asset('home', 'bookcase', { shadow: false }) : bookshelf(5.6, 4.6, 0.9, '#5a3a28'); bs.position.set(BX, FLOOR, WZ + 0.72); g.add(bs);
   // 立式钢琴
   const pno = new THREE.Group(), lac = std('#2b1712', { roughness: 0.22, metalness: 0.05 }), PW = 3.4;
   { const add = (w, hh, d, x, y, z, m = lac, r = 0.05) => { const b = roundBox(w, hh, d, r, m); b.position.set(x, y, z); pno.add(b); return b; };
@@ -132,7 +132,7 @@ export function buildChalet(u, small, portrait) {
     const keys = picture(PW - 0.42, 0.5, 'piano', (c, w, hh) => { c.fillStyle = '#f6f0e2'; c.fillRect(0, 0, w, hh); const n = 28; for (let i = 1; i < n; i++) { c.fillStyle = 'rgba(60,45,35,.55)'; c.fillRect(i * w / n - 0.004, 0, 0.008, hh); if (![2, 6].includes((i - 1) % 7)) { c.fillStyle = '#171214'; c.fillRect(i * w / n - w / n * 0.3, 0, w / n * 0.6, hh * 0.6); } } }, { transparent: false, roughness: 0.25 });
     keys.rotation.x = -Math.PI / 2; keys.position.set(0, 1.505, 0.42); pno.add(keys); pno.add(box(PW - 0.4, 0.03, 0.03, std('#a02530'), 0, 1.51, 0.17));
     const sheet = picture(0.95, 0.66, 'sheet', (c, w, hh) => { c.fillStyle = '#fbf4e2'; c.fillRect(0, 0, w, hh); c.fillStyle = '#3a2d26'; c.fillRect(w / 2 - 0.004, 0, 0.008, hh); for (let k = 0; k < 2; k++) for (let j = 0; j < 4; j++) { for (let i = 0; i < 5; i++) c.fillRect(0.05 + k * w / 2, 0.08 + j * 0.145 + i * 0.016, w / 2 - 0.1, 0.0035); for (let i = 0; i < 7; i++) { const x = 0.08 + k * w / 2 + i * 0.052, y = 0.085 + j * 0.145 + ((i * 7 + j * 3) % 5) * 0.012; c.beginPath(); c.ellipse(x, y + 0.02, 0.011, 0.008, 0, 0, 7); c.fill(); c.fillRect(x + 0.008, y - 0.03, 0.0035, 0.05); } } }, { transparent: false, side: THREE.DoubleSide });
-    if (ONLINE) { pno.clear(); pno.add(asset('home', 'piano', { tap: false, scale: PW / 3.4 })); for (const s of [-1, 1]) pno.add(sphere(0.03, glow('#ffd890', 1.5), 8).translateX(s * 1.16 * PW / 3.4).translateY(2.42 * PW / 3.4).translateZ(0.16)); }
+    if (ONLINE) { pno.clear(); pno.add(asset('home', 'piano', { tap: false, shadow: false, scale: PW / 3.4 })); for (const s of [-1, 1]) pno.add(sphere(0.03, glow('#ffd890', 1.5), 8).translateX(s * 1.16 * PW / 3.4).translateY(2.42 * PW / 3.4).translateZ(0.16)); }
     sheet.position.set(0, 1.98, 0.09); sheet.rotation.x = -0.16; pno.add(sheet);
     if (!ONLINE) { const stool = cyl(0.5, 0.5, 0.18, std('#7c1f2a', { roughness: 0.8 }), 28); stool.position.set(0.1, 0.98, 1.55); pno.add(stool); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.78, l = cyl(0.045, 0.04, 0.95, lac, 8); l.position.set(0.1 + Math.cos(a) * 0.34, 0.46, 1.55 + Math.sin(a) * 0.34); l.rotation.set(Math.sin(a) * 0.12, 0, -Math.cos(a) * 0.12); pno.add(l); } } }
   pno.position.set(PX, FLOOR, WZ + 0.95); g.add(pno);
@@ -234,7 +234,8 @@ export function buildChalet(u, small, portrait) {
   const btn = new THREE.Mesh(new THREE.BoxGeometry(ow * 2.1, oh + ow, 0.5), new THREE.MeshBasicMaterial({ visible: false })); btn.position.set(0, (oh + ow) / 2, 0); btn.userData.keep = true; btn.userData.noPulse = true; h.add(btn);
   btn.userData.tap = (ctx) => { const on = ctx.scenes.toggleFire(); if (on) { sfx.fireOn(); for (let i = 0; i < 3; i++) setTimeout(() => ctx.burst.emit(hp, 50, '#ffa040', 2, 2.4), i * 120); } else sfx.fireOff(); };
   tr.cars.userData.noPulse = true; tr.cars.userData.tap = (ctx) => { if (ctx.scenes.toggleTrain()) sfx.whistle(); else sfx.tick(); };
-  finish(g, floor, rug);
+  mergeStatic(mg); mg.userData.keep = true;      // 贴墙的壁炉、窗帘、花环不用投影：看不出来，手机上却要多画六遍
+  finish(g, floor, rug, mg, lights, out);
   g.add(pb.build(envUniforms(u)));
 
   g.userData = {
@@ -253,5 +254,5 @@ export function finish(g, ...noCast) {
   const each = (root) => { for (const o of [...root.children]) { if (!o.isGroup || o.userData.tap) continue; if (o.userData.noTap) { if (!o.userData.keep) each(o); continue; } if (!o.userData.keep && makeTappable(o, FLOOR)) mergeStatic(o); } };
   each(g); mergeStatic(g);
   g.traverse((o) => { if (o.isMesh && !o.material.transparent && !o.material.isShaderMaterial && !o.material.isMeshBasicMaterial && !o.userData.noShadow) { if (o.userData.far) return; o.castShadow = true; o.receiveShadow = true; } });
-  for (const o of noCast) o.castShadow = false;
+  for (const o of noCast) o.traverse((q) => { q.castShadow = false; });
 }

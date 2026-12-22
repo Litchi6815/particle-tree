@@ -6,17 +6,17 @@ import { asset } from './models.js';
 
 const hold = (parent, x, y, z, ry = 0, s = 1) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(s); g.userData.keep = g.userData.noTap = true; parent.add(g); return g; };
 // 一张照片：w 见方，可以带框。lit 是灯里透光的画屏
-function slot(slots, parent, { w = 1, x = 0, y = 0, z = 0, ry = 0, rx = 0, model = null, tint, dz = 0, glow = 0}) {
+function slot(slots, parent, { w = 1, x = 0, y = 0, z = 0, ry = 0, rx = 0, model = null, tint, dz = 0, glow = 0, shadow = true }) {
   const o = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: C('#8d8478'), roughness: 0.7 }), pic = new THREE.Mesh(new THREE.PlaneGeometry(0.985, 0.985), m);
-  if (model) o.add(asset('memo', model, { tap: false, tint: tint ? { frame: tint } : {} }));
+  if (model) o.add(asset('memo', model, { tap: false, shadow, tint: tint ? { frame: tint } : {} }));
   pic.position.z = dz; o.add(pic); o.position.set(x, y, z); o.rotation.set(rx, ry, 0); o.scale.setScalar(w); o.userData.keep = true; o.visible = false; parent.add(o);
   if (glow) { m.emissive = C('#ffffff'); m.emissiveIntensity = glow; pic.onBeforeRender = () => { if (m.emissiveMap !== m.map) { m.emissiveMap = m.map; m.needsUpdate = true; } }; }
   slots.push({ o, pic }); return o;
 }
-export const wallFrame = (slots, parent, x, y, z, w = 1, ry = 0, tint = '#7a4a2c') => slot(slots, parent, { w, x, y, z, ry, model: 'frame', tint, dz: 0.052 });
+export const wallFrame = (slots, parent, x, y, z, w = 1, ry = 0, tint = '#7a4a2c') => slot(slots, parent, { w, x, y, z, ry, model: 'frame', tint, dz: 0.052, shadow: false });
 // 桌上的立式相框
 export function standFrame(slots, parent, x, y, z, ry = 0, w = 0.7, tint = '#7a4a2c') {
-  const g = hold(parent, x, y, z, ry, w), o = slot(slots, g, { model: null }); o.add(asset('memo', 'standframe', { tap: false, tint: { frame: tint } }));
+  const g = hold(parent, x, y, z, ry, w), o = slot(slots, g, { model: null }); o.add(asset('memo', 'standframe', { tap: false, shadow: false, tint: { frame: tint } }));
   const pic = slots.at(-1).pic; pic.position.set(0, 0.73, 0.052); const t = new THREE.Group(); t.rotation.x = -0.17; o.remove(pic); t.add(pic); o.add(t); return g;
 }
 // 画架上搁一幅带框的照片
