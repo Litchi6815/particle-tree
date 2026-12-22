@@ -125,4 +125,4 @@
 
 MIT，见 [LICENSE](LICENSE)。
 
-字体：正文用 [霞鹜文楷](https://github.com/lxgw/LxgwWenKai)，大标题用 [Long Cang 手写体](https://github.com/google/fonts/tree/main/ofl/longcang)，粒子拼的字用 [Noto Serif SC 思源宋体](https://github.com/notofonts/noto-cjk)，数字和英文用 [Cormorant Garamond](https://github.com/CatharsisFonts/Cormorant)，都是 SIL Open Font License 1.1，可以免费商用。`src/fonts/` 里是只保留页面用到的字的精简版（由 `tools/subset-fonts.py` 生成），许可证见 `src/fonts/OFL.txt`。字体放在本地、打包进 `index.html`，不依赖谷歌字体，国内也能正常显示。改了页面文字后要重新运行 `python3 tools/subset-fonts.py`，否则新加的字会晚一点才显示出来。
+字体：正文用 [霞鹜文楷](https://github.com/lxgw/LxgwWenKai)，节日祝福和主题标题用行草 [Zhi Mang Xing](https://github.com/googlefonts/zhimangxing) 和英文花体 [Allura](https://github.com/googlefonts/allura)，按钮和小标题用 [Long Cang 手写体](https://github.com/google/fonts/tree/main/ofl/longcang)，春联和福字用 [Noto Serif SC 思源宋体](https://github.com/notofonts/noto-cjk)，数字和英文用 [Cormorant Garamond](https://github.com/CatharsisFonts/Cormorant)，都是 SIL Open Font License 1.1，可以免费商用。`src/fonts/` 里是只保留页面用到的字的精简版（由 `tools/subset-fonts.py` 生成），许可证见 `src/fonts/OFL.txt`。字体放在本地、打包进 `index.html`，不依赖谷歌字体，国内也能正常显示。改了页面文字后要重新运行 `python3 tools/subset-fonts.py`，否则新加的字会晚一点才显示出来。

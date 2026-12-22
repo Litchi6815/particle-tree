@@ -18,6 +18,8 @@
   --wax-ink:#8f2524;
   --hand:"Tree Hand","Kaiti SC","STKaiti","KaiTi",serif;
   --kai:"Tree Kai","LXGW WenKai","Kaiti SC","STKaiti","KaiTi","Noto Serif SC","Songti SC",serif;
+  --brush:"Tree Brush","Tree Hand","Kaiti SC","STKaiti","KaiTi",serif;
+  --script:"Tree Script","Snell Roundhand",cursive;
   --latin:"Tree Latin","Cormorant Garamond","Times New Roman",serif;
   --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .3 0 0 0 0 .18 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
   --out:cubic-bezier(.2,.8,.2,1);
@@ -59,11 +61,11 @@ svg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-l
 /* ---------- 顶上：标题、邮戳、那年今天 ---------- */
 #title,#countdown,#otd,#bar,#hint,#batchNav{transition:opacity .8s,translate .8s var(--out)}
 #title{position:fixed;top:calc(var(--t) + clamp(18px,3vh,34px));left:0;right:0;text-align:center;pointer-events:none}
-#title h1{font:400 clamp(46px,min(12vw,7vh),68px)/1.08 var(--hand);letter-spacing:.1em;padding-left:.1em;color:#fff7e6;
+#title h1{font:400 clamp(54px,min(14.5vw,8vh),80px)/1.05 var(--brush);letter-spacing:.04em;padding-left:.04em;color:#fff7e6;
   text-shadow:0 0 28px color-mix(in srgb,var(--accent) 60%,transparent),0 2px 10px rgba(0,0,0,.5)}
-#title h1.long{font-size:clamp(34px,min(10vw,7vh),68px);letter-spacing:.03em;padding-left:.03em}
+#title h1.long{font-size:clamp(38px,min(11.5vw,8vh),80px);letter-spacing:.03em;padding-left:.03em}
 #title p{white-space:pre-line;line-height:1.5;margin:6px auto 0;max-width:calc(100% - 210px);text-wrap:balance;font-size:clamp(14px,1.9vh,17px);letter-spacing:.2em;padding-left:.2em;color:var(--cream-2);text-shadow:0 1px 8px rgba(0,0,0,.6)}
-#title p.latin{font:italic 500 clamp(19px,2.6vh,25px)/1.2 var(--latin);letter-spacing:.03em;padding:0}
+#title p.latin{font:400 clamp(26px,3.6vh,34px)/1.2 var(--script);letter-spacing:.01em;padding:0}
 #title h1.write{animation:write 1.6s cubic-bezier(.5,0,.3,1) backwards}
 #title p.write{animation:fadeUp 1s 1s var(--out) backwards}
 @keyframes write{from{clip-path:inset(-20% 100% -20% 0)}to{clip-path:inset(-20% -5% -20% 0)}}
@@ -415,7 +417,7 @@ body.calm #vignette{opacity:.6}
 @media (pointer:coarse) and (max-width:759px){#viewer .nav{display:none}}
 /* 手机横过来：高度很小，标题和底栏都收一收 */
 @media (max-height:480px){
-  #title h1{font-size:30px}
+  #title h1{font-size:36px}
   #title p{display:none}
   #bar{height:54px;bottom:calc(var(--b) + 8px)}
   #bar .lbl{display:none}

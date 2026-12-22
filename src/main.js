@@ -11,8 +11,8 @@ import { Interact, sfx, useAudioContext } from './interact.js';
 import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival, festivalDate } from './themes.js';
 import { buildTreeData, scatterPoint, envelope, BASE, H as TREE_H, R as TREE_R } from './tree.js';
 import { Fireworks } from './effects.js';
-import { Greeting } from './greeting.js';
-import { Ceremony, LETTER_FONT, loadLetterFont } from './ceremony.js';
+import { Greeting, setBuiltinText } from './greeting.js';
+import { Ceremony } from './ceremony.js';
 import { CALENDAR } from './calendar.js';
 import { treeCore } from './world.js';
 import { SceneSet, placeName } from './scenes.js';
@@ -241,6 +241,7 @@ let greetedOnce = false;
 // 节日打开网站（或切到某个节日主题）时，光点飞来拼成祝福语，停一会儿后散开落回树上；点标题可以再看一遍。
 // 清明不放（不是喜庆的日子），四季主题也不放。
 const greeting = new Greeting(uniforms, isSmall);
+setBuiltinText(Object.values(THEMES).map((t) => t.title + t.sub).join('') + Object.values(CALENDAR).map((y) => y.ganzhi + y.zodiac).join('') + '0123456789');
 scene.add(greeting.points);
 const canGreet = (t) => t && FESTIVAL_IDS.includes(t.id) && t.id !== 'qingming' && !reduceMotion;
 let greetTimer = 0, customGreet = {};
@@ -254,7 +255,7 @@ const greetReady = (async () => {
   try { customGreet = JSON.parse(localStorage.getItem('tree-greetings') || '{}'); } catch {}
 })();
 function playGreeting(t, txt, opts) {
-  return greeting.play(txt.l1, txt.l2, [t.topper?.color || t.lights[0], ...t.lights], camera, tree, uniforms.uTime.value, opts);
+  return greeting.play(txt.l1, txt.l2, [t.topper?.color || t.lights[0], ...t.lights], camera, tree, opts);
 }
 function greet(delay = 0) {
   clearTimeout(greetTimer);
@@ -341,8 +342,7 @@ async function startCeremony(t, d) {
     fireworks: () => { partyUntil = uniforms.uTime.value + 24; },
     particles: async (sig) => {
       celebrating = true;
-      await loadLetterFont(txt.l1 + txt.l2);
-      await playGreeting(t, txt, { hold: 7, size: 1.3, font: LETTER_FONT });
+      await playGreeting(t, txt, { hold: 8, size: 1.3 });
       while (greeting.playing) {
         if (sig.aborted) throw new DOMException('skip', 'AbortError');
         await new Promise((r) => setTimeout(r, 300));
@@ -390,7 +390,7 @@ setInterval(() => {
     const n = Math.ceil(left);
     if (n !== countdownLast) {
       celebrating = true; clearTimeout(greetTimer);
-      greeting.play(String(n), '', colors, camera, tree, uniforms.uTime.value, { morph: countdownLast !== null, quick: true, hold: 1e5 });
+      greeting.play(String(n), '', colors, camera, tree, { morph: countdownLast !== null, quick: true, hold: 1e5 });
       countdownLast = n;
     }
   } else if (countdownLast !== null && lastEvent && now >= lastEvent.at) {
@@ -1019,7 +1019,7 @@ $('viewerCard').addEventListener('click', async () => {
 // 给树拍一张：画完一帧马上把画布抄下来（晚一步浏览器就清空了），取树周围竖着的一块
 $('treeCard').addEventListener('click', () => {
   closeMenu();
-  composer.render();
+  composer.render(); greeting.render(renderer);
   const c = renderer.domElement, w = Math.min(c.width, c.height * 0.8), h = w / 0.8, snap = document.createElement('canvas');
   snap.width = w; snap.height = h;
   const v = new THREE.Vector3(0, 0.3, 0).applyMatrix4(tree.matrixWorld).project(camera), cy = (1 - v.y) / 2 * c.height;
@@ -1460,7 +1460,7 @@ function frame() {
     core.visible = state.prog < 0.35 && !polaroids.hold; core.material.opacity = Math.max(0, 1 - state.prog * 3); core.castShadow = core.children[0].castShadow = state.prog < 0.02;
     treeBody.visible = !!scenes.current?.userData.bright && state.prog < 0.99;
   }
-  composer.render();
+  composer.render(); greeting.render(renderer);
   nextFrame();
 }
 // 网址带 ?debug&record 时由录像脚本一帧一帧地推（录演示视频用）
