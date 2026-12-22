@@ -151,6 +151,19 @@ const sfx0 = {
     noise(t, 0.8, { f: 2500, q: 0.8, vol: 0.02, attack: 0.08 });
     for (let i = 0; i < 4; i++) noise(t + 0.9 + i * 0.16, 0.1, { type: 'lowpass', f: 700, vol: 0.05 * (1 - i * 0.2), attack: 0.03 });   // 呼哧呼哧
   },
+  // 钢琴：《平安夜》前两句（1818 年的曲子，公有领域），右手旋律配左手分解和弦
+  piano() {
+    if (!audio()) return 0;
+    const t0 = now() + 0.05, beat = 0.52, N = NOTE, P = [[1, 1], [2, 0.42], [3, 0.16], [4.02, 0.07]];
+    const mel = [['G4', 1.5], ['A4', 0.5], ['G4', 1], ['E4', 3], ['G4', 1.5], ['A4', 0.5], ['G4', 1], ['E4', 3], ['D5', 2], ['D5', 1], ['B4', 3], ['C5', 2], ['C5', 1], ['G4', 3]], bass = ['C4 E4 G4', 'C4 E4 G4', 'C4 E4 G4', 'C4 E4 G4', 'D4 F4 G4', 'D4 F4 G4', 'C4 E4 G4', 'C4 E4 G4'];
+    let t = t0; for (const [n, len] of mel) { tone(N[n], t, 0.9 + len * beat, { vol: 0.12, attack: 0.006, partials: P }); t += len * beat; }
+    bass.forEach((b, i) => b.split(' ').forEach((n, k) => tone(N[n] / 2, t0 + (i * 3 + k) * beat, 1.5, { vol: 0.05, attack: 0.01, partials: P })));
+    return t - ac.currentTime + 0.6;
+  },
+  // 大鼓：咚——咚咚
+  drum() { if (!audio()) return; const t = now(); [[0, 1], [0.42, 0.6], [0.6, 0.75]].forEach(([d, v]) => { tone(74, t + d, 0.6, { vol: 0.3 * v, attack: 0.004, partials: [[1, 1], [1.6, 0.4], [2.3, 0.15]] }); noise(t + d, 0.09, { type: 'lowpass', f: 700, vol: 0.12 * v, attack: 0.002 }); }); },
+  // 鞭炮：隔着院子听的一串噼里啪啦，不刺耳
+  crackers() { if (!audio()) return; const t = now(); for (let i = 0; i < 26; i++) { const d = i * 0.062 + Math.random() * 0.03; noise(t + d, 0.05, { type: 'lowpass', f: 1500 + Math.random() * 900, vol: 0.09 + Math.random() * 0.06, attack: 0.002 }); } },
   chime() { if (!audio()) return; const t = now(); [NOTE.C6, NOTE.G5 * 2, NOTE.E5 * 2].forEach((f, i) => tone(f, t + i * 0.07, 1.2, { vol: 0.07, partials: [[1, 1], [2.4, 0.2]] })); },
   // 壁炉点燃：“呼”地一声火苗窜起来（慢慢起来，不是爆炸），接着木柴噼啪
   fireOn() {
@@ -220,7 +233,7 @@ const sfx0 = {
   // 小火车停下：轻轻一声机械“咔”
   tick() { if (!audio()) return; const t = now(); noise(t, 0.02, { f: 2200, q: 3, vol: 0.08, attack: 0.001 }); knock(t + 0.05, 900, 0.04); },
 };
-const LEVELS = { fireOn: 3, fireOff: 3, curtain: 2.2, switch: 3, plush: 3, purr: 3.5, rock: 2.5, tap: 2.5, tick: 3 };
+const LEVELS = { drum: 1.6, crackers: 1.8, piano: 1.6, fireOn: 3, fireOff: 3, curtain: 2.2, switch: 3, plush: 3, purr: 3.5, rock: 2.5, tap: 2.5, tick: 3 };
 export const sfx = Object.fromEntries(Object.entries(sfx0).map(([k, fn]) => [k, (...a) => { LEVEL = LEVELS[k] || 1; try { return fn(...a); } finally { LEVEL = 1; } }]));
 
 // ---------- 找被点的物体 ----------

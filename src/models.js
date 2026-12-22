@@ -13,7 +13,7 @@ const cache = new Map();
 
 function loadGLB(name) {
   if (!ONLINE) return Promise.reject(new Error('offline'));
-  if (!cache.has(name)) cache.set(name, loader.loadAsync(BASE + name + '.glb').then((g) => g.scene));
+  if (!cache.has(name)) cache.set(name, loader.loadAsync(BASE + name + '.glb').then((g) => { g.scene.updateMatrixWorld(true); return g.scene; }));
   return cache.get(name);
 }
 
@@ -47,6 +47,33 @@ export function placeModel(parent, name, { pos, rotY = 0, size = 1, by = 'h', ti
     if (!owned) { holder.updateMatrixWorld(true); makeTappable(holder, FLOOR); }
     onLoad?.(holder);
   }).catch(() => {});
+}
+
+// 自己捏的软装和玩偶（tools/sculpt.py 生成，全在 sculpt.glb 一个文件里）。先返回空的组，模型到了再填进去。
+// tint 给白色部分染色；fuzz 是绒毛边缘那一圈柔光；bump 是布面纹理的深浅
+const fuzzy = (m, k) => {
+  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n  { float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2); reflectedLight.directDiffuse *= 1.0 + ${k.toFixed(2)} * rim; reflectedLight.indirectDiffuse *= 1.0 + ${(k * 1.4).toFixed(2)} * rim; }`); };
+  m.customProgramCacheKey = () => 'fuzz' + k; return m;
+};
+const sculptMats = new Map();
+export function sculpt(name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint = '#ffffff', rough = 0.92, fuzz = 1.1, bump = 0.5, metal = 0, tap } = {}) {
+  const g = new THREE.Group(); g.position.set(...pos); g.rotation.y = rotY; g.scale.setScalar(scale); g.userData.keep = true;
+  if (tap) g.userData.tap = tap;
+  loadGLB('sculpt').then((src) => {
+    const o = src.getObjectByName(name), geo = o.geometry;
+    if (!geo.attributes.uv) {                               // 没带贴图坐标：按朝向从三个方向投影
+      const p = geo.attributes.position, n = geo.attributes.normal, uv = new Float32Array(p.count * 2), v = new THREE.Vector3(), w = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); w.fromBufferAttribute(n, i); const x = Math.abs(w.x), y = Math.abs(w.y), z = Math.abs(w.z); uv.set(z >= x && z >= y ? [v.x, v.y] : x >= y ? [v.z, v.y] : [v.x, v.z], i * 2); }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    }
+    const key = [tint, rough, fuzz, bump, metal].join();
+    if (!sculptMats.has(key)) sculptMats.set(key, fuzzy(new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color(tint), roughness: rough, metalness: metal, normalMap: bump ? photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }) : null, normalScale: new THREE.Vector2(bump, bump) }), fuzz));
+    const m = new THREE.Mesh(geo, sculptMats.get(key)); o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
+    m.castShadow = m.receiveShadow = true; g.add(m);
+    let owned = g.userData.noTap; for (let p = g; p; p = p.parent) if (p.userData.tap) owned = true;
+    if (!owned) makeTappable(g, FLOOR);
+  }).catch(() => {});
+  return g;
 }
 
 // 照片贴图（木地板、砖、油画等）。离线打开时返回 null，调用方用画布贴图代替

@@ -1,9 +1,6 @@
-# 小屋素材出处
+# 场景素材出处
 
-
-- 家具模型来自 KhronosGroup glTF-Sample-Assets（https://github.com/KhronosGroup/glTF-Sample-Assets），各自许可：
-  GlamVelvetSofa、SheenChair、SpecularSilkPouf（CC-BY 4.0，Wayfair LLC / Eric Chadwick）；
-  DiffuseTransmissionPlant、DiffuseTransmissionTeacup、GlassVaseFlowers、MandarinOrange、LightsPunctualLamp（CC0 / CC-BY 4.0，见各模型 README）。
-  已用 gltf-transform 压缩（webp 贴图 512px + meshopt），并减面（simplify：植物 25%，其余 30%，误差上限 0.2%~1%），外观基本不变。
+- DiffuseTransmissionPlant.glb（木屋里的绿植）：KhronosGroup glTF-Sample-Assets（https://github.com/KhronosGroup/glTF-Sample-Assets），许可见该模型 README；已用 gltf-transform 压缩和减面。
+- sculpt.glb（扶手椅、沙发、小熊、猫、木马、雪人、圣诞袜等）：本项目自制，由 tools/sculpt.py 生成。
+- planks*.jpg、stone*.jpg、boucle_n.jpg、rug.jpg：本项目自制，由 tools/textures.py 生成。
 - floor*.jpg、brick*.jpg：three.js 示例贴图（MIT）。
-- painting.jpg：老彼得·勃鲁盖尔《雪中猎人》（1565），公有领域，来自 Wikimedia Commons（缩到 800 像素宽）。
