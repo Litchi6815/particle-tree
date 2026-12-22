@@ -36,25 +36,40 @@ function noiseTexture() {        // 可平铺的平滑噪声贴图，给火焰�
   return noiseTex;
 }
 
+// 一圈积云：R 是浓淡，G 是受光（云顶亮、云底暗）。只算一次，左右首尾相接
+let cloudT = null;
+function cloudTexture() {
+  if (cloudT) return cloudT; const W = 768, H = 192, D = new Float32Array(W * H), d = new Uint8Array(W * H * 4);
+  const at = (x, y) => { const big = fbm(x * 9 + 3, y * 3.2 + 1, 3), puff = 1 - Math.abs(fbm(x * 30 + 11, y * 11 + 5, 4) * 2 - 1), fine = fbm(x * 95, y * 34, 3); return big * 0.72 + puff * 0.22 + fine * 0.14; };
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = i / W, y = j / H, k = sstep(0.86, 1, x); D[j * W + i] = sstep(0.585, 0.72, lerp(at(x, y), at(x - 1, y), k) - 0.10 * Math.abs(y - 0.4) - 0.16 * sstep(0.12, 0, y)); }
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const q = (a, b) => D[Math.min(H - 1, Math.max(0, j + b)) * W + (i + a + W) % W], v = q(0, 0), up = (q(0, 3) + q(2, 6) + q(-2, 9) + q(1, 14)) / 4, o = (j * W + i) * 4; d[o] = v * 255; d[o + 1] = 255 * Math.min(1, Math.max(0, 1 - 0.62 * up)); d[o + 3] = 255; }
+  cloudT = new THREE.DataTexture(d, W, H); cloudT.wrapS = THREE.RepeatWrapping; cloudT.minFilter = cloudT.magFilter = THREE.LinearFilter; cloudT.needsUpdate = true; return cloudT;
+}
+
 // ---------- 天色：夜 / 白天 / 黄昏三套颜色，跟着看的人的钟点慢慢过渡 ----------
 export const SKY = {
   night: { top: '#050b1e', mid: '#0e2146', hor: '#2c4a78', glow: '#7fa4e0', glowK: 0.25, sun: '#8fb0ff', sunI: 0.9, hemi: '#4a66a8', gnd: '#1a2030', hemiI: 0.55, dir: [-0.45, 0.62, -0.5] },
   day: { top: '#2f6cab', mid: '#6ea3cf', hor: '#c3d6e2', glow: '#fff0d0', glowK: 0.35, sun: '#fff0d8', sunI: 2.0, hemi: '#b8d0ea', gnd: '#8a8478', hemiI: 0.95, dir: [0.55, 0.6, 0.45] },
   dusk: { top: '#2b3468', mid: '#8a5a86', hor: '#f0a070', glow: '#ffc078', glowK: 0.9, sun: '#ffa868', sunI: 1.7, hemi: '#a088b0', gnd: '#5a4048', hemiI: 0.6, dir: [0.75, 0.16, -0.62] },
 };
-export function atmosphere(g, u, over = {}, { fog = 0.008, stars = 900, shadow = 0, small = false, glowDir } = {}) {
+export function atmosphere(g, u, over = {}, { fog = 0.008, clouds = 0.8, stars = 900, shadow = 0, small = false, glowDir } = {}) {
   const P = {}; for (const k of ['night', 'day', 'dusk']) P[k] = { ...SKY[k], ...over.all, ...over[k] };
   const cols = ['top', 'mid', 'hor', 'glow', 'sun', 'hemi', 'gnd'], cur = {}, pal = {};
   for (const c of cols) { cur[c] = C(P.night[c]); pal[c] = { night: C(P.night[c]), day: C(P.day[c]), dusk: C(P.dusk[c]) }; }
   const dirs = { night: new THREE.Vector3(...P.night.dir).normalize(), day: new THREE.Vector3(...P.day.dir).normalize(), dusk: new THREE.Vector3(...P.dusk.dir).normalize() };
-  const uni = { cTop: { value: cur.top }, cMid: { value: cur.mid }, cHor: { value: cur.hor }, cGlow: { value: cur.glow }, uGlowK: { value: 0 }, uDir: { value: new THREE.Vector3() }, uProg: u.uProg, uFade: u.uFade };
+  const uni = { cTop: { value: cur.top }, cMid: { value: cur.mid }, cHor: { value: cur.hor }, cGlow: { value: cur.glow }, uGlowK: { value: 0 }, uCloud: { value: 0 }, uTime: u.uTime, map: { value: clouds ? cloudTexture() : null }, uDir: { value: new THREE.Vector3() }, uProg: u.uProg, uFade: u.uFade };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(170, 48, 32), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: uni,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 cTop, cMid, cHor, cGlow, uDir; uniform float uGlowK, uProg, uFade; varying vec3 vD;
+    fragmentShader: `uniform vec3 cTop, cMid, cHor, cGlow, uDir; uniform float uGlowK, uProg, uFade, uCloud, uTime; uniform sampler2D map; varying vec3 vD;
       void main(){ vec3 d = normalize(vD); float h = d.y;
         vec3 c = mix(cHor, cMid, smoothstep(-0.02, 0.2, h)); c = mix(c, cTop, smoothstep(0.12, 0.62, h));
         float s = max(dot(d, uDir), 0.0); c += cGlow * uGlowK * (0.5 * pow(s, 6.0) + 0.55 * pow(s, 60.0));
+        if (uCloud > 0.01 && h > 0.0) {      // 慢慢飘的积云，云顶受光、云底带天色
+          vec4 t = texture2D(map, vec2(atan(d.x, -d.z) / 6.2832 + 0.5 + uTime * 0.00025, clamp((asin(h) - 0.05) / 0.95, 0.0, 1.0)));
+          float m = t.r * smoothstep(0.05, 0.16, h) * smoothstep(1.0, 0.8, asin(h)), top = max(max(cHor.r, cHor.g), cHor.b);
+          vec3 lit = mix(mix(cMid, cHor, 0.6) * 0.96, mix(cHor, vec3(top), 0.6) * 1.12 + cGlow * uGlowK * 0.1, t.g);
+          c = mix(c, lit, m * uCloud); }
         float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;   // 消除色带的固定抖动，不随时间变
         gl_FragColor = vec4(max(c + n / 255.0, 0.0) * uFade * (1.0 - uProg * 0.6), 1.0); }`,
   }));
@@ -72,7 +87,7 @@ export function atmosphere(g, u, over = {}, { fog = 0.008, stars = 900, shadow =
   const update = (day, dusk, dimK) => {
     const mix = (k) => lerp(lerp(P.night[k], P.day[k], day), P.dusk[k], dusk);
     for (const c of cols) cur[c].copy(pal[c].night).lerp(pal[c].day, day).lerp(pal[c].dusk, dusk);
-    uni.uGlowK.value = mix('glowK');
+    uni.uGlowK.value = mix('glowK'); uni.uCloud.value = clouds * (0.3 + 0.7 * Math.min(1, day + dusk));
     tmp.copy(dirs.night).lerp(dirs.day, day).lerp(dirs.dusk, dusk).normalize(); uni.uDir.value.copy(glowDir || tmp);
     sun.color.copy(cur.sun); sun.intensity = mix('sunI') * dimK; sun.position.copy(tmp).multiplyScalar(42);
     hemi.color.copy(cur.hemi); hemi.groundColor.copy(cur.gnd); hemi.intensity = mix('hemiI') * dimK;

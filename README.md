@@ -137,7 +137,8 @@ MIT，见 [LICENSE](LICENSE)。
 pip install bpy shapely
 npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer
 # 每个脚本一包模型：chalet cozy home（圣诞木屋）、city（元旦）、cn（古建筑、灯笼）、duanwu（端午）、qixi（七夕）、
-# flora（树木）、treats（桌子、点心、花灯、花）、outdoor（农舍、小屋、长城、灯塔、沙滩、草地）
+# flora（树木）、treats（桌子、点心、花灯、花）、outdoor（农舍、小屋、长城、灯塔、沙滩、草地）、
+# fest（石峰、摊棚、花篮、旗幡、遮阳伞、石头、花丛等公共布景）
 python3 tools/blender/treats.py /tmp/treats.glb && node tools/pack.mjs /tmp/treats.glb   # 拆成一件一个文件，存进 vendor/room/treats/
 python3 tools/blender/leaves.py /tmp/leaves.png  # 树叶贴图，压缩后存成 vendor/room/leaves.webp
 python3 tools/blender/fir.py /tmp/fir.png        # 冷杉枝贴图，缩小后存成 vendor/room/fir.webp
