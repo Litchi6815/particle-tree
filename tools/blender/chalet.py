@@ -67,59 +67,6 @@ def stones(domain, step, seed, place, N=12, gap=0.028, depth=0.17):
 def _o(bm, m): from kit import _obj; return _obj(bm, MATS[m])
 
 
-def fireplace():
-    FW, FH, FD, ow, oh, UP = 4.9, 4.5, 1.5, 1.32, 1.55, 11.0
-    mat('stone', rough=0.92); mat('mortar', '#5e554c', 0.98); mat('soot', '#1c1512', 1.0); mat('beam', '#6b442b', 0.72); mat('iron', '#232124', 0.42, 0.75); mat('log', '#5a3d28', 0.95)
-    p = []
-    arch = Polygon([(-ow, -1), (ow, -1), (ow, oh)] + [(math.cos(a) * ow, oh + math.sin(a) * ow) for a in [i / 24 * math.pi for i in range(1, 24)]] + [(-ow, oh)])
-    outer = arch.buffer(0.52, join_style=1).union(rect(-ow - 0.5, -1, ow + 0.5, oh))
-    zf = FD / 2
-    p.append(stones(rect(-FW / 2, 0, FW / 2, FH - 0.08).difference(outer), 0.62, 3, lambda x, y, z: (x, y, zf + z)))
-    for s in (-1, 1): p.append(stones(rect(-FD / 2, 0, FD / 2, FH - 0.08), 0.68, 11 + s, lambda x, y, z, s=s: (s * (FW / 2 + z), y, x)))
-    cw, cd = FW * 0.36, FD * 0.4
-    p.append(stones(rect(-cw, FH, cw, FH + UP), 0.72, 7, lambda x, y, z: (x, y, cd - 0.1 + z)))
-    for s in (-1, 1): p.append(stones(rect(-cd, FH, cd, FH + UP), 0.75, 17 + s, lambda x, y, z, s=s: (s * (cw + z), y, x - 0.1), N=10))
-    # 灰缝：石头后面的墙体，留出炉口
-    wall = rect(-FW / 2, 0, FW / 2, FH).difference(arch.buffer(0.04))
-    p.append(plate(list(wall.exterior.coords)[:-1], FD, MATS['mortar'], r=0))
-    p.append(box(cw * 2, UP, cd * 2, MATS['mortar'], (0, FH + UP / 2, -0.1), r=0))
-    # 炉口一圈楔形拱石，中间一块拱心石
-    n = 11
-    for i in range(n):
-        a0, a1 = math.pi * i / n + 0.012, math.pi * (i + 1) / n - 0.012; key = i == n // 2; r0, r1 = ow + 0.01, ow + (0.66 if key else 0.5 + 0.05 * (i % 2))
-        q = [(math.cos(a) * r, oh + math.sin(a) * r) for r, a in ((r0, a0), (r1, a0), (r1, (a0 + a1) / 2), (r1, a1), (r0, a1), (r0, (a0 + a1) / 2))]
-        o = plate(q, 0.5, MATS['stone'], r=0.045, seg=2, pos=(0, 0, zf + (0.06 if key else 0))); o = mod(o, 'SUBSURF', levels=1, subdivision_type='SIMPLE'); rough(o, 0.012, 3, i)
-        c = Vector(lin('#c9b79e' if key else STONE[(i * 3) % 8])) * 1.1; p.append(tint(o, lambda co, c=c: c * (1 + 0.2 * noise.noise(co * 6))))
-    for s in (-1, 1):
-        for j, h in enumerate((0.55, 0.5, 0.48)):
-            y = [0.29, 0.83, 1.33][j]; o = box(0.5 + 0.05 * (j % 2), h - 0.03, 0.5, MATS['stone'], (s * (ow + 0.26), y, zf), r=0.05, cuts=1); rough(o, 0.014, 3, j + s)
-            c = Vector(lin(STONE[(j * 2 + s + 1) % 8])) * 1.1; p.append(tint(o, lambda co, c=c: c * (1 + 0.2 * noise.noise(co * 6))))
-    # 炉膛：熏黑的砖
-    r = random.Random(2)
-    for j in range(9):
-        for i in range(-3, 4):
-            w = 0.42; x = i * w + (j % 2) * w / 2
-            if abs(x) > ow + 0.2 or j * 0.31 > oh + ow: continue
-            o = box(w - 0.03, 0.27, 0.12, MATS['soot'], (x, 0.32 + j * 0.31, -FD / 2 + 0.1), r=0.02, seg=1); g = r.uniform(0.7, 1.7) * (0.8 + j * 0.12); p.append(tint(o, lambda c, g=g: (g * 1.5, g, g * 0.85)))
-    p.append(box(FW - 0.2, FH - 0.2, 0.06, MATS['soot'], (0, FH / 2, -FD / 2 + 0.03), r=0))
-    for s in (-1, 1): p.append(box(0.08, oh + 0.4, FD - 0.1, MATS['soot'], (s * (ow + 0.03), (oh + 0.4) / 2, 0), r=0))
-    # 炉前石台：三块大石板
-    x = -FW / 2 - 0.5
-    for i, w in enumerate((2.05, 1.75, 2.1)):
-        o = box(w - 0.03, 0.34, 1.75, MATS['stone'], (x + w / 2, 0.17, zf + 0.8), r=0.07, seg=2, cuts=5); rough(o, 0.02, 1.6, i + 30); c = Vector(lin(('#a89a88', '#b8a88f', '#9a8f82')[i])); p.append(tint(o, lambda co, c=c: c * (1 + 0.25 * noise.fractal(co * 3, 1, 2, 3)))); x += w
-    p.append(box(FW - 0.1, 0.3, FD, MATS['soot'], (0, 0.15, 0), r=0))
-    # 壁炉架：一整根斧子凿出来的老木头，两只牛腿托着
-    o = box(FW + 1.0, 0.46, 1.2, MATS['beam'], (0, FH + 0.12, zf - 0.08), r=0.08, seg=2, cuts=9); hew(o, 0.022, 41); p.append(o)
-    for s in (-1, 1):
-        q = [(0, 0), (0.62, 0), (0.6, -0.16), (0.46, -0.26), (0.36, -0.44), (0.3, -0.72), (0.12, -0.86), (0, -0.88)]
-        o = plate(q, 0.36, MATS['beam'], r=0.035, pos=(s * (FW / 2 - 0.45), FH - 0.1, zf + 0.02), rot=(0, -math.pi / 2, 0)); p.append(tint(o, grain))
-    # 柴架和木柴
-    for s in (-1, 1):
-        x = s * 0.92; p.append(lathe([(0, 0), (0.05, 0), (0.045, 0.5), (0.075, 0.55), (0.04, 0.6), (0.04, 0.72), (0.09, 0.8), (0.1, 0.88), (0.06, 0.96), (0, 0.98)], MATS['iron'], 12, (x, 0.3, 0.62))); p.append(tube([(x - 0.18, 0.3, 0.66), (x - 0.1, 0.42, 0.63), (x, 0.46, 0.62), (x + 0.1, 0.42, 0.63), (x + 0.18, 0.3, 0.66)], 0.03, MATS['iron'], 6, 12)); p.append(box(0.055, 0.055, 1.0, MATS['iron'], (x, 0.46, 0.14), r=0.01, seg=1))
-    for i, (a, b, rr) in enumerate([((-1.05, 0.6, 0.3), (1.0, 0.62, 0.38), 0.17), ((-0.95, 0.6, -0.02), (1.05, 0.6, -0.08), 0.18), ((-0.8, 0.88, 0.2), (0.85, 0.9, 0.05), 0.15), ((-0.55, 1.08, 0.28), (0.62, 0.98, -0.12), 0.11)]): p.append(log(a, b, rr, i))
-    return join(p, 'fireplace')
-
-
 def grain(co): k = 1 + 0.35 * noise.noise((co.x * 1.5, co.y * 14, co.z * 14)) + 0.12 * noise.noise(co * 3); return (k, k, k)
 def hew(o, amp, seed):
     for v in o.data.vertices: v.co += v.normal * amp * (noise.cell(Vector((v.co.x * 2.2 + seed, v.co.y * 2, v.co.z * 2))) - 0.5 + noise.noise(v.co * 2.3 + Vector((seed, 0, 0))))
@@ -283,7 +230,6 @@ def carousel_parts():
 
 if __name__ == '__main__':
     reset(); out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/chalet.glb'; objs = []
-    f = fireplace(); bake_ao([f], 0.5, 48); objs.append(f)
     h = horse(); bake_ao([h], 0.45, 48); objs.append(h)
     t = train_parts(); bake_ao(t, 0.12, 48, k=0.62); objs += t
     b = bows(); bake_ao(b, 0.2, 48); objs += b

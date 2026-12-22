@@ -73,7 +73,10 @@ export function leafMat(m) {
 // 倒影是在模型到之前就复制好的：模型到了以后补进每一份倒影里
 const late = new WeakMap();
 export function follow(src, copy) { if (late.has(src)) late.get(src).push(copy); }
-const arrive = (g) => { for (const c of late.get(g) || []) for (const o of g.children) { const k = o.clone(); k.castShadow = false; k.userData.shared = true; c.add(k); } late.delete(g); };
+// 倒影在深度上往后让一点：水边的墙脚、桥墩和自己的倒影落在同一个面上，不让就会一条条地闪
+const back = (r, s, c, g, m) => { m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 64; }, restore = (r, s, c, g, m) => { m.polygonOffset = false; };
+export function yieldDepth(o) { if (o.isMesh) { o.onBeforeRender = back; o.onAfterRender = restore; } return o; }
+const arrive = (g) => { for (const c of late.get(g) || []) for (const o of g.children) { const k = yieldDepth(o.clone()); k.castShadow = false; k.userData.shared = true; c.add(k); } late.delete(g); };
 const glassy = (m) => { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; m.side = THREE.DoubleSide; };
 // 砖墙、石墙：形体来自 Blender，表面的砖缝石纹用照片
 const FACE = { brickface: ['brick.jpg', 'brick_bump.jpg', 0.3], stoneface: ['stone.jpg', null, 0.28], citybrick: ['brick.jpg', 'brick_bump.jpg', 0.36] };

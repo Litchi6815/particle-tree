@@ -60,16 +60,16 @@ export function pagoda(atm, { R = 2.6, floors = 7, fh = 2.5, k = 0.9 } = {}) {
 export function whiteHouses(list, { snow = 0, wall = '#e6e3da' } = {}) {
   const mesh = new THREE.Group(), lamps = [], r = seeded(12), S = new THREE.Vector3(), kinds = [[], [], [], []]; mesh.userData.keep = true;
   for (const q of list) {
-    const [x, y, z, w, h, d, ry, two] = q, m = new THREE.Matrix4().makeRotationY(ry).scale(S.set(w / 5.5, h / 4.5, d / 4.4)).setPosition(x, y, z), put = (px, py, pz, turn, p) => { const v = new THREE.Vector3(px, py, pz).applyMatrix4(m); lamps.push([v.x, v.y, v.z, ry + turn, r() < p]); };
-    kinds[(two ? 1 : 0) + (Math.hypot(x, z) > 24 ? 2 : 0)].push([m, 0.88 + r() * 0.16]); for (const s of [-1, 1]) put(s * 2.99, 2.34, 0, s * Math.PI / 2, 0.7);
-    for (const f of two ? [0.3, 0.74] : [0.5]) for (let i = 0; i < 3; i++) put((i - 1) * 5.5 / 3, 4.5 * f, 2.27, 0, 0.78);
+    const [x, y, z, w, h, d, ry, two] = q, m = new THREE.Matrix4().makeRotationY(ry).scale(S.set(w / 5.5, h / 4.5, d / 4.4)).setPosition(x, y, z), put = (px, py, pz, turn, p) => { const v = new THREE.Vector3(px, py, pz).applyMatrix4(m); lamps.push([v.x, v.y, v.z, ry + turn, r() < p]); };   // 灯光夹在窗框和木格之间，三层错开，不会叠在一个面上闪
+    kinds[(two ? 1 : 0) + (Math.hypot(x, z) > 24 ? 2 : 0)].push([m, 0.88 + r() * 0.16]); for (const s of [-1, 1]) put(s * 3.0, 2.34, 0, s * Math.PI / 2, 0.7);
+    for (const f of two ? [0.3, 0.74] : [0.5]) for (let i = 0; i < 3; i++) put((i - 1) * 5.5 / 3, 4.5 * f, 2.28, 0, 0.78);
   }
   kinds.forEach((l, i) => { if (l.length) mesh.add(scatter('cn', (snow ? 'huisnow' : 'hui') + 'AB'[i % 2] + (i > 1 ? 'low' : ''), l.length, (k, M, c) => { M.copy(l[k][0]); c.setScalar(l[k][1]); }, { tint: { plaster: wall } })); });
   return { mesh, lit: lamps };
 }
 export function windows(atm, lit, { w = 0.8, h = 1.0, k = 1.0, kind = 1 } = {}) {
   const on = lit.filter((q) => q[4]), im = new THREE.InstancedMesh(new THREE.PlaneGeometry(w, h), paperGlow(atm, kind, k, '#5a3a28'), on.length), m = new THREE.Matrix4();
-  on.forEach(([x, y, z, ry], i) => im.setMatrixAt(i, m.makeRotationY(ry).setPosition(x + Math.sin(ry) * 0.05, y, z + Math.cos(ry) * 0.05))); im.userData.keep = true; im.frustumCulled = false; return im;
+  on.forEach(([x, y, z, ry], i) => im.setMatrixAt(i, m.makeRotationY(ry).setPosition(x, y, z))); im.userData.keep = true; im.frustumCulled = false; return im;
 }
 // 石拱桥，沿 x 方向跨过去；中间拱洞半径 r。userData.Y(x) 是桥面高度
 export function archBridge({ L = 16, r = 3.4, w = 3 } = {}) {

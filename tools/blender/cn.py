@@ -79,9 +79,9 @@ def hall_roof(w, d, h, lift=0.75, rib=0.34, snow=0.0, skirt=0.44):
         sn = Strips(snowm()); R = 5.1
         for sg in (1, -1):
             nx, nk = round(w / 0.15), 34; G = [[V((-a * 0.985 + i / nx * w * 0.985, 0, sg * b * (0.02 + 0.96 * k / nk))) for i in range(nx + 1)] for k in range(nk + 1)]
-            th = lambda p: noise.noise(V((p.x * 0.55 + R, p.z * 0.8, sg * 3))) + 0.35 * noise.noise(V((p.x * 1.9, p.z * 2.2, 7))) + 0.6 - 0.12 * abs(p.z) / b
+            th = lambda p: noise.noise(V((p.x * 0.55 + R, p.z * 0.8, sg * 3))) + 0.35 * noise.noise(V((p.x * 1.9, p.z * 2.2, 7))) + 1.35 - 0.12 * abs(p.z) / b
             for r_ in G:
-                for p in r_: e = th(p); p.y = Y(p.x, p.z) + 0.03 + 0.2 * min(1, max(0, e) * 3) ** 0.6
+                for p in r_: e = th(p); p.y = Y(p.x, p.z) + 0.03 + 0.2 * min(1, max(0, e - 0.35) * 1.3) ** 0.6
             g2 = [[sn.bm.verts.new(p) for p in r_] for r_ in G]
             for A, B in zip(g2, g2[1:]):
                 for i in range(nx):
@@ -123,13 +123,14 @@ def painted(L, h, d, m, pos, ry=0):
     return [move(o, pos, (0, ry, 0)) for o in q]
 
 
-def hall(name, w, d, wh, rh, bays, base=0.6, snow=1.0):
+def hall(name, w, d, wh, rh, bays, base=0.6, snow=1.0, coarse=False):
+    """coarse：每间都用大格子的步步锦。放在远处的殿用这个，细斜格在远处会闪"""
     q = []; P = 1.3; bw = w / bays; R = random.Random(2)
-    q += [box(w + 1.4, base, d + 1.6, stone(), (0, base / 2, -d / 2), r=0.03), box(w + 1.55, 0.1, d + 1.75, stone(), (0, base - 0.05, -d / 2), r=0.03)] + [box(3.4, base / 3, 0.4 * (3 - i), stone(), (0, base * (i + 0.5) / 3, 0.8 + 0.2 * (3 - i)), r=0.02) for i in range(3)] + [box(0.3, 0.16, 1.5, stone(), (s * 1.85, base * 0.55, 1.35), (0.42, 0, 0), r=0.02) for s in (-1, 1)]
+    q += [box(w + 1.4, base - 0.05, d + 1.6, stone(), (0, (base - 0.05) / 2, -d / 2), r=0.03), box(w + 1.55, 0.1, d + 1.75, stone(), (0, base - 0.05, -d / 2), r=0.03)] + [box(3.4, base / 3, 0.4 * (3 - i), stone(), (0, base * (i + 0.5) / 3 - 0.02, 0.8 + 0.2 * (3 - i)), r=0.02) for i in range(3)] + [box(0.3, 0.16, 1.5, stone(), (s * 1.85, base * 0.55, 1.35), (0.42, 0, 0), r=0.02) for s in (-1, 1)]
     for i in range(bays + 1): x = -w / 2 + i * bw; q += [cyl(0.2, 0.225, wh - 0.1, red(), 20, (x, base + wh / 2 + 0.05, 0)), lathe([(0, 0), (0.36, 0), (0.38, 0.05), (0.3, 0.12), (0.34, 0.17), (0.25, 0.22), (0, 0.22)], stone(), 20, (x, base, 0)), cyl(0.19, 0.2, wh, red(), 12, (x, base + wh / 2, -P))]
     fh = wh - 0.95
     for i in range(bays):
-        for j in range(4): q += [move(o, (-w / 2 + (i + j / 4) * bw + (0.18 if j == 0 else 0.06 * (1.5 - j)), base + 0.12, -P)) for o in lattice(bw / 4 - 0.06, fh, 1 if bays // 2 == i else 0)]
+        for j in range(4): q += [move(o, (-w / 2 + (i + j / 4) * bw + (0.18 if j == 0 else 0.06 * (1.5 - j)), base + 0.12, -P)) for o in lattice(bw / 4 - 0.06, fh, 1 if coarse or bays // 2 == i else 0)]
         x = -w / 2 + (i + 0.5) * bw; q += [box(bw, 0.12, 0.2, red(), (x, base + 0.06, -P), r=0.01), box(bw, wh - fh - 0.12, 0.1, red(), (x, base + (wh + fh + 0.12) / 2, -P), r=0)]; q += [box(0.05, wh - fh - 0.3, 0.13, gold(), (x + (k - 1) * bw * 0.32, base + (wh + fh + 0.1) / 2, -P), r=0) for k in range(3)]
         # 雀替、挂落
         for s in (-1, 1): o = plate([(0, 0), (0.62, 0), (0.5, -0.1), (0.34, -0.12), (0.22, -0.26), (0.08, -0.3), (0.04, -0.46), (0, -0.48)], 0.08, mat('greenp', '#2f7468', 0.6), 0.012, 1); q.append(move(o, (x - s * (bw / 2 - 0.19), base + wh - 0.5, 0), (0, 0 if s > 0 else math.pi, 0)))
@@ -167,7 +168,7 @@ def pavilion():
     """六角亭：R=2.5、柱高 3.3、台基 0.5"""
     n, R, H, B = 6, 2.5, 3.3, 0.5; q = []; ang = lambda i: i * TAU / n
     for r1, r2, y0, y1 in ((R * 1.3, R * 1.27, 0, B * 0.8), (R * 1.33, R * 1.33, B * 0.8, B)): o = lathe([(0, y0), (r1, y0), (r2, y1), (0, y1)], stone(), n); q.append(o)
-    q += [box(1.7, B * 0.33, 0.34 * (3 - k), stone(), (0, B * (k + 0.5) / 3, R * 1.13 + 0.17 * (3 - k)), r=0.02) for k in range(3)]
+    q += [box(1.7, B * 0.33, 0.34 * (3 - k), stone(), (0, B * (k + 0.5) / 3 - 0.015, R * 1.13 + 0.17 * (3 - k)), r=0.02) for k in range(3)]
     for i in range(n):
         p, p2 = V((math.cos(ang(i)), 0, math.sin(ang(i)))) * R, V((math.cos(ang(i + 1)), 0, math.sin(ang(i + 1)))) * R; m = (p + p2) / 2; L = (p2 - p).length; ry = -math.atan2(p2.z - p.z, p2.x - p.x); up = lambda y: m + V((0, B + y, 0))
         q += [cyl(0.125, 0.14, H, red(), 18, p + V((0, B + H / 2, 0))), lathe([(0, 0), (0.24, 0), (0.25, 0.04), (0.19, 0.1), (0.22, 0.14), (0.16, 0.18), (0, 0.18)], stone(), 18, p + V((0, B, 0)))]
@@ -188,7 +189,7 @@ def pagoda():
     for i in range(7):
         r = R * (1 - i * 0.085); q.append(lathe([(r, y), (r, y + fh)], red(), n))
         for k in range(n):
-            a = (k + 0.5) * TAU / n; o = V((math.cos(a), 0, math.sin(a))); ap = r * math.cos(math.pi / n); L = 2 * r * math.sin(math.pi / n); ry = math.pi / 2 - a; q += [box(L * 0.5, fh * 0.52, 0.05, paper(), o * (ap + 0.02) + V((0, y + fh * 0.36, 0)), (0, ry, 0), r=0)] + [box(0.05, fh * 0.52, 0.06, red(), o * (ap + 0.05) + V((-math.sin(a), 0, math.cos(a))) * L * e + V((0, y + fh * 0.36, 0)), (0, ry, 0), r=0) for e in (-0.25, -0.08, 0.08, 0.25)]
+            a = (k + 0.5) * TAU / n; o = V((math.cos(a), 0, math.sin(a))); ap = r * math.cos(math.pi / n); L = 2 * r * math.sin(math.pi / n); ry = math.pi / 2 - a; q += [box(L * 0.5, fh * 0.52, 0.05, paper(), o * (ap + 0.02) + V((0, y + fh * 0.36, 0)), (0, ry, 0), r=0)] + [box(0.09, fh * 0.52, 0.06, red(), o * (ap + 0.035) + V((-math.sin(a), 0, math.cos(a))) * L * e + V((0, y + fh * 0.36, 0)), (0, ry, 0), r=0) for e in (-0.25, 0, 0.25)]
             c = V((math.cos(k * TAU / n), 0, math.sin(k * TAU / n))); q.append(cyl(0.1, 0.1, fh, red(), 7, c * r + V((0, y + fh / 2, 0)))); q.append(box(L * 1.28, 0.07, 0.07, red(), o * ap * 1.28 + V((0, y + 0.5, 0)), (0, ry, 0), r=0)); q += [box(0.05, 0.5, 0.05, red(), o * ap * 1.28 + V((-math.sin(a), 0, math.cos(a))) * L * e * 1.28 + V((0, y + 0.27, 0)), (0, ry, 0), r=0) for e in (-0.5, -0.17, 0.17)]
         q.append(lathe([(r, y - 0.04), (r * 1.33, y - 0.02), (r * 1.33, y + 0.04), (r, y + 0.04)], stone(), n)); top = i == 6; rf, _ = spire(n, r * 1.62, fh * (1.15 if top else 0.42), 0.4, 0.42, True, False, 1.4, 0.95); q += [move(o, (0, y + fh - 0.05, 0)) for o in rf]
         for k in range(n): c = V((math.cos(k * TAU / n), 0, math.sin(k * TAU / n))); q.append(lathe([(0.03, 0.12), (0.06, 0.08), (0.09, -0.04), (0, -0.04)], gold(), 7, c * r * 1.7 + V((0, y + fh + 0.32, 0))))
@@ -206,8 +207,8 @@ def hui(name, two, snow):
     if not snow: q.append(tint_tiles(T.obj()))
     q.append(S.obj()); q.append(box(w, 0.24, 0.22, snowm() if snow else ridge(), (0, h + rh + 0.05, 0), r=0.04))
     for s in (-1, 1):
-        for dd, yy in ((1.14, 0.15), (0.78, 0.95), (0.42, 1.75)):      # 马头墙三跌
-            o = box(0.26, yy + 0.9, d * dd, W, (s * (w / 2 + 0.05), h + (yy + 0.9) / 2 - 0.5, 0), r=0); q.append(o); q.append(box(0.5, 0.1, d * dd + 0.26, snowm() if snow else tile(), (s * (w / 2 + 0.05), h + yy + 0.44, 0), r=0.02)); q.append(box(0.2, 0.12, d * dd + 0.3, ridge(), (s * (w / 2 + 0.05), h + yy + 0.54, 0), r=0.02))
+        for tk, dd, yy in ((0.27, 1.14, 0.15), (0.24, 0.78, 0.95), (0.21, 0.42, 1.75)):      # 马头墙三跌：一层比一层薄一点，不叠在同一个面上
+            o = box(tk, yy + 0.9, d * dd, W, (s * (w / 2 + 0.05), h + (yy + 0.9) / 2 - 0.5, 0), r=0); q.append(o); q.append(box(0.5, 0.1, d * dd + 0.26, snowm() if snow else tile(), (s * (w / 2 + 0.05), h + yy + 0.44, 0), r=0.02)); q.append(box(0.2, 0.12, d * dd + 0.3, ridge(), (s * (w / 2 + 0.05), h + yy + 0.54, 0), r=0.02))
             for e in (-1, 1): q.append(tube([(s * (w / 2 + 0.05), h + yy + 0.52, e * (d * dd / 2)), (s * (w / 2 + 0.05), h + yy + 0.58, e * (d * dd / 2 + 0.14)), (s * (w / 2 + 0.05), h + yy + 0.78, e * (d * dd / 2 + 0.26))], lambda t: 0.09 - 0.05 * t, ridge(), 5, 6))
         q += [box(0.08, 1.1, 0.92, wd, (s * (w / 2 + 0.18), h * 0.52, 0), r=0), box(0.4, 0.08, 1.3, tile(), (s * (w / 2 + 0.34), h * 0.52 + 0.76, 0), (0, 0, -s * 0.35), r=0)]
     for f in ((0.3, 0.74) if two else (0.5,)):
@@ -257,7 +258,7 @@ def lantern():
 
 if __name__ == '__main__':
     reset(); out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/cn.glb'; objs = []
-    for f, ds, k in ((lambda: hall('hall3', 9.4, 6, 4.9, 3.6, 3), 0.8, 0.7), (lambda: hall('hall5', 14, 6, 4.9, 3.4, 5), 0.8, 0.7), (pavilion, 0.8, 0.7), (pagoda, 0.8, 0.6), (lambda: hui('huiA', 0, 0), 0.8, 0.6), (lambda: hui('huiB', 1, 0), 0.8, 0.6), (lambda: hui('huisnowA', 0, 1), 0.8, 0.6), (lambda: hui('huisnowB', 1, 1), 0.8, 0.6), (bridge, 0.6, 0.6), (lantern, 0.3, 0.5)):
+    for f, ds, k in ((lambda: hall('hall3', 9.4, 6, 4.9, 3.6, 3), 0.8, 0.7), (lambda: hall('hall5', 14, 6, 4.9, 3.4, 5), 0.8, 0.7), (lambda: hall('palace', 14, 6, 4.9, 3.4, 5, coarse=True), 0.8, 0.7), (pavilion, 0.8, 0.7), (pagoda, 0.8, 0.6), (lambda: hui('huiA', 0, 0), 0.8, 0.6), (lambda: hui('huiB', 1, 0), 0.8, 0.6), (lambda: hui('huisnowA', 0, 1), 0.8, 0.6), (lambda: hui('huisnowB', 1, 1), 0.8, 0.6), (bridge, 0.6, 0.6), (lantern, 0.3, 0.5)):
         l = f(); l = l if isinstance(l, list) else [l]
         for o in l:
             if not o.name.endswith('_snow'): bake_ao([o], ds, 20, ground=False, k=k)

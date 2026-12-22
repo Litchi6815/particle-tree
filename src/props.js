@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { tween, ease, sfx } from './interact.js';
 import { asset } from './models.js';
-import { firBranch } from './world.js';
+import { firBranch, lerp } from './world.js';
 import { C, bulb, std, glow, roundBox, cyl, sphere, picture, canvasTex } from './scenekit.js';
 
 const rand = Math.random;
@@ -87,15 +87,26 @@ export function gift(w, h, d, paper, ribbon, pattern = 0, bow = true) {
   const pom = w > 0.72, bs = pom ? Math.min(1, w * 0.78) : Math.min(0.8, w * 0.95);
   const bw = asset('chalet', pom ? 'bowB' : 'bowA', { pos: [0, lh - 0.01, d / 2 + 0.03], scale: bs, rotY: w * 7 % 0.8 - 0.2, tint: { ribbon }, tap: false }); if (bow) lid.add(bw);
   g.add(lid);
-  // 点一下：盖子弹开、冒金光，然后随机打开一张照片；过一会儿盖子自己合上
+  // 点一下：盒子一抖，盖子翻开，光从里面透出来，一张照片升到眼前，停一停再放大
+  g.userData.easy = true;      // 盒子小，手指点在边上也算
   g.userData.tap = (ctx) => {
     if (g.userData.busy) return;
     g.userData.busy = true; sfx.chime();
-    tween(0.45, (t) => { lid.rotation.x = -ease.out(t) * 1.9; lid.position.y = h - lh + ease.hop(Math.min(1, t * 1.4)) * 0.25; });
-    const p = new THREE.Vector3(0, h + 0.2, 0); g.localToWorld(p);
-    ctx.burst.emit(p, 120, '#ffd27a', 2.6, 2.2);
-    setTimeout(() => ctx.openPhoto(), 650);
-    setTimeout(() => tween(0.5, (t) => { lid.rotation.x = -1.9 * (1 - ease.inOut(t)); }, () => { lid.rotation.x = 0; lid.position.y = h - lh; g.userData.busy = false; }), 2500);
+    const s0 = g.scale.clone(), top = new THREE.Vector3(0, h, 0), shut = () => tween(0.6, (t) => { lid.rotation.x = -1.95 * (1 - ease.inOut(t)); }, () => { lid.rotation.x = 0; lid.position.y = h - lh; g.userData.busy = false; });
+    const inner = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.86, d * 0.86).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: C('#ffdf9c') })); inner.position.y = bh + 0.012; inner.visible = false; g.add(inner);
+    tween(0.28, (t) => { const k = Math.sin(t * Math.PI * 3) * (1 - t); g.scale.set(s0.x * (1 + k * 0.05), s0.y * (1 - k * 0.09), s0.z * (1 + k * 0.05)); }, () => {
+      g.scale.copy(s0); inner.visible = true; ctx.burst.emit(g.localToWorld(top.clone()), 130, '#ffd27a', 2.6, 2.4);
+      tween(0.5, (t) => { lid.rotation.x = -1.95 * ease.out(t); lid.position.y = h - lh + ease.hop(t) * 0.3; });
+      const pic = ctx.pickPhoto?.(); if (!pic) { setTimeout(() => { inner.visible = false; shut(); }, 3500); return; }
+      const card = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: '#c4c4c4', map: pic.map, depthTest: false, transparent: true, fog: false, toneMapped: false }), q = new THREE.Quaternion(), from = new THREE.Vector3(), to = new THREE.Vector3(), root = ctx.scenes.group;
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 1.34), new THREE.MeshBasicMaterial({ color: '#b4ada1', depthTest: false, transparent: true, fog: false, toneMapped: false })), face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); back.position.y = -0.1; back.renderOrder = 60; face.renderOrder = 61; card.add(back, face); card.userData.noTap = true; card.visible = false; root.add(card);
+      const cam = ctx.camera;
+      tween(1.0, (t) => {
+        card.visible = true; const e = ease.inOut(t); g.localToWorld(from.set(0, h * 0.8, 0)); root.worldToLocal(from);
+        cam.updateMatrixWorld(); to.set(0, -0.1, -7.5).applyMatrix4(cam.matrixWorld); root.worldToLocal(to); card.position.lerpVectors(from, to, e); card.position.y += Math.sin(Math.PI * e) * 0.7;
+        root.getWorldQuaternion(q).invert(); card.quaternion.copy(q).multiply(cam.quaternion); card.rotateY((1 - e) * 5); card.scale.setScalar(lerp(Math.min(w, d) * 0.6, innerWidth < innerHeight ? 1.7 : 2.6, e));
+      }, () => setTimeout(() => { pic.open(); setTimeout(() => { root.remove(card); card.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map = null; o.material.dispose(); } }); }, 420); setTimeout(() => { inner.visible = false; g.remove(inner); shut(); }, 1400); }, 420));
+    });
   };
   return g;
 }

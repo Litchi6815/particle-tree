@@ -3,7 +3,7 @@
 // 发光小点在屏幕上至少两个像素大。以前窗外像屏幕故障一样闪，就是一像素大的硬边亮点在跳。
 import * as THREE from 'three';
 import { FLOOR, C } from './scenekit.js';
-import { follow, photoTex } from './models.js';
+import { follow, yieldDepth, photoTex } from './models.js';
 
 // ---------- 随机和噪声 ----------
 export function seeded(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
@@ -228,7 +228,7 @@ export function forest(geos, places, mat = vcMat()) {
 }
 
 // ---------- 水面：把岸上的东西倒着再摆一份，上面盖一层会起波纹的半透明水 ----------
-export function mirror(src, y) { const m = src.clone(true), walk = (a, b) => { follow(a, b); a.children.forEach((c, i) => b.children[i] && walk(c, b.children[i])); }; walk(src, m); const g = new THREE.Group(); g.add(m); g.scale.y = -1; g.position.y = 2 * y; g.userData.keep = true; g.traverse((o) => { o.userData = { ...o.userData, tap: undefined, noTap: true }; o.castShadow = false; }); return g; }
+export function mirror(src, y) { const m = src.clone(true), walk = (a, b) => { follow(a, b); a.children.forEach((c, i) => b.children[i] && walk(c, b.children[i])); }; walk(src, m); const g = new THREE.Group(); g.add(m); g.scale.y = -1; g.position.y = 2 * y; g.userData.keep = true; g.traverse((o) => { o.userData = { ...o.userData, tap: undefined, noTap: true }; o.castShadow = false; yieldDepth(o); }); return g; }
 export function water(u, atm, { y, r0 = 0, r1 = 150, tint = '#0e2436', opacity = 0.55, wave = 1, a0 = -Math.PI, a1 = Math.PI } = {}) {
   const geo = new THREE.RingGeometry(Math.max(0.01, r0), r1, 96, 1, a0 + Math.PI / 2, a1 - a0); geo.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { map: { value: noiseTexture() }, uTime: u.uTime, uProg: u.uProg, uFade: u.uFade, cTint: { value: C(tint) }, cHor: { value: atm.cur.hor }, cTop: { value: atm.cur.mid }, cSun: { value: atm.cur.glow }, uO: { value: opacity }, uW: { value: wave } },
