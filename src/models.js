@@ -11,9 +11,16 @@ export const ONLINE = location.protocol === 'http:' || location.protocol === 'ht
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
 
+// 素材的进度：页面用它显示“正在布置场景”。want = 要的件数，got = 到了的，bad = 几次都没下载成的
+export const stock = { want: 0, got: 0, bad: 0, change: () => {} };
+const count = (p) => { stock.want++; p.then(() => stock.got++, () => stock.bad++).then(() => stock.change()); stock.change(); return p; };
+const tries = (f, n = 3, wait = 900) => f().catch((e) => { if (n <= 1) throw e; return new Promise((r) => setTimeout(r, wait)).then(() => tries(f, n - 1, wait * 2.5)); });   // 手机网络断一下很常见，隔一会儿再试
+let leaves;      // 树叶贴图没到之前先不放树，不然叶子会是一块块方片
+const leafReady = () => leaves ||= count(tries(() => new THREE.ImageLoader().loadAsync(BASE + 'leaves.webp'))).catch((e) => { leaves = null; throw e; });
+
 function loadGLB(name) {
   if (!ONLINE) return Promise.reject(new Error('offline'));
-  if (!cache.has(name)) cache.set(name, loader.loadAsync(BASE + name + '.glb').then((g) => { g.scene.updateMatrixWorld(true); return g.scene; }));
+  if (!cache.has(name)) cache.set(name, count(tries(() => Promise.all([loader.loadAsync(BASE + name + '.glb'), name.startsWith('flora/') && leafReady()]).then(([g]) => { g.scene.updateMatrixWorld(true); return g.scene; }))).catch((e) => { cache.delete(name); throw e; }));
   return cache.get(name);
 }
 

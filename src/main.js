@@ -16,6 +16,7 @@ import { Ceremony } from './ceremony.js';
 import { CALENDAR } from './calendar.js';
 import { treeCore } from './world.js';
 import { SceneSet, placeName } from './scenes.js';
+import { stock } from './models.js';
 import { openStore, processFile, samplePhotos, PhotoLayer, Polaroids, treeMax, isVideoFile } from './photos.js';
 import { Film, pickForFilm } from './film.js';
 import { makeCard } from './postcard.js';
@@ -259,6 +260,23 @@ let greetedOnce = false;
 // ---------- 节日粒子祝福 ----------
 // 节日打开网站（或切到某个节日主题）时，光点飞来拼成祝福语，停一会儿后散开落回树上；点标题可以再看一遍。
 // 清明不放（不是喜庆的日子），四季主题也不放。
+// ---------- 场景素材的下载进度 ----------
+let sceneOpen = false, stockT = 0, stockBase = 0;
+const busy = () => stock.got + stock.bad < stock.want;
+function settled(max) {
+  return new Promise((ok) => { const t0 = performance.now(), look = () => { if ((performance.now() - t0 > 250 && !busy()) || performance.now() - t0 > max) ok(); else setTimeout(look, 80); }; look(); });
+}
+function showStock() {
+  const all = stock.want - stockBase, got = stock.got + stock.bad - stockBase, el = $('stock');
+  if (!sceneOpen) { if (all) $('loadingText').textContent = `正在布置场景 ${Math.round(got / all * 100)}%`; return; }
+  clearTimeout(stockT);
+  if (busy()) { stockT = setTimeout(() => { el.textContent = `正在布置场景 ${got}/${all}`; el.disabled = true; el.hidden = false; }, el.hidden ? 400 : 0); return; }
+  stockBase = stock.got + stock.bad;
+  if (stock.bad) { el.textContent = `有 ${stock.bad} 件没加载出来，点这里再试`; el.disabled = false; el.hidden = false; } else el.hidden = true;
+}
+stock.change = showStock;
+$('stock').addEventListener('click', () => { stockBase -= stock.bad; stock.want -= stock.bad; stock.bad = 0; stockBase = stock.got; scenes.retry(); showStock(); });
+
 const greeting = new Greeting(uniforms, isSmall);
 setBuiltinText(Object.values(THEMES).map((t) => t.title + t.sub).join('') + Object.values(CALENDAR).map((y) => y.ganzhi + y.zodiac).join('') + '0123456789');
 scene.add(greeting.points);
@@ -284,7 +302,7 @@ function greet(delay = 0) {
     await Promise.race([greetReady, new Promise((r) => setTimeout(r, 2500))]);
     if (state.theme !== t || greeting.playing) return;
     // 主题菜单还开着（刚在菜单里选了节日）、照片散开着，就等关掉、聚回来再放
-    if (!menu.hidden || state.scattered || state.pending) { greetTimer = setTimeout(tryPlay, 400); return; }
+    if (!sceneOpen || !menu.hidden || state.scattered || state.pending) { greetTimer = setTimeout(tryPlay, 400); return; }
     playGreeting(t, greetText(t));
   };
   greetTimer = setTimeout(tryPlay, delay);
@@ -1516,7 +1534,7 @@ const fontsReady = Promise.race([
 fontsReady.then(() => {
   applyTheme(manual ? themeById(manual) : pickTheme());
   requestAnimationFrame(frame);
-  requestAnimationFrame(() => $('loading').classList.add('done'));
+  settled(9000).then(() => { sceneOpen = true; $('loading').classList.add('done'); showStock(); });   // 模型到齐再揭幕；网络慢就最多等 9 秒，剩下的边看边到
 });
 const hint = $('hint');
 let hintT = 0;

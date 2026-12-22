@@ -142,6 +142,10 @@ body.calm #vignette{opacity:.6}
   background:var(--c);box-shadow:0 0 8px 2px var(--c);animation:spark .7s cubic-bezier(.15,.7,.3,1) forwards}
 @keyframes spark{from{transform:translate(var(--x0),var(--y0))}to{transform:translate(var(--x1),var(--y1)) scale(.2);opacity:0}}
 
+#stock{position:fixed;z-index:12;left:50%;bottom:calc(var(--b) + clamp(18px,3vh,32px) + 118px);translate:-50% 0;padding:7px 16px;border:0;border-radius:99px;background:rgba(20,16,22,.62);color:var(--cream-2);font-size:13px;letter-spacing:.08em;white-space:nowrap;animation:fadeUp .4s var(--out)}
+#stock:disabled{pointer-events:none}
+#stock:not(:disabled){background:var(--paper-hi);color:var(--ink);box-shadow:0 8px 24px rgba(0,0,0,.4)}
+body:has(#stock:not([hidden])) #hint{opacity:0}
 #toast{position:fixed;z-index:22;left:50%;bottom:calc(var(--b) + 136px);translate:-50% 0;width:max-content;max-width:min(86vw,420px);padding:12px 20px;
   background:var(--grain),var(--paper-hi);color:var(--ink);font-size:15px;line-height:1.65;text-align:center;border-radius:3px;box-shadow:0 14px 40px rgba(0,0,0,.5);animation:fadeUp .4s var(--out)}
 
