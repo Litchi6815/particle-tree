@@ -79,9 +79,9 @@ def hall_roof(w, d, h, lift=0.75, rib=0.34, snow=0.0, skirt=0.44):
         sn = Strips(snowm()); R = 5.1
         for sg in (1, -1):
             nx, nk = round(w / 0.15), 34; G = [[V((-a * 0.985 + i / nx * w * 0.985, 0, sg * b * (0.02 + 0.96 * k / nk))) for i in range(nx + 1)] for k in range(nk + 1)]
-            th = lambda p: noise.noise(V((p.x * 0.55 + R, p.z * 0.8, sg * 3))) + 0.35 * noise.noise(V((p.x * 1.9, p.z * 2.2, 7))) + 0.6 - 0.12 * abs(p.z) / b
+            th = lambda p: noise.noise(V((p.x * 0.55 + R, p.z * 0.8, sg * 3))) + 0.35 * noise.noise(V((p.x * 1.9, p.z * 2.2, 7))) + 1.35 - 0.12 * abs(p.z) / b
             for r_ in G:
-                for p in r_: e = th(p); p.y = Y(p.x, p.z) + 0.03 + 0.2 * min(1, max(0, e) * 3) ** 0.6
+                for p in r_: e = th(p); p.y = Y(p.x, p.z) + 0.03 + 0.2 * min(1, max(0, e - 0.35) * 1.3) ** 0.6
             g2 = [[sn.bm.verts.new(p) for p in r_] for r_ in G]
             for A, B in zip(g2, g2[1:]):
                 for i in range(nx):

@@ -6,7 +6,7 @@
 - **节日**：元旦、春节、元宵、清明、端午、七夕、中秋、国庆、重阳、冬至、圣诞，各有自己的配色、树顶装饰（福字、灯笼、月亮、爱心…）、飘落粒子和背景（烟花、圆月、银河、孔明灯）。农历日期在 `src/calendar.js` 里，覆盖 2025–2040 年。
 - **照片**：点底栏的「添加」上传。聚合时，每张照片拆成几百个像素粒子，在树上团成一颗用照片颜色组成的光球；散开时，粒子飞出去在空中拼成这张照片，然后清晰的照片淡入。点一下照片就能看大图、写一句话、左右翻页。
 - 点「换景」可以手动预览任何一个季节或节日，也可以在网址后面加 `#chunjie`、`#zhongqiu` 这样的名字直接打开。
-- **场景**：每个节日、每个季节都有自己的一处地方，跟着日子自动换，「换景」里也能随时去看：圣诞是雪山里的玻璃顶木屋，元旦是看跨年烟花的江边天台，春节是挂满红灯笼的古镇雪夜，元宵是水乡灯会，清明是江南烟雨，端午是青山绿水赛龙舟，七夕是银河上的鹊桥，中秋是湖心亭赏月，国庆是秋山长城，重阳是登高看云海，冬至是煮着饺子的雪天农家，四季是樱花谷、海边夏夜、金色林湖和雪谷木屋。白天、傍晚、夜里跟着本地时间变；树上的照片也会夹在场景里的绳子上，点一下就能看。礼盒、壁炉、钢琴、大鼓、鞭炮、走马灯等都能点。代码：`src/scenes.js`（调度）、`src/chalet.js`（木屋）、`src/places.js`（其余 14 处）、`src/world.js`（天空、山、水、树、雪）、`src/cn.js`（中式建筑和灯笼）、`src/props.js`、`src/furniture.js`（小物和家具）。
+- **场景**：每个节日、每个季节都有自己的一处地方，跟着日子自动换，「换景」里也能随时去看：圣诞是雪山脚下有壁炉和大拱窗的客厅，元旦是看跨年烟花的江边天台，春节是挂满红灯笼的古镇雪夜，元宵是水乡灯会，清明是江南烟雨，端午是青山绿水赛龙舟，七夕是云海仙岛和鹊桥，中秋是湖心亭赏月，国庆是秋山长城，重阳是登高看云海，冬至是煮着饺子的雪天农家，四季是樱花谷、海边夏夜、金色林湖和雪谷木屋。白天、傍晚、夜里跟着本地时间变；照片也会摆在场景里合适的地方（墙上的相框、画架、屏风、宫灯、展示栏），点一下就能看。礼盒、壁炉、钢琴、大鼓、鞭炮、走马灯等都能点。代码：`src/scenes.js`（调度）、`src/chalet.js`（圣诞客厅）、`src/memo.js`（摆照片的家具）、`src/places.js`（其余 14 处）、`src/world.js`（天空、山、水、树、雪）、`src/cn.js`（中式建筑和灯笼）、`src/props.js`、`src/furniture.js`（小物和家具）。
 
 ## 怎么玩
 
@@ -106,13 +106,13 @@
 
 - **第三方库都放在 `vendor/` 里**（Three.js），不依赖国外 CDN，国内也能打开。更新这些库的版本时运行 `node tools/vendor.mjs`。
 - 纯前端。`index.html` 是由 `src/` 合成的单文件，改代码请改 `src/` 里的文件，然后运行 `npm install`（只要第一次）和 `node tools/build.mjs` 重新生成。生成时用 esbuild 把页面脚本和用到的 Three.js 打包压缩进 `index.html`：打开网页只下载这一个文件（压缩传输约 0.47 MB），双击打开也不用联网。没装 esbuild 时会退回不压缩的老办法（Three.js 另外从 `vendor/` 或 jsDelivr 加载，大约多 0.3 MB）。
-- 加载速度：服务器上的 Caddy 会压缩网页和脚本（gzip/zstd）；静态文件带 ETag，再次打开时没变的文件只回 304 不重新下载。模型一件一个文件，每个场景只下载自己用到的（大多约 1 MB，圣诞木屋约 3 MB），在树出来以后才在后台加载，不影响进入。用到 [Three.js 0.187.0](https://threejs.org/)（MIT），许可证见 `vendor/three/LICENSE`。
+- 加载速度：服务器上的 Caddy 会压缩网页和脚本（gzip/zstd）；静态文件带 ETag，再次打开时没变的文件只回 304 不重新下载。模型一件一个文件，每个场景只下载自己用到的（大多约 1 MB，圣诞客厅约 3 MB），在树出来以后才在后台加载，不影响进入。用到 [Three.js 0.187.0](https://threejs.org/)（MIT），许可证见 `vendor/three/LICENSE`。
 - `src/main.js`：场景、辉光、交互、动画循环、主题切换（先散开、换颜色和形状、再聚合）。
 - `src/themes.js`：所有季节和节日的配置，以及“今天该显示哪个主题”的规则。想加节日，在这里加一份配置即可。
 - `src/style.css`：界面样式；`src/ceremony.css`：拆礼物仪式的样式；`src/journal.js`：界面动效。
 - `src/fonts.css`、`src/fonts/`：精简后的字体文件。
 - `src/world.js`：天空（白天、傍晚、夜里）、远山、水面倒影、树林、雪和花瓣、极光、月亮、烟花，场景共用。
-- `src/scenes.js`：每个主题对应哪个场景；`src/chalet.js` 是圣诞木屋，`src/places.js` 是其余 14 处，`src/cn.js` 是古建筑。
+- `src/scenes.js`：每个主题对应哪个场景；`src/chalet.js` 是圣诞客厅，`src/places.js` 是其余 14 处，`src/cn.js` 是古建筑。
 - `src/models.js`：加载 Blender 模型，单件、成批、成片树林三种摆法。
 - `src/frames.js`：相框列表和随机搭配规则（3D 相框画在 `photos.js` 的着色器里，大图相框在 `style.css`）。
 - `src/memories.js`：心情列表、拍摄日期读取（EXIF）、那年今天和回忆册的分组。
@@ -136,9 +136,10 @@ MIT，见 [LICENSE](LICENSE)。
 ```
 pip install bpy shapely
 npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer
-# 每个脚本一包模型：chalet cozy home（圣诞木屋）、city（元旦）、cn（古建筑、灯笼）、duanwu（端午）、qixi（七夕）、
+# 每个脚本一包模型：chalet cozy home（圣诞客厅）、city（元旦）、cn（古建筑、灯笼）、duanwu（端午）、qixi（七夕）、
 # flora（树木）、treats（桌子、点心、花灯、花）、outdoor（农舍、小屋、长城、灯塔、沙滩、草地）、
-# fest（石峰、摊棚、花篮、旗幡、遮阳伞、石头、花丛等公共布景）
+# fest（石峰、摊棚、花篮、旗幡、遮阳伞、石头、花丛等公共布景）、memo（相框、画架、屏风、宫灯、展示栏、椅凳）、
+# parlor（壁炉、拱窗、窗帘、窗边卧榻）、extra（春节大门、仙岛、喜鹊）
 python3 tools/blender/treats.py /tmp/treats.glb && node tools/pack.mjs /tmp/treats.glb   # 拆成一件一个文件，存进 vendor/room/treats/
 python3 tools/blender/leaves.py /tmp/leaves.png  # 树叶贴图，压缩后存成 vendor/room/leaves.webp
 python3 tools/blender/fir.py /tmp/fir.png        # 冷杉枝贴图，缩小后存成 vendor/room/fir.webp

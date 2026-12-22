@@ -607,7 +607,9 @@ el.addEventListener('pointerdown', (e) => {
 });
 // 点小屋里的东西时能用到的：金光、随机打开一张照片
 const tapCtx = {
-  scenes, burst: interact.burst,
+  scenes, burst: interact.burst, camera,
+  // 礼物盒里升起来的那张：随机挑一张已经加载好的
+  pickPhoto() { const l = scenes.photos.filter((p) => p.map?.image); if (!l.length) return allItems.length ? { map: null, open: () => tapCtx.openPhoto() } : null; const p = l[Math.floor(Math.random() * l.length)]; return { map: p.map, open: p.tap }; },
   openPhoto() { if (allItems.length) openViewer(Math.floor(Math.random() * allItems.length), allItems); },
 };
 el.addEventListener('pointermove', (e) => {
@@ -650,7 +652,7 @@ const up = (e) => {
   if (down && pointers.size === 0 && !down.drag && e.timeStamp - down.t < 700) {
     const hit = photos.pick(e.clientX, e.clientY, camera);
     if (hit >= 0) openViewer(hit, items);
-    else if (!state.scattered && state.prog < 0.05 && interact.tap(scenes.current, e.clientX, e.clientY, camera, tapCtx)) state.lastInput = performance.now();
+    else if (!state.scattered && state.prog < 0.05 && interact.tap(scenes.current, e.clientX, e.clientY, camera, tapCtx, e.pointerType !== 'mouse')) state.lastInput = performance.now();
     else if (nearTree(e.clientX, e.clientY)) setScattered(!state.scattered);
   }
   if (pointers.size === 0) down = null;

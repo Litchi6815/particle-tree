@@ -261,8 +261,9 @@ export class Interact {
     }
     return null;
   }
-  tap(root, x, y, camera, ctx) {
-    const h = this.hit(root, x, y, camera);
+  tap(root, x, y, camera, ctx, touch = false) {
+    let h = this.hit(root, x, y, camera);
+    if (touch && !h) for (let i = 0; i < 8 && !h; i++) { const a = i * Math.PI / 4, q = this.hit(root, x + Math.cos(a) * 18, y + Math.sin(a) * 18, camera); if (q?.obj.userData.easy) h = q; }   // 手指比小盒子粗，点在边上也算
     if (!h) return false;
     h.obj.userData.tap(ctx, h.point);
     return true;
