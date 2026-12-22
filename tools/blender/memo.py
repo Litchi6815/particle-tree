@@ -81,7 +81,7 @@ def board():
     q += [g(box(W, 0.14, 0.13, wood(), (0, y, 0), r=0.02), 0) for y in (0.92, 3.48)] + [box(W - 0.04, 2.46, 0.05, mat('cork', '#c49a66', 0.95), (0, 2.2, 0), r=0)]
     tint(q[-1], lambda c: (lambda k: (k, k, k))(0.88 + 0.22 * noise.noise(c * 14)))
     for s in (-1, 1):
-        for i in range(9): q.append(g(box(W + 0.7, 0.045, 0.13, mat('roof', '#5a3a2c', 0.8), (0, 3.98 - i * 0.05, s * (0.06 + i * 0.075)), (s * 0.58, 0, 0), r=0.01), 0))
+        for i in range(9): q.append(g(box(W + 0.7, 0.045, 0.13, mat('roof', '#5a3a2c', 0.8), (0, 3.98 - i * 0.05, s * (0.06 + i * 0.075)), (s * 0.48, 0, 0), r=0.01), 0))
         q.append(g(box(0.1, 0.1, 1.2, wood(), (s * (W / 2 + 0.05), 3.68, 0), r=0.02), 2))
     q.append(g(box(W + 0.74, 0.09, 0.14, wood(), (0, 4.04, 0), r=0.02), 0)); return join(q, 'board')
 

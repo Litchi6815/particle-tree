@@ -82,14 +82,14 @@ def cabin(name, snow):
         b = box(L, 0.1, D + 2.0, dk(), (s * L / 2, 0, -D / 2 + 0.25), r=0); b.data.transform(m); q.append(b); sh = []
         if not snow:
             for k in range(13):
-                for j in range(20): c = (k + 0.5) / 13 * L; w = (D + 2.0) / 20; o = box(L / 13 * 1.35, 0.045, w * 0.95, wd(), (0, 0, 0), (0, 0, -s * 0.07 * -1), r=0); v = R.uniform(0.6, 1.1); tint(o, lambda c, v=v: tuple(a * v for a in lin('#7a5240'))); o.data.transform(m @ Matrix.Translation((s * c, 0.09, -D / 2 + 0.25 - (D + 2.0) / 2 + (j + 0.5) * w))); sh.append(o)
+                for j in range(20): c = (k + 0.5) / 13 * L; w = (D + 2.0) / 20; o = box(L / 13 * 1.35, 0.045, w * 0.95 + (k % 2) * 0.02, wd(), (0, 0, 0), (0, 0, -s * 0.07 * -1), r=0); v = R.uniform(0.6, 1.1); tint(o, lambda c, v=v: tuple(a * v for a in lin('#7a5240'))); o.data.transform(m @ Matrix.Translation((s * c, 0.09, -D / 2 + 0.25 - (D + 2.0) / 2 + (j + 0.5) * w))); sh.append(o)
             q += sh
         else:
             bm = bmesh.new(); NU, NV = 26, 34; top = [[bm.verts.new((s * (u / NU) * (L + 0.1 + 0.07 * noise.noise(V((v * 0.3, s * 3, 0)))), 0.05 + (0.36 + 0.07 * noise.noise(V((u * 0.25, v * 0.22, s)))) * min(1, (1 - abs(v / NV * 2 - 1)) * 9 + 0.0) ** 0.45 * min(1, (1 - u / NU) * 9) ** 0.45, -D / 2 + 0.25 + (v / NV - 0.5) * (D + 2.12))) for v in range(NV + 1)] for u in range(NU + 1)]
             for A_, B_ in zip(top, top[1:]):
                 for v in range(NV): bm.faces.new((A_[v], A_[v + 1], B_[v + 1], B_[v]))
             o = _obj(bm, snowm()); o.data.transform(m); q.append(mod(o, 'SOLIDIFY', thickness=0.03))
-        for z in (1.24, -D - 0.74): o = grain(box(L + 0.35, 0.3, 0.1, wd(), (s * (L / 2 - 0.05), 0, z), r=0.02), '#4a2a1a', '#6e4530'); o.data.transform(m); q.append(o)
+        for z in (1.24, -D - 0.74): o = grain(box(L + 0.35, 0.3, 0.1 + 0.012 * s, wd(), (s * (L / 2 - 0.05), 0, z), r=0.02), '#4a2a1a', '#6e4530'); o.data.transform(m); q.append(o)
     if snow: q.append(tube([(0, A + 0.46, -D - 0.75), (0, A + 0.5, -D / 2), (0, A + 0.46, 1.25)], 0.17, snowm(), 9, 16, flat=1.2))
     else: q.append(grain(tube([(0, A + 0.26, -D - 0.78), (0, A + 0.27, -D / 2), (0, A + 0.26, 1.28)], 0.13, log(), 8, 4), '#4a2a1a', '#6e4530', 2))
     for x in (-1.85, 1.85):      # 窗：窗板、窗台、花箱
