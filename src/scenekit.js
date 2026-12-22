@@ -52,7 +52,9 @@ const envVert = /* glsl */`
     }
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = s * uScale / -mv.z;
+    float px = s * uScale / -mv.z;
+    a *= min(1.0, px / 2.5);                 // 太远太小的点变淡而不是变成一像素的硬点，否则会闪
+    gl_PointSize = max(px, 2.5);
     vColor = col;
     vKind = aKind;
     vA = a * uFade * (1.0 - uProg * 0.55);

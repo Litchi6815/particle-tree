@@ -1,3 +1,9 @@
+Copyright 2017-2024 Adobe (Noto Serif SC / Source Han Serif)
+Copyright 2015 the Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)
+Copyright 2021-2024 LXGW (LXGW WenKai, github.com/lxgw/LxgwWenKai)
+Copyright 2018 The ZhiMangXing Project Authors (https://github.com/googlefonts/zhimangxing)
+Copyright 2010 The Allura Project Authors (https://github.com/googlefonts/allura)
+Long Cang:
 Copyright 2012 Google Inc. All Rights Reserved.
 
 This Font Software is licensed under the SIL Open Font License,

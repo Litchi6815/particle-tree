@@ -66,6 +66,7 @@ const swap = (from, to) => {
   page = page.replace(from, () => to);
 };
 swap('<link rel="stylesheet" href="style.css">', `<style>\n${read('style.css')}</style>`);
+swap('<link rel="stylesheet" href="ceremony.css">', `<style>\n${read('ceremony.css')}</style>`);
 // 字体直接内嵌成 data URI，单文件也能用上
 const fontsCss = read('fonts.css').replace(/url\((fonts\/[\w.-]+\.woff2)\)/g, (_, f) =>
   `url(data:font/woff2;base64,${readFileSync(join(root, 'src', f)).toString('base64')})`);

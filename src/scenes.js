@@ -1,20 +1,18 @@
-// 场景：让树不再孤零零地漂在星空里。
-// 星空（默认，什么都不加）/ 温暖小屋。
-// 房间、房子、雪人、松树都是立体的，被炉火、树和路灯真正照亮；火光、灯泡、雪这些发光的东西还是粒子，和树一个画风。
+// 场景：每个节日、每个季节都有自己的一处地方，树就立在那里。
+// 场景跟着主题走：换到哪个节日，就换到那个节日最有代表性的场景。第一次用到时才搭，离开后释放掉。
 import * as THREE from 'three';
 import { C } from './scenekit.js';
-import { buildRoom } from './room.js';
-import { buildDecor } from './props.js';
+import { buildChalet } from './chalet.js';
+import * as P from './places.js';
 
-export const SCENES = {
-  space: { name: '星空', desc: '树漂在星河里' },
-  room: { name: '小屋', desc: '壁炉、窗外的雪、节日摆设', indoor: true },
+// 主题 → [名字, 怎么搭]
+const PLACES = {
+  shengdan: ['雪山木屋', buildChalet], yuandan: ['江边天台', P.yuandan], chunjie: ['古镇雪夜', P.chunjie], yuanxiao: ['水乡灯会', P.yuanxiao],
+  qingming: ['江南烟雨', P.qingming], duanwu: ['青山龙舟', P.duanwu], qixi: ['银河鹊桥', P.qixi], zhongqiu: ['湖心赏月', P.zhongqiu],
+  guoqing: ['秋山长城', P.guoqing], chongyang: ['登高云海', P.chongyang], dongzhi: ['雪天农家', P.dongzhi],
+  spring: ['樱花谷', P.spring], summer: ['海边夏夜', P.summer], autumn: ['金色林湖', P.autumn], winter: ['雪谷木屋', P.winter],
 };
-export const SCENE_IDS = Object.keys(SCENES);
-
-const BUILDERS = { room: buildRoom };
-// 冬天（下雪的主题和元旦、春节、元宵）地上是雪、有雪人；其它季节地面换成季节的颜色
-const WINTERY = new Set(['yuandan', 'chunjie', 'yuanxiao']);
+export const placeName = (id) => (PLACES[id] || PLACES.shengdan)[0];
 
 // 白天黑夜：跟着看的人本地的钟点走（网址加 ?hour=14 可以指定钟点，方便预览）
 // 返回 [白天程度 0~1, 黄昏/清晨程度 0~1]
@@ -29,120 +27,92 @@ export function dayPhase(h = isNaN(HOUR) ? new Date().getHours() + new Date().ge
 export class SceneSet {
   constructor(uniforms, small) {
     this.small = small;
-    this.u = Object.assign({}, uniforms, {
-      uFade: { value: 0 }, uFireFade: { value: 1 },
-      uGround: { value: C('#cfe0ff') }, uWinter: { value: 1 }, uMoon: { value: 0 }, uFallCol: { value: C('#eaf4ff') },
-      uDay: { value: dayPhase()[0] }, uDusk: { value: dayPhase()[1] },
-    });
-    this.target = { ground: C('#cfe0ff'), winter: 1, moon: 0, fall: C('#eaf4ff'), fire: 1, light: C('#ffe2b8') };
+    const [day, dusk] = dayPhase();
+    this.u = Object.assign({}, uniforms, { uFade: { value: 0 }, uFireFade: { value: 1 }, uFallCol: { value: C('#eaf4ff') }, uDay: { value: day }, uDusk: { value: dusk } });
+    this.target = { day, dusk, light: C('#ffe2b8') };
     this.group = new THREE.Group();
-    this.cache = {};
-    this.decor = {};
-    this.id = 'space';
-    this.themeId = 'winter';
+    this.id = null; this.current = null; this.photos = [];
     this.portrait = innerWidth / innerHeight < 0.8;
     this.t = 0;
-    this.fog = new THREE.FogExp2(0x0b1224, 0);      // 户外场景的雾，main.js 把它设为场景的 fog
-  }
-  get info() { return SCENES[this.id] || SCENES.space; }
-  get current() { return this.cache[this.id] || null; }
-  set(id) {
-    if (!SCENES[id]) id = 'space';
-    this.id = id;
-    for (const k in this.cache) this.cache[k].visible = false;
-    if (id === 'space') return;
-    if (!this.cache[id]) {
-      const g = this.cache[id] = BUILDERS[id](this.u, this.small, this.portrait);
-      g.userData.winterOnly = [];
-      g.userData.tint = [];
-      g.traverse((o) => { if (o === g) return; if (o.userData.winterOnly) g.userData.winterOnly.push(o); if (o.userData.tint) g.userData.tint.push(o); });
-      this.group.add(g);
-    }
-    this.cache[id].visible = true;
-    this.u.uFade.value = 0;
-    this.applyDecor();
+    this.fog = new THREE.FogExp2(0x0b1224, 0);
   }
   setTheme(t) {
-    const winter = t.fall?.kind === 'snow' || WINTERY.has(t.id), tg = this.target;
-    this.themeId = t.id;
-    this.fireOverride = null;
-    tg.winter = winter ? 1 : 0;
-    tg.moon = ['zhongqiu', 'yuanxiao'].includes(t.id) ? 1 : 0;
-    if (winter) tg.ground.set('#cfe0ff');
-    else tg.ground.set('#6a7f8a').lerp(C(t.leaf[1]), 0.45);
-    tg.fall.set(t.fall?.kind === 'rain' ? '#9fb8d0' : t.fall?.colors?.[0] || '#eaf4ff');
-    tg.light.set('#ffe6c4').lerp(C(t.lights[0]), 0.35);
-    this.applyDecor();
+    this.target.light.set('#ffe6c4').lerp(C(t.lights[0]), 0.25);
+    if (t.id === this.id) return;
+    this.id = t.id; this.build();
+  }
+  build() {
+    if (this.current) this.dispose(this.current);
+    const [, make] = PLACES[this.id] || PLACES.shengdan;
+    this.current = make(this.u, this.small, this.portrait, this.id);
+    this.group.add(this.current);
+    this.fireOverride = null; this.trainOn = true;
+    this.u.uFade.value = 0; this.shadowT = 0;
+    this.setPhotos(this.photos);
+  }
+  dispose(g) {
+    this.group.remove(g);
+    g.traverse((o) => {
+      if (o.userData.shared) return;
+      if (o.isInstancedMesh) o.dispose();
+      if (o.isLight) { o.shadow?.map?.dispose(); o.dispose?.(); }
+      for (const m of [].concat(o.material || [])) { if (m.isShaderMaterial) m.dispose(); for (const k of ['map', 'emissiveMap', 'bumpMap', 'normalMap']) m[k]?.dispose(); }   // 贴图只放掉显存里的那份，下次用到会自动再传
+      if (o.geometry && !o.userData.sculpt) o.geometry.dispose();
+    });
+  }
+  // 屋里、院子里摆照片的位置（相框、绳子上的拍立得）：填上真的照片。list = [{ map, tap }]
+  setPhotos(list) {
+    this.photos = list;
+    (this.current?.userData.slots || []).forEach(({ o, pic }, i) => {
+      const p = list[i]; o.visible = !!p; if (!p) return;
+      pic.material.map = p.map; pic.material.color.set('#ffffff'); pic.material.needsUpdate = true;
+      o.userData.tap = p.tap;
+    });
   }
   // 点壁炉：灭火 / 点火；点火车：停 / 开。返回操作后的状态（true = 着了 / 开了）
-  toggleFire() { const on = (this.fireOverride ?? this.target.fire) > 0.5; this.fireOverride = on ? 0 : 1; return !on; }
+  toggleFire() { const on = (this.fireOverride ?? this.current?.userData.fire ?? 1) > 0.5; this.fireOverride = on ? 0 : 1; return !on; }
   toggleTrain() { this.trainOn = this.trainOn === false; return this.trainOn; }
-  // 小屋的节日摆设：每个主题一套，第一次用到时才生成
-  applyDecor() {
-    const room = this.cache.room;
-    if (!room) return;
-    for (const k in this.decor) this.decor[k].visible = false;
-    if (this.id !== 'room') return;
-    let d = this.decor[this.themeId];
-    if (!d) { d = this.decor[this.themeId] = buildDecor(this.themeId, room.userData.L, this.u); room.add(d); }
-    d.visible = true;
-    this.target.fire = d.userData.fire;
-  }
-  // 屏幕从横变竖（或反过来）时，小屋按新的宽度重新摆放
+  // 屏幕从横变竖（或反过来）时，场景按新的宽度重新摆放
   resize() {
     const p = innerWidth / innerHeight < 0.8;
     if (p === this.portrait) return;
     this.portrait = p;
-    const room = this.cache.room;
-    if (!room) return;
-    room.traverse((o) => { o.geometry?.dispose(); if (o.material && !Array.isArray(o.material)) o.material.dispose(); });
-    this.group.remove(room);
-    delete this.cache.room;
-    this.decor = {};
-    if (this.id === 'room') { this.set('room'); this.u.uFade.value = 1; }
+    if (this.current) { this.build(); this.u.uFade.value = 1; }
   }
-  // viewRot：用户转动的角度。场景只跟着转一部分、转到一定角度就停（镜头这一侧没放东西），树本身照常整圈转
-  update(dt, viewRot, tilt, camera) {
-    const u = this.u, tg = this.target, k = Math.min(1, dt * 1.5);
+  update(dt, viewRot, tilt) {
+    const u = this.u, tg = this.target, k = Math.min(1, dt * 1.5), g = this.current;
     this.t += dt;
     if ((this.dayT = (this.dayT || 0) - dt) <= 0) {   // 每半分钟看一次钟，慢慢过渡
-      this.dayT = 30; [this.target.day, this.target.dusk] = dayPhase();
+      this.dayT = 30; [tg.day, tg.dusk] = dayPhase();
     }
     u.uDay.value += (tg.day - u.uDay.value) * k * 0.3; u.uDusk.value += (tg.dusk - u.uDusk.value) * k * 0.3;
-    u.uGround.value.lerp(tg.ground, k); u.uFallCol.value.lerp(tg.fall, k);
-    u.uWinter.value += (tg.winter - u.uWinter.value) * k;
-    u.uMoon.value += (tg.moon - u.uMoon.value) * k;
-    u.uFireFade.value += ((this.fireOverride ?? tg.fire) - u.uFireFade.value) * k;
-    const g = this.current;
-    if (!g) { this.fog.density = 0; return; }
+    if (!g) return;
+    const { lights = {}, fog, train, fire = 0 } = g.userData;
+    u.uFireFade.value += ((this.fireOverride ?? fire) - u.uFireFade.value) * k;
     u.uFade.value = Math.min(1, u.uFade.value + dt * 0.8);
-    const { rotK = 0.6, rotMax = 0.7, lights, fog, winterOnly, tint, train } = g.userData;
-    this.trainV = (this.trainV ?? 1) + ((this.trainOn === false ? 0 : 1) - (this.trainV ?? 1)) * Math.min(1, dt * 1.5);
+    this.trainV = (this.trainV ?? 1) + ((this.trainOn === false ? 0 : 1) - (this.trainV ?? 1)) * k;
     this.trainA = (this.trainA || 0) + dt * 0.32 * this.trainV;
     if (train) train.cars.children.forEach((car) => {
       const a = this.trainA + car.userData.offset;
       car.position.set(Math.cos(a) * train.R, -3.75, Math.sin(a) * train.R);
       car.rotation.y = -a;
     });
-    this.fog.density = fog ? fog[1] : 0;
-    if (fog) this.fog.color.copy(fog[0]);
-    const winter = u.uWinter.value > 0.5;
-    for (const o of winterOnly) o.visible = winter;
-    for (const o of tint) o.material.color.copy(u.uGround.value).multiplyScalar(winter ? 0.5 : 0.35);
-    const r = viewRot * rotK;
-    g.rotation.set(tilt * 0.6, rotMax ? rotMax * Math.tanh(r / rotMax) : r, 0);
-    if (lights) {
-      // 散开看照片时房间暗下来；炉火忽明忽暗
-      const dimK = (1 - u.uProg.value * 0.55) * u.uFade.value, t = this.t;
-      const flick = 0.82 + 0.1 * Math.sin(t * 9.3) + 0.06 * Math.sin(t * 23.1 + 1.3) + 0.04 * Math.sin(t * 3.7);
-      for (const key in lights) {
-        const [l, base] = lights[key];
-        let v = base * dimK;
-        if (key === 'fire') v *= flick * (0.08 + 0.92 * u.uFireFade.value);
-        if (key === 'tree') l.color.lerp(tg.light, k);
-        l.intensity = v;
-      }
-      g.userData.daylight?.(u.uDay.value, u.uDusk.value, dimK);
+    if (fog) { this.fog.density = fog[1]; this.fog.color.copy(fog[0]); }
+    const rx = tilt * 0.6, moved = Math.abs(g.rotation.y - viewRot) + Math.abs(g.rotation.x - rx) > 1e-4;
+    g.rotation.set(rx, viewRot, 0);
+    // 散开看照片时场景暗下来；炉火忽明忽暗
+    const dimK = (1 - u.uProg.value * 0.55) * u.uFade.value, t = this.t;
+    const flick = 0.84 + 0.08 * Math.sin(t * 7.3) + 0.05 * Math.sin(t * 13.1 + 1.3) + 0.04 * Math.sin(t * 3.7);
+    // 影子不用每帧重画：转动时每帧画，平时隔几帧画一次，手机省电
+    const redraw = moved || u.uFade.value < 1 || (this.shadowT = (this.shadowT || 0) + 1) % 5 === 0;
+    for (const key in lights) {
+      const [l, base] = lights[key];
+      l.intensity = base * dimK * (key === 'fire' ? flick * u.uFireFade.value : 1);
+      if (key === 'tree') l.color.lerp(tg.light, k);
     }
+    g.userData.daylight?.(u.uDay.value, u.uDusk.value, dimK);
+    g.userData.tick?.(dt, t);
+    if (!this.lit || this.litG !== g) { this.lit = []; this.litG = g; g.traverse((o) => { if (o.isLight && o.castShadow) { o.shadow.autoUpdate = false; this.lit.push(o); } }); }
+    for (const l of this.lit) l.shadow.needsUpdate = redraw;
   }
 }
