@@ -1,6 +1,7 @@
 // 小件家具和摆件：书架、灯、绿植、小火车、柴筐、相框……各个场景都从这里拿。
 import * as THREE from 'three';
-import { FLOOR, C, TEX, artTex, std, glow, box, roundBox, cyl, sphere } from './scenekit.js';
+import { asset } from './models.js';
+import { FLOOR, C, TEX, artTex, std, box, cyl, sphere } from './scenekit.js';
 
 const rand = Math.random;
 let blobTex = null, edgeTex = null;
@@ -111,26 +112,12 @@ export function frame(w, h, art, frameCol = '#c9a24a', mat = 0.12) {
 // 绕着树跑的小火车：一圈轨道 + 车头和三节车厢
 export function train(R) {
   const g = new THREE.Group(), rail = std('#7a7a84', { metalness: 0.7, roughness: 0.35 }), tie = std('#6a4a30', { roughness: 0.8 });
-  for (const r of [R - 0.12, R + 0.12]) { const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.02, 4, 120), rail); t.rotation.x = Math.PI / 2; t.position.y = FLOOR + 0.06; g.add(t); }
-  for (let i = 0; i < 70; i++) { const a = i / 70 * 6.28, s = box(0.08, 0.03, 0.42, tie, Math.cos(a) * R, FLOOR + 0.03, Math.sin(a) * R); s.rotation.y = -a; g.add(s); }
+  for (const r of [R - 0.215, R + 0.215]) { const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.02, 5, 140), rail); t.rotation.x = Math.PI / 2; t.position.y = FLOOR + 0.06; g.add(t); }
+  for (let i = 0; i < 84; i++) { const a = i / 84 * 6.2832, s = box(0.1, 0.03, 0.66, tie, Math.cos(a) * R, FLOOR + 0.03, Math.sin(a) * R); s.rotation.y = -a; g.add(s); }
   const cars = new THREE.Group(); cars.userData.keep = true;
-  const black = std('#1a1a1e', { roughness: 0.5 }), gold = std('#e8c04a', { metalness: 0.6, roughness: 0.3 });
-  [['#c81a24', true], ['#1f5a9a'], ['#2a7a3a'], ['#e8b830']].forEach(([col, engine], i) => {
-    const car = new THREE.Group(), body = std(col, { roughness: 0.35, metalness: 0.1 });
-    if (engine) {
-      const boiler = cyl(0.17, 0.17, 0.6, body, 14); boiler.rotation.x = Math.PI / 2; boiler.position.set(0, 0.32, 0.1); car.add(boiler);
-      car.add(box(0.4, 0.45, 0.32, body, 0, 0.38, -0.28), box(0.46, 0.06, 0.4, black, 0, 0.62, -0.28));
-      const st = cyl(0.06, 0.08, 0.2, black, 10); st.position.set(0, 0.55, 0.3); car.add(st);
-      const lamp = sphere(0.05, glow('#fff0b0', 0.5), 8); lamp.position.set(0, 0.36, 0.42); car.add(lamp);
-      const band = cyl(0.175, 0.175, 0.04, gold, 14); band.rotation.x = Math.PI / 2; band.position.set(0, 0.32, 0.25); car.add(band);
-    } else {
-      car.add(box(0.4, 0.3, 0.6, body, 0, 0.32, 0), box(0.44, 0.04, 0.64, gold, 0, 0.48, 0));
-      if (i === 2) for (let k = 0; k < 3; k++) car.add(box(0.12, 0.12, 0.12, std(['#ffffff', '#e8c04a', '#c81a24'][k], { roughness: 0.5 }), (k - 1) * 0.12, 0.56, (k - 1) * 0.12));
-    }
-    for (const s of [-1, 1]) for (const z of [-0.18, 0.18]) { const w = cyl(0.08, 0.08, 0.05, black, 10); w.rotation.z = Math.PI / 2; w.position.set(s * 0.2, 0.1, z); car.add(w); }
-    car.userData.offset = -i * 0.19;
-    cars.add(car);
-  });
+  // 蒸汽车头、煤水车、亮着灯的客车厢、拉礼物的平板车
+  let at = 0;
+  [['loco', 0.86], ['tender', 0.56], ['coach', 0.74], ['wagon', 0.62]].forEach(([name, len], i) => { const k = 1.12; if (i) at += len * k / 2; const c = new THREE.Group(), m = asset('chalet', name, { scale: k, pos: [0, 0.045, 0], tap: false }); c.add(m); c.userData.offset = -at / R; at += len * k / 2 + 0.11; cars.add(c); });
   g.add(cars);
   return { group: g, cars, R };
 }
@@ -149,15 +136,6 @@ export function logBasket() {
   return g;
 }
 
-export function slippers() {
-  const g = new THREE.Group(), m = std('#d8c8b0', { roughness: 1 }), fur = std('#f4efe6', { roughness: 1 });
-  for (const s of [-1, 1]) {
-    const sole = roundBox(0.28, 0.08, 0.6, 0.04, m); sole.position.set(s * 0.2, 0.04, s * 0.05); sole.rotation.y = s * 0.15;
-    const top = sphere(0.16, fur, 10); top.scale.set(1, 0.6, 1.2); top.position.set(s * 0.2, 0.1, s * 0.05 + 0.15);
-    g.add(sole, top);
-  }
-  return g;
-}
 
 export function bookStack(n = 5) {
   const g = new THREE.Group(); let y = 0;
@@ -172,17 +150,11 @@ export function bookStack(n = 5) {
 }
 
 export function floorLantern(pb, x, z) {
-  const g = new THREE.Group(), metal = std('#2a2420', { metalness: 0.5, roughness: 0.4 });
-  const glass = new THREE.MeshPhysicalMaterial({ color: C('#fff4e0'), roughness: 0.05, transmission: 0.9, thickness: 0.05, transparent: true, opacity: 0.25 });
-  g.add(box(0.5, 0.06, 0.5, metal, 0, 0.03, 0), box(0.54, 0.06, 0.54, metal, 0, 0.9, 0));
-  for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) g.add(box(0.04, 0.86, 0.04, metal, a * 0.23, 0.46, b * 0.23));
-  const gl = box(0.44, 0.82, 0.44, glass, 0, 0.46, 0); g.add(gl);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.25, 4), metal); roof.position.y = 1.05; roof.rotation.y = Math.PI / 4; g.add(roof);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.015, 6, 12), metal); ring.position.y = 1.24; g.add(ring);
-  const cnd = cyl(0.08, 0.08, 0.32, std('#f4ead8', { roughness: 0.6 }), 12); cnd.position.y = 0.22; g.add(cnd);
-  g.position.set(x, FLOOR, z);
-  for (let i = 0; i < 22; i++) pb.add(x + (Math.random() - 0.5) * 0.04, FLOOR + 0.43 + Math.random() * 0.08, z, C(Math.random() < 0.5 ? '#fff0b0' : '#ffb040'), 0.07, 2);
-  pb.add(x, FLOOR + 0.5, z, C('#ffa040').multiplyScalar(0.3), 1.6, 5);
+  const g = new THREE.Group(); g.position.set(x, FLOOR, z);
+  const glass = new THREE.MeshStandardMaterial({ color: C('#ffd9a0'), emissive: C('#ff9a3c'), emissiveIntensity: 0.25, roughness: 0.08, transparent: true, opacity: 0.16, depthWrite: false }), gl = box(0.4, 0.78, 0.4, glass, 0, 0.5, 0); gl.userData.noShadow = true;
+  g.add(asset('chalet', 'lantern', { tap: false }), gl);
+  for (let i = 0; i < 22; i++) pb.add(x + (Math.random() - 0.5) * 0.04, FLOOR + 0.52 + Math.random() * 0.08, z, C(Math.random() < 0.5 ? '#fff0b0' : '#ffb040'), 0.07, 2);
+  pb.add(x, FLOOR + 0.55, z, C('#ffa040').multiplyScalar(0.3), 1.6, 5);
   return g;
 }
 

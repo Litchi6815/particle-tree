@@ -47,15 +47,15 @@
     <path class="s" d="M60 6l2.9 6.6 7.1.7-5.4 4.7 1.6 7L60 21.3 53.8 25l1.6-7-5.4-4.7 7.1-.7z"/>
     <g class="l"><circle cx="58" cy="50" r="2"/><circle cx="70" cy="70" r="2"/><circle cx="46" cy="76" r="2"/><circle cx="62" cy="92" r="2"/><circle cx="84" cy="102" r="2"/><circle cx="36" cy="108" r="2"/><circle cx="60" cy="117" r="2"/></g>
   </svg>
-  <span>正在点亮这棵树</span>
+  <span id="loadingText">正在点亮这棵树</span>
 </div>
 
 <nav id="bar" aria-label="操作">
-  <button id="btnMemory" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.2C10 4.7 7 4.3 3.8 4.6v13.6c3.2-.3 6.2.1 8.2 1.6 2-1.5 5-1.9 8.2-1.600V4.600C17 4.3 14 4.7 12 6.200zM12 6.200v13.6"/></svg><span class="lbl">回忆</span></button>
-  <button id="btnFilm" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M10 9.200v5.600l4.8-2.800z"/></svg><span class="lbl">放映</span></button>
+  <button id="btnMemory" type="button" aria-expanded="false"><img src="vendor/ui/bar/album.webp" alt="" width="256" height="256" draggable="false"><span class="lbl">回忆</span></button>
+  <button id="btnFilm" type="button"><img src="vendor/ui/bar/projector.webp" alt="" width="256" height="256" draggable="false"><span class="lbl">放映</span></button>
   <button id="btnScatter" type="button" aria-label="散开或聚合这棵树"><span class="lbl">散开</span></button>
-  <button id="btnPhotos" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="1"/><path d="M4 16h16M12 6.800v5.600M9.2 9.600h5.6"/></svg><span class="lbl">添加</span></button>
-  <button id="btnTheme" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.200L7.6 9h2.200L6 14h3l-4.2 4.800h14.400L15 14h3l-3.8-5h2.200zM12 18.800V21.5"/></svg><span class="lbl">换景</span></button>
+  <button id="btnPhotos" type="button"><img src="vendor/ui/bar/camera.webp" alt="" width="256" height="256" draggable="false"><span class="lbl">添加</span></button>
+  <button id="btnTheme" type="button" aria-expanded="false"><img src="vendor/ui/bar/globe.webp" alt="" width="256" height="256" draggable="false"><span class="lbl">换景</span></button>
 </nav>
 <div id="batchNav" hidden>
   <button id="batchPrev" type="button" aria-label="上一批"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -223,6 +223,7 @@
 </section>
 
 <div id="toast" role="status" hidden></div>
+<button id="stock" type="button" role="status" hidden></button>
 
 <script type="module" src="main.js"></script>
 </body>

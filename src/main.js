@@ -16,6 +16,7 @@ import { Ceremony } from './ceremony.js';
 import { CALENDAR } from './calendar.js';
 import { treeCore } from './world.js';
 import { SceneSet, placeName } from './scenes.js';
+import { stock } from './models.js';
 import { openStore, processFile, samplePhotos, PhotoLayer, Polaroids, treeMax, isVideoFile } from './photos.js';
 import { Film, pickForFilm } from './film.js';
 import { makeCard } from './postcard.js';
@@ -39,8 +40,24 @@ $('stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
-const fitDistance = () => { const a = innerWidth / innerHeight; return a < 0.8 ? 15 / Math.max(a, 0.42) * 0.78 : 15; };
-let camDist = fitDistance();
+const FOV = camera.fov, camAt = new THREE.Vector3(), camTurn = new THREE.Euler();
+// 屋里转动视角时，镜头不能穿过墙和斜屋顶：碰到就沿着视线往里靠，同时把视野放宽一点，树在画面里的大小不变
+function keepInside() {
+  const inside = scenes.current?.userData.inside, want = camZ; let k = 1;
+  if (inside) {
+    camTurn.set(state.tilt * 0.36, state.viewRot, 0);
+    const ok = (f) => inside(camAt.set(camera.position.x, camera.position.y, want * f).applyMatrix4(roomInv));
+    roomInv.makeRotationFromEuler(camTurn).invert();
+    if (!ok(1)) { let a = 0.45, b = 1; for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (ok(m)) a = m; else b = m; } k = a; }
+  }
+  const fov = Math.min(66, 2 * Math.atan(Math.tan(FOV * Math.PI / 360) / k) * 180 / Math.PI);
+  if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  camera.position.z = want * k;
+}
+const roomInv = new THREE.Matrix4();
+
+const fitDistance = () => { const a = innerWidth / innerHeight; return a < 0.8 ? 15 / Math.max(a, 0.42) * 0.78 : 15.9; };
+let camDist = fitDistance(), camZ = camDist;
 camera.position.set(0, 0.6, camDist);
 // 散开时可以拉近看照片：pan 是镜头对准的位置（缩放时让鼠标/手指下的照片保持不动）
 const pan = new THREE.Vector2(), panCur = new THREE.Vector2();
@@ -202,7 +219,8 @@ photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
 composer.addPass(photoPass);
 composer.addPass(new OutputPass());
-if (new URLSearchParams(location.search).has('debug')) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, sfx, useAudioContext, uniforms, get greeting() { return greeting; }, frame: () => frame(), get ceremony() { return ceremony; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
+const DEBUG = new URLSearchParams(location.search).has('debug');
+if (DEBUG) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, sfx, useAudioContext, uniforms, get greeting() { return greeting; }, frame: () => frame(), get ceremony() { return ceremony; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
@@ -215,6 +233,7 @@ function applyTheme(t) {
   for (const k of ['aTree', 'aColor', 'aSize', 'aSeed', 'aTwinkle', 'aFace']) a[k].needsUpdate = true;
 
   scenes.setTheme(t);
+  if (core.children[0].material.map) core.children[0].material.color.set('#6c9474').lerp(new THREE.Color(t.leaf[0]), ({ spring: 0.2, qixi: 0.2 })[t.id] || 0.12);
   core.material.color.set('#0f2c1c').lerp(new THREE.Color(t.leaf[0]).multiplyScalar(0.16), ({ spring: 0.75, qixi: 0.45 })[t.id] || 0.14);   // 真枝叶：以深松绿打底，带一点主题色
   { const b = scenes.current.userData.body; if (b) { bodyUni.uBodyK.value.set(...b[0]); bodyUni.uBodyA.value = b[1]; } }
   bloom.strength = t.calm ? 0.5 : 0.7;
@@ -229,6 +248,7 @@ function applyTheme(t) {
   updateCountdown();
   renderThemeMenu();
   document.body.classList.toggle('festive', canGreet(t));
+  document.body.dataset.scene = t.id;
   if (!celebrating && !ceremony.running) {
     greeting.stop();
     greetReady.then(() => { if (state.theme === t && !offerGift(greetedOnce ? 300 : 1500)) greet(greetedOnce ? 600 : 1800); });
@@ -240,6 +260,23 @@ let greetedOnce = false;
 // ---------- 节日粒子祝福 ----------
 // 节日打开网站（或切到某个节日主题）时，光点飞来拼成祝福语，停一会儿后散开落回树上；点标题可以再看一遍。
 // 清明不放（不是喜庆的日子），四季主题也不放。
+// ---------- 场景素材的下载进度 ----------
+let sceneOpen = false, stockT = 0, stockBase = 0;
+const busy = () => stock.got + stock.bad < stock.want;
+function settled(max) {
+  return new Promise((ok) => { const t0 = performance.now(), look = () => { if ((performance.now() - t0 > 250 && !busy()) || performance.now() - t0 > max) ok(); else setTimeout(look, 80); }; look(); });
+}
+function showStock() {
+  const all = stock.want - stockBase, got = stock.got + stock.bad - stockBase, el = $('stock');
+  if (!sceneOpen) { if (all) $('loadingText').textContent = `正在布置场景 ${Math.round(got / all * 100)}%`; return; }
+  clearTimeout(stockT);
+  if (busy()) { stockT = setTimeout(() => { el.textContent = `正在布置场景 ${got}/${all}`; el.disabled = true; el.hidden = false; }, el.hidden ? 400 : 0); return; }
+  stockBase = stock.got + stock.bad;
+  if (stock.bad) { el.textContent = `有 ${stock.bad} 件没加载出来，点这里再试`; el.disabled = false; el.hidden = false; } else el.hidden = true;
+}
+stock.change = showStock;
+$('stock').addEventListener('click', () => { stockBase -= stock.bad; stock.want -= stock.bad; stock.bad = 0; stockBase = stock.got; scenes.retry(); showStock(); });
+
 const greeting = new Greeting(uniforms, isSmall);
 setBuiltinText(Object.values(THEMES).map((t) => t.title + t.sub).join('') + Object.values(CALENDAR).map((y) => y.ganzhi + y.zodiac).join('') + '0123456789');
 scene.add(greeting.points);
@@ -265,7 +302,7 @@ function greet(delay = 0) {
     await Promise.race([greetReady, new Promise((r) => setTimeout(r, 2500))]);
     if (state.theme !== t || greeting.playing) return;
     // 主题菜单还开着（刚在菜单里选了节日）、照片散开着，就等关掉、聚回来再放
-    if (!menu.hidden || state.scattered || state.pending) { greetTimer = setTimeout(tryPlay, 400); return; }
+    if (!sceneOpen || !menu.hidden || state.scattered || state.pending) { greetTimer = setTimeout(tryPlay, 400); return; }
     playGreeting(t, greetText(t));
   };
   greetTimer = setTimeout(tryPlay, delay);
@@ -1405,7 +1442,7 @@ function frame() {
   polaroids.update(state.prog, uniforms.uTime.value);
   updateCeremonyFx();
   const greeting_on = greeting.update(uniforms.uTime.value);
-  hush.material.opacity += ((greeting.playing && !celebrating ? 0.6 : 0) - hush.material.opacity) * Math.min(1, dt * 2.5); hush.visible = hush.material.opacity > 0.004;
+  hush.material.opacity += ((greeting.playing && !celebrating ? 0.14 : 0) - hush.material.opacity) * Math.min(1, dt * 2.5); hush.visible = hush.material.opacity > 0.004;
   if (!greeting_on && countdownLast === null) celebrating = false;
   party.points.visible = uniforms.uTime.value < partyUntil + 2.5;
   if (uniforms.uTime.value < partyUntil) {
@@ -1438,18 +1475,20 @@ function frame() {
   const portraitBg = pz && camera.aspect < 0.8 ? (1 - state.prog) * scenes.u.uFade.value : 0;
   camDist = Math.min(camDist, maxDist());                    // 换到小屋时，原来拉得太远的镜头收回屋里
   state.targetTilt = Math.max(state.targetTilt, tiltMin());
-  camera.position.z += (camDist * (1 - pz * portraitBg) - camera.position.z) * Math.min(1, dt * 5);
+  camZ += (camDist * (1 - pz * portraitBg) - camZ) * Math.min(1, dt * 5);
   panCur.lerp(pan, Math.min(1, dt * 6));
-  const lift = (scenes.current?.userData.portraitLift ?? 0) * portraitBg;
+  const lift = (scenes.current?.userData.portraitLift ?? 0) * portraitBg + (camera.aspect >= 0.8 ? 0.22 * (1 - state.prog) : 0);   // 横屏：画面抬高一点，树顶的星星不压标题
   camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y + lift;
+  keepInside();
   camera.lookAt(panCur.x, 0.2 + panCur.y + lift, 0);
+  if (DEBUG && window.__t.view) { const [p, q, f] = window.__t.view; camera.position.set(...p); camera.lookAt(...q); if (f && camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } }   // 调试：把镜头搬到某件东西跟前
   const tilt = state.tilt * 0.6;
   scenes.update(dt, state.viewRot, tilt, camera);
   {
     // 白天环境光亮一点，但整体曝光收一收，不刺眼
     const day = scenes.u.uDay.value, [e0, e1] = scenes.current?.userData.expo || [1.25, 0.95];
-    scene.environmentIntensity = 0.1 + 0.12 * day;
-    renderer.toneMappingExposure = e0 + (e1 - e0) * day;
+    scene.environmentIntensity = 0.17 + 0.05 * day;
+    renderer.toneMappingExposure = e0 * 1.14 + (e1 - e0 * 1.14) * day;
   }
   {
     const r = (scenes.current?.userData.reflect || 0) * scenes.u.uFade.value * (1 - state.prog);
@@ -1457,7 +1496,7 @@ function frame() {
     reflection.visible = r > 0.01;
     bloom.threshold = (scenes.current?.userData.bloom ?? 0.18) + 0.25 * scenes.u.uDay.value;   // 白天辉光只留给真正亮的灯
     // 明亮的房间里，发光粒子叠加会把树冲成一片白：在下面垫一层普通混合的“树身”，让树的颜色和形状立得住
-    core.visible = state.prog < 0.35 && !polaroids.hold; core.material.opacity = Math.max(0, 1 - state.prog * 3); core.castShadow = core.children[0].castShadow = state.prog < 0.02;
+    core.visible = state.prog < 0.35 && !polaroids.hold; core.material.opacity = core.children[0].material.opacity = Math.max(0, 1 - state.prog * 3); core.castShadow = core.children[0].castShadow = state.prog < 0.02;
     treeBody.visible = !!scenes.current?.userData.bright && state.prog < 0.99;
   }
   composer.render(); greeting.render(renderer);
@@ -1495,7 +1534,7 @@ const fontsReady = Promise.race([
 fontsReady.then(() => {
   applyTheme(manual ? themeById(manual) : pickTheme());
   requestAnimationFrame(frame);
-  requestAnimationFrame(() => $('loading').classList.add('done'));
+  settled(9000).then(() => { sceneOpen = true; $('loading').classList.add('done'); showStock(); });   // 模型到齐再揭幕；网络慢就最多等 9 秒，剩下的边看边到
 });
 const hint = $('hint');
 let hintT = 0;

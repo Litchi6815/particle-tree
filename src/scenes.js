@@ -47,9 +47,11 @@ export class SceneSet {
     this.current = make(this.u, this.small, this.portrait, this.id);
     this.group.add(this.current);
     this.fireOverride = null; this.trainOn = true;
-    this.u.uFade.value = 0; this.shadowT = 0;
+    this.u.uFade.value = this.opened ? 0.35 : 1; this.opened = true; this.shadowT = 0;   // 第一次打开灯就是亮的；换景时从半亮渐入
     this.setPhotos(this.photos);
   }
+  // 有素材没下载成：重新搭一遍，只会再下载缺的那几件
+  retry() { this.build(); this.u.uFade.value = 1; }
   dispose(g) {
     this.group.remove(g);
     g.traverse((o) => {

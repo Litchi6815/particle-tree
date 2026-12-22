@@ -3,6 +3,7 @@
 // 发光小点在屏幕上至少两个像素大。以前窗外像屏幕故障一样闪，就是一像素大的硬边亮点在跳。
 import * as THREE from 'three';
 import { FLOOR, C } from './scenekit.js';
+import { follow, photoTex } from './models.js';
 
 // ---------- 随机和噪声 ----------
 export function seeded(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
@@ -35,25 +36,40 @@ function noiseTexture() {        // 可平铺的平滑噪声贴图，给火焰�
   return noiseTex;
 }
 
+// 一圈积云：R 是浓淡，G 是受光（云顶亮、云底暗）。只算一次，左右首尾相接
+let cloudT = null;
+function cloudTexture() {
+  if (cloudT) return cloudT; const W = 768, H = 192, D = new Float32Array(W * H), d = new Uint8Array(W * H * 4);
+  const at = (x, y) => { const big = fbm(x * 9 + 3, y * 3.2 + 1, 3), puff = 1 - Math.abs(fbm(x * 30 + 11, y * 11 + 5, 4) * 2 - 1), fine = fbm(x * 95, y * 34, 3); return big * 0.72 + puff * 0.22 + fine * 0.14; };
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = i / W, y = j / H, k = sstep(0.86, 1, x); D[j * W + i] = sstep(0.585, 0.72, lerp(at(x, y), at(x - 1, y), k) - 0.10 * Math.abs(y - 0.4) - 0.16 * sstep(0.12, 0, y)); }
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const q = (a, b) => D[Math.min(H - 1, Math.max(0, j + b)) * W + (i + a + W) % W], v = q(0, 0), up = (q(0, 3) + q(2, 6) + q(-2, 9) + q(1, 14)) / 4, o = (j * W + i) * 4; d[o] = v * 255; d[o + 1] = 255 * Math.min(1, Math.max(0, 1 - 0.62 * up)); d[o + 3] = 255; }
+  cloudT = new THREE.DataTexture(d, W, H); cloudT.wrapS = THREE.RepeatWrapping; cloudT.minFilter = cloudT.magFilter = THREE.LinearFilter; cloudT.needsUpdate = true; return cloudT;
+}
+
 // ---------- 天色：夜 / 白天 / 黄昏三套颜色，跟着看的人的钟点慢慢过渡 ----------
 export const SKY = {
   night: { top: '#050b1e', mid: '#0e2146', hor: '#2c4a78', glow: '#7fa4e0', glowK: 0.25, sun: '#8fb0ff', sunI: 0.9, hemi: '#4a66a8', gnd: '#1a2030', hemiI: 0.55, dir: [-0.45, 0.62, -0.5] },
   day: { top: '#2f6cab', mid: '#6ea3cf', hor: '#c3d6e2', glow: '#fff0d0', glowK: 0.35, sun: '#fff0d8', sunI: 2.0, hemi: '#b8d0ea', gnd: '#8a8478', hemiI: 0.95, dir: [0.55, 0.6, 0.45] },
   dusk: { top: '#2b3468', mid: '#8a5a86', hor: '#f0a070', glow: '#ffc078', glowK: 0.9, sun: '#ffa868', sunI: 1.7, hemi: '#a088b0', gnd: '#5a4048', hemiI: 0.6, dir: [0.75, 0.16, -0.62] },
 };
-export function atmosphere(g, u, over = {}, { fog = 0.008, stars = 900, shadow = 0, small = false, glowDir } = {}) {
+export function atmosphere(g, u, over = {}, { fog = 0.008, clouds = 0.8, stars = 900, shadow = 0, small = false, glowDir } = {}) {
   const P = {}; for (const k of ['night', 'day', 'dusk']) P[k] = { ...SKY[k], ...over.all, ...over[k] };
   const cols = ['top', 'mid', 'hor', 'glow', 'sun', 'hemi', 'gnd'], cur = {}, pal = {};
   for (const c of cols) { cur[c] = C(P.night[c]); pal[c] = { night: C(P.night[c]), day: C(P.day[c]), dusk: C(P.dusk[c]) }; }
   const dirs = { night: new THREE.Vector3(...P.night.dir).normalize(), day: new THREE.Vector3(...P.day.dir).normalize(), dusk: new THREE.Vector3(...P.dusk.dir).normalize() };
-  const uni = { cTop: { value: cur.top }, cMid: { value: cur.mid }, cHor: { value: cur.hor }, cGlow: { value: cur.glow }, uGlowK: { value: 0 }, uDir: { value: new THREE.Vector3() }, uProg: u.uProg, uFade: u.uFade };
+  const uni = { cTop: { value: cur.top }, cMid: { value: cur.mid }, cHor: { value: cur.hor }, cGlow: { value: cur.glow }, uGlowK: { value: 0 }, uCloud: { value: 0 }, uTime: u.uTime, map: { value: clouds ? cloudTexture() : null }, uDir: { value: new THREE.Vector3() }, uProg: u.uProg, uFade: u.uFade };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(170, 48, 32), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: uni,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 cTop, cMid, cHor, cGlow, uDir; uniform float uGlowK, uProg, uFade; varying vec3 vD;
+    fragmentShader: `uniform vec3 cTop, cMid, cHor, cGlow, uDir; uniform float uGlowK, uProg, uFade, uCloud, uTime; uniform sampler2D map; varying vec3 vD;
       void main(){ vec3 d = normalize(vD); float h = d.y;
         vec3 c = mix(cHor, cMid, smoothstep(-0.02, 0.2, h)); c = mix(c, cTop, smoothstep(0.12, 0.62, h));
         float s = max(dot(d, uDir), 0.0); c += cGlow * uGlowK * (0.5 * pow(s, 6.0) + 0.55 * pow(s, 60.0));
+        if (uCloud > 0.01 && h > 0.0) {      // 慢慢飘的积云，云顶受光、云底带天色
+          vec4 t = texture2D(map, vec2(atan(d.x, -d.z) / 6.2832 + 0.5 + uTime * 0.00025, clamp((asin(h) - 0.05) / 0.95, 0.0, 1.0)));
+          float m = t.r * smoothstep(0.05, 0.16, h) * smoothstep(1.0, 0.8, asin(h)), top = max(max(cHor.r, cHor.g), cHor.b);
+          vec3 lit = mix(mix(cMid, cHor, 0.6) * 0.96, mix(cHor, vec3(top), 0.6) * 1.12 + cGlow * uGlowK * 0.1, t.g);
+          c = mix(c, lit, m * uCloud); }
         float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;   // 消除色带的固定抖动，不随时间变
         gl_FragColor = vec4(max(c + n / 255.0, 0.0) * uFade * (1.0 - uProg * 0.6), 1.0); }`,
   }));
@@ -71,7 +87,7 @@ export function atmosphere(g, u, over = {}, { fog = 0.008, stars = 900, shadow =
   const update = (day, dusk, dimK) => {
     const mix = (k) => lerp(lerp(P.night[k], P.day[k], day), P.dusk[k], dusk);
     for (const c of cols) cur[c].copy(pal[c].night).lerp(pal[c].day, day).lerp(pal[c].dusk, dusk);
-    uni.uGlowK.value = mix('glowK');
+    uni.uGlowK.value = mix('glowK'); uni.uCloud.value = clouds * (0.3 + 0.7 * Math.min(1, day + dusk));
     tmp.copy(dirs.night).lerp(dirs.day, day).lerp(dirs.dusk, dusk).normalize(); uni.uDir.value.copy(glowDir || tmp);
     sun.color.copy(cur.sun); sun.intensity = mix('sunI') * dimK; sun.position.copy(tmp).multiplyScalar(42);
     hemi.color.copy(cur.hemi); hemi.groundColor.copy(cur.gnd); hemi.intensity = mix('hemiI') * dimK;
@@ -210,39 +226,9 @@ export function forest(geos, places, mat = vcMat()) {
   });
   out.userData.keep = true; return out;
 }
-// 阔叶树：枝干 + 一片片叶子/花（真几何体，不是贴图）。kind: blossom 花树、maple 秋叶、willow 垂柳、round 绿树
-export function leafTree({ seed = 1, h = 6, cols = ['#ffd2e0', '#ffb3cb', '#fff0f4'], n = 1500, leaf = 0.16, spread = 1, willow = 0, bark = '#4a3528', snow = 0 } = {}) {
-  const r = seeded(seed), g = new THREE.Group(), woods = [], tips = [];
-  const grow = (p, d, len, rad, lv) => {
-    const pts = [p.clone()], q = p.clone(), v = d.clone();
-    for (let i = 0; i < 4; i++) { v.x += (r() - 0.5) * 0.35; v.z += (r() - 0.5) * 0.35; v.y += lv ? 0.05 : 0.1; v.normalize(); q.addScaledVector(v, len / 4); pts.push(q.clone()); if (lv >= 2 || (lv === 1 && i > 1)) tips.push(q.clone()); }
-    const cv = new THREE.CatmullRomCurve3(pts), t = new THREE.TubeGeometry(cv, 6, rad, lv > 1 ? 4 : 7), a = t.attributes.position;
-    for (let i = 0; i <= 6; i++) { const c = cv.getPointAt(i / 6), k = lerp(1, 0.55, i / 6), w = (lv > 1 ? 4 : 7) + 1; for (let j = 0; j < w; j++) { const o = i * w + j; a.setXYZ(o, c.x + (a.getX(o) - c.x) * k, c.y + (a.getY(o) - c.y) * k, c.z + (a.getZ(o) - c.z) * k); } }
-    t.computeVertexNormals(); woods.push([t, snow ? (x, y, z, ny) => mixC(bark, '#eef4fb', ny > 0.45 ? snow : 0) : bark]);
-    if (lv < 3) { const m = lv === 0 ? 5 : 3 + (r() > 0.5 ? 1 : 0); for (let i = 0; i < m; i++) { const s = cv.getPointAt(lerp(lv ? 0.35 : 0.55, 1, (i + r() * 0.6) / m)), a2 = i / m * 6.283 + r() * 1.2, u = new THREE.Vector3(Math.cos(a2) * spread, lerp(0.35, 0.95, r()), Math.sin(a2) * spread).normalize(); grow(s, u.lerp(v, 0.25).normalize(), len * lerp(0.55, 0.75, r()), rad * 0.52, lv + 1); } }
-  };
-  grow(new THREE.Vector3(), new THREE.Vector3(0.06, 1, 0.03).normalize(), h * 0.42, h * 0.035, 0);
-  if (n > 1200 && !willow) { const top = Math.max(...tips.map((t) => t.y)), low = Math.min(...tips.map((t) => t.y)); tips.forEach((t, i) => { const s = h * (0.022 + r() * 0.022); woods.push([crown(t.x + (r() - 0.5) * s, t.y, t.z + (r() - 0.5) * s, s * 1.15, i, 1), C(cols[i % 2]).multiplyScalar(lerp(0.42, 0.7, (t.y - low) / (top - low + 0.1)))]); }); }   // 叶团里衬一层暗色，树冠才有体积
-  const wood = new THREE.Mesh(mergeGeos(woods), vcMat()); g.add(wood);
-  if (n && tips.length) {
-    const lg = willow ? new THREE.PlaneGeometry(leaf * 0.3, leaf * 2.4) : new THREE.BufferGeometry();
-    if (!willow) { lg.setAttribute('position', new THREE.Float32BufferAttribute([0, -0.5, 0, 0.42, 0, 0.13, 0, 0.5, 0, -0.42, 0, 0.13], 3)); lg.setIndex([0, 1, 2, 0, 2, 3]); lg.computeVertexNormals(); lg.scale(leaf, leaf, leaf); }
-    const im = new THREE.InstancedMesh(lg, new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), n), m = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion(), col = new THREE.Color(), one = new THREE.Vector3(1, 1, 1), P = new THREE.Vector3();
-    const top = Math.max(...tips.map((t) => t.y)), low = Math.min(...tips.map((t) => t.y));
-    for (let i = 0; i < n; i++) {
-      const t = tips[Math.floor(r() * tips.length)];
-      if (willow) { const s = r(), a = Math.floor(r() * 5); P.set(t.x + Math.sin(a * 2 + t.x * 9) * 0.35 + s * 0.12, t.y + 0.45 * Math.sin(Math.min(1, s * 5) * 2.2) - s * willow * (0.6 + 0.4 * Math.abs(Math.sin(t.z * 7 + a))), t.z + Math.cos(a * 2 + t.z * 9) * 0.35); e.set((r() - 0.5) * 0.4, r() * 6, (r() - 0.5) * 0.5); }
-      else { const R = h * 0.095, a = r() * 6.283, b = Math.acos(r() * 2 - 1), k = Math.cbrt(r()) * R; P.set(t.x + Math.sin(b) * Math.cos(a) * k, t.y + Math.cos(b) * k * 0.8, t.z + Math.sin(b) * Math.sin(a) * k); e.set(r() * 6, r() * 6, r() * 6); }
-      m.compose(P, q.setFromEuler(e), one.setScalar(0.75 + r() * 0.6)); im.setMatrixAt(i, m);
-      im.setColorAt(i, col.set(cols[Math.floor(r() * cols.length)]).multiplyScalar(lerp(0.62, 1.05, (P.y - low) / (top - low + 0.1)) * (0.9 + r() * 0.2)));
-    }
-    im.frustumCulled = false; g.add(im); g.userData.leaves = im;
-  }
-  g.userData.keep = true; return g;
-}
 
 // ---------- 水面：把岸上的东西倒着再摆一份，上面盖一层会起波纹的半透明水 ----------
-export function mirror(src, y) { const m = src.clone(true); const g = new THREE.Group(); g.add(m); g.scale.y = -1; g.position.y = 2 * y; g.userData.keep = true; g.traverse((o) => { o.userData = { ...o.userData, tap: undefined, noTap: true }; o.castShadow = false; }); return g; }
+export function mirror(src, y) { const m = src.clone(true), walk = (a, b) => { follow(a, b); a.children.forEach((c, i) => b.children[i] && walk(c, b.children[i])); }; walk(src, m); const g = new THREE.Group(); g.add(m); g.scale.y = -1; g.position.y = 2 * y; g.userData.keep = true; g.traverse((o) => { o.userData = { ...o.userData, tap: undefined, noTap: true }; o.castShadow = false; }); return g; }
 export function water(u, atm, { y, r0 = 0, r1 = 150, tint = '#0e2436', opacity = 0.55, wave = 1, a0 = -Math.PI, a1 = Math.PI } = {}) {
   const geo = new THREE.RingGeometry(Math.max(0.01, r0), r1, 96, 1, a0 + Math.PI / 2, a1 - a0); geo.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { map: { value: noiseTexture() }, uTime: u.uTime, uProg: u.uProg, uFade: u.uFade, cTint: { value: C(tint) }, cHor: { value: atm.cur.hor }, cTop: { value: atm.cur.mid }, cSun: { value: atm.cur.glow }, uO: { value: opacity }, uW: { value: wave } },
@@ -267,7 +253,7 @@ export function flames(u, w, h, fade) {
         float x = (p.x - 0.5) * 2.0 + (n - 0.5) * 0.9 * p.y; float tongues = 0.62 + 0.38 * texture2D(map, vec2(p.x * 0.35 + vS * 0.3, uTime * 0.09)).g * 1.6;
         float body = (1.0 - p.y / tongues) * 1.25 - abs(x) * abs(x) * 1.15 + (n * 0.75 + m * 0.45 - 0.68) * (0.4 + p.y * 1.5);
         float a = smoothstep(0.06, 0.62, body) * smoothstep(0.0, 0.06, p.y); vec3 c = mix(vec3(0.95, 0.16, 0.02), vec3(1.0, 0.52, 0.10), smoothstep(0.1, 0.55, body)); c = mix(c, vec3(1.0, 0.86, 0.45), smoothstep(0.5, 1.05, body));
-        gl_FragColor = vec4(c * a * 0.72 * uK * (1.0 - uProg * 0.5), 1.0); }` });
+        gl_FragColor = vec4(c * a * 0.5 * uK * (1.0 - uProg * 0.5), 1.0); }` });
   for (const [x, z, s, ry] of [[0, 0, 1, 0], [-w * 0.2, 0.16, 0.72, 0.35], [w * 0.22, 0.1, 0.78, -0.35]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w * s, h * s), mat); m.position.set(x, h * s / 2, z); m.rotation.y = ry; m.renderOrder = 3; g.add(m); }
   g.userData.keep = true; g.traverse((o) => { o.userData.keep = true; }); return g;
 }
@@ -331,21 +317,35 @@ export function skyLanterns(u, n, { center = [0, 14, -46], box = [80, 40, 50], s
 }
 
 // 树芯：发光粒子里面藏一棵深色的实心树，树不再是透明的，窗棂、远山不会从树里透出来
+// 一枝松针：一根微微下垂的小枝，两侧和上面长满针叶（朝 +x）
+export function sprigGeo() {
+  const s = [], tri = (ax, ay, az, bx, by, bz, w) => { const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, px = -dz / l * w, pz = dx / l * w; s.push(ax - px, ay, az - pz, ax + px, ay, az + pz, bx, by, bz); };
+  for (let i = 0; i < 13; i++) { const x = i / 13, y = -0.24 * x * x, L = 0.36 * (1 - x * 0.55); for (const e of [-1, 1]) tri(x, y, 0, x + 0.22, y + 0.02 + (i % 2) * 0.07, e * L, 0.028); if (i % 2) tri(x, y, 0, x + 0.24, y + 0.2, 0.03, 0.024); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(s, 3)); g.computeVertexNormals(); return g;
+}
+// 冷杉枝：Blender 里一根根松针长出来的枝子（tools/blender/fir.py），贴在顺着主梗弯下去的小叶片上。
+// 离线直接双击打开时读不到贴图，退回纯几何的 sprigGeo
+export function firBranch(rough = 0.8) {
+  const map = photoTex('fir.webp'); if (!map) return { geo: sprigGeo(), mat: null };
+  const geo = new THREE.PlaneGeometry(1.04, 0.78, 4, 2).rotateX(-Math.PI / 2).translate(0.5, 0, 0), p = geo.attributes.position, nn = geo.attributes.normal;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, -0.24 * x * x - Math.abs(z) * 0.3 + 0.03); const v = new THREE.Vector3(0.45, 1, z * 0.9).normalize(); nn.setXYZ(i, v.x, v.y, v.z); }
+  const mat = new THREE.MeshStandardMaterial({ map, roughness: rough, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true });
+  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };   // 背面也按朝外受光，不会出现黑片
+  return { geo, mat };
+}
 export function treeCore(envelope, H, BASE) {
   const pos = [], idx = [], N = 84, M = 72, r = seeded(9), ph = Array.from({ length: 8 }, () => r() * 6.28);
   for (let j = 0; j <= N; j++) { const t = j / N, tier = Math.min(6, Math.floor(t * 7)); for (let i = 0; i <= M; i++) { const a = i / M * 6.2832, R = envelope(Math.min(0.999, t)) * (0.58 + 0.06 * Math.sin(a * 9 + ph[tier]) + 0.05 * Math.sin(a * 17 + ph[tier + 1])); pos.push(Math.cos(a) * R, BASE + 0.12 + t * H * 0.97, Math.sin(a) * R); } }
   const W = M + 1; for (let j = 0; j < N; j++) for (let i = 0; i < M; i++) { const p = j * W + i; idx.push(p, p + W, p + 1, p + 1, p + W, p + W + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#10281a', roughness: 1, transparent: true })); m.castShadow = true; m.renderOrder = -1.5;
-  // 一枝枝松针：每枝是一根微微下垂的小枝，两侧和上面长满针叶
-  const s = [], tri = (ax, ay, az, bx, by, bz, w) => { const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1, px = -dz / l * w, pz = dx / l * w; s.push(ax - px, ay, az - pz, ax + px, ay, az + pz, bx, by, bz); };
-  for (let i = 0; i < 13; i++) { const x = i / 13, y = -0.24 * x * x, L = 0.36 * (1 - x * 0.55); for (const e of [-1, 1]) tri(x, y, 0, x + 0.22, y + 0.02 + (i % 2) * 0.07, e * L, 0.028); if (i % 2) tri(x, y, 0, x + 0.24, y + 0.2, 0.03, 0.024); }
-  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(s, 3)); bg.computeVertexNormals();
-  const n = 2300, im = new THREE.InstancedMesh(bg, m.material, n), M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
+  // 一枝枝松针铺满表面
+  const { geo: bg, mat: fm } = firBranch(), big = fm ? 1.42 : 1; if (fm) fm.transparent = true;
+  const n = fm ? 1900 : 2300, im = new THREE.InstancedMesh(bg, fm || m.material, n), M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
   for (let i = 0; i < n; i++) {
-    const t = 1 - Math.pow(1 - r() * 0.985, 0.62), a = i * 2.39996 + r() * 0.5, R = envelope(Math.min(0.97, t)), L = (0.3 + R * 0.15) * (0.8 + r() * 0.4);
+    const t = 1 - Math.pow(1 - r() * 0.985, 0.62), a = i * 2.39996 + r() * 0.5, R = envelope(Math.min(0.97, t)), L = (0.3 + R * 0.15) * (0.8 + r() * 0.4) * big;
     v.set(Math.cos(a) * Math.max(0.02, R * 0.96 - L), BASE + 0.16 + t * H * 0.97, Math.sin(a) * Math.max(0.02, R * 0.96 - L));
-    m.updateMatrix(); q.setFromEuler(e.set((r() - 0.5) * 0.7, -a + (r() - 0.5) * 0.5, -0.12 - r() * 0.3 + t * 0.5)); im.setMatrixAt(i, M4.compose(v, q, sc.setScalar(L))); im.setColorAt(i, c.setScalar(0.9 + r() * 1.5));
+    m.updateMatrix(); q.setFromEuler(e.set((r() - 0.5) * 0.7, -a + (r() - 0.5) * 0.5, -0.12 - r() * 0.3 + t * 0.5)); im.setMatrixAt(i, M4.compose(v, q, sc.setScalar(L))); im.setColorAt(i, c.setScalar(fm ? 0.62 + r() * 0.5 : 0.9 + r() * 1.5));
   }
   m.material.side = THREE.DoubleSide; im.castShadow = true; im.frustumCulled = false; im.renderOrder = -1.4; m.add(im); return m;
 }

@@ -1,8 +1,9 @@
 // 节日用的小物件：礼盒、灯笼、春联、蜡烛、灯串、花枝、点心茶具……各个场景按需要拿来摆。
 import * as THREE from 'three';
 import { tween, ease, sfx } from './interact.js';
-import { sculpt } from './models.js';
-import { FLOOR, C, PB, envUniforms, bulb, std, glow, box, roundBox, cyl, sphere, picture, canvasTex } from './scenekit.js';
+import { asset } from './models.js';
+import { firBranch } from './world.js';
+import { C, bulb, std, glow, roundBox, cyl, sphere, picture, canvasTex } from './scenekit.js';
 
 const rand = Math.random;
 const FONT = '"Tree Serif","Noto Serif SC","Songti SC","SimSun",serif';
@@ -18,25 +19,11 @@ export function candyCane(h = 0.9) {                 // 红白拐杖糖：螺旋
   path.add(new THREE.CubicBezierCurve3(new THREE.Vector3(0, h, 0), new THREE.Vector3(0, h + r * 1.3, 0), new THREE.Vector3(r * 2, h + r * 1.3, 0), new THREE.Vector3(r * 2, h - r * 0.4, 0)));
   return new THREE.Mesh(new THREE.TubeGeometry(path, 40, h * 0.045, 10), m);
 }
-export function carousel(pb, s = 1) {                // 旋转木马八音盒：金顶红棚，小马，顶上一圈灯
-  const root = new THREE.Group(), g = new THREE.Group(), gold = std('#d8a84a', { metalness: 0.5, roughness: 0.5 }), cream = std('#f2e6d0', { roughness: 0.5 });
-  root.add(g); root.userData.spin = g;
-  const base = cyl(0.55 * s, 0.6 * s, 0.16 * s, std('#7a1018', { roughness: 0.5 }), 32); base.position.y = 0.08 * s;
-  const deck = cyl(0.5 * s, 0.5 * s, 0.05 * s, gold, 32); deck.position.y = 0.18 * s;
-  const pole = cyl(0.05 * s, 0.05 * s, 0.9 * s, gold, 10); pole.position.y = 0.6 * s;
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.62 * s, 0.38 * s, 12), std('#b01a24', { roughness: 0.5 })); roof.position.y = 1.2 * s;
-  const rim = cyl(0.62 * s, 0.62 * s, 0.06 * s, gold, 32); rim.position.y = 1.0 * s;
-  const top = sphere(0.06 * s, gold, 8); top.position.y = 1.42 * s;
-  g.add(base, deck, pole, roof, rim, top);
-  for (let i = 0; i < 6; i++) {
-    const a = i / 6 * Math.PI * 2, x = Math.cos(a) * 0.36 * s, z = Math.sin(a) * 0.36 * s;
-    const rod = cyl(0.012 * s, 0.012 * s, 0.82 * s, gold, 6); rod.position.set(x, 0.6 * s, z); g.add(rod);
-    const horse = box(0.08 * s, 0.12 * s, 0.22 * s, cream); horse.position.set(x, 0.5 * s + (i % 2) * 0.08 * s, z); horse.rotation.y = -a; g.add(horse);
-    const head = box(0.06 * s, 0.12 * s, 0.07 * s, cream); head.position.set(x - Math.sin(a) * 0.1 * s, 0.6 * s + (i % 2) * 0.08 * s, z + Math.cos(a) * 0.1 * s); head.rotation.y = -a; g.add(head);
-    horse.userData.bob = horse.position.y; head.userData.bob = head.position.y;
-  }
-  root.userData.bulbs = [];
-  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; root.userData.bulbs.push([Math.cos(a) * 0.62 * s, 1.0 * s, Math.sin(a) * 0.62 * s]); }
+export function carousel(pb, s = 1) {                // 旋转木马八音盒：红白伞篷，六匹小马
+  const root = new THREE.Group(), g = new THREE.Group(); root.add(g); root.scale.setScalar(s); root.userData.spin = g; root.userData.keep = true;
+  root.add(asset('chalet', 'carobase', { tap: false })); g.add(asset('chalet', 'carotop', { tap: false }));
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, y = 0.56 + (i % 2) * 0.09, q = asset('chalet', 'pony', { pos: [Math.cos(a) * 0.4, y, Math.sin(a) * 0.4], rotY: -a - Math.PI / 2, tap: false }); q.userData.bob = y; g.add(q); }
+  root.userData.bulbs = []; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; root.userData.bulbs.push([Math.cos(a) * 0.68 * s, 1.045 * s, Math.sin(a) * 0.68 * s]); }
   return root;
 }
 export function catenary(x1, y1, z1, x2, y2, z2, sag, n = 40) {
@@ -56,37 +43,49 @@ export function stringLights(g, pb, pts, colors, every = 3, size = 0.07) {
   });
 }
 // 松枝花环：一条粗的深绿枝叶 + 红果 + 小灯
-export function garland(g, pb, pts, lights = ['#ffd27a']) {
-  const curve = new THREE.CatmullRomCurve3(pts);
-  const needleMat = std('#1f4a2c', { roughness: 0.9 });
-  for (let i = 0; i < 260; i++) {
-    const p = curve.getPoint(rand()), n = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.42, 4), needleMat);
-    n.position.set(p.x + (rand() - 0.5) * 0.12, p.y + (rand() - 0.5) * 0.12, p.z + (rand() - 0.5) * 0.12);
-    n.rotation.set(rand() * 6, rand() * 6, rand() * 6);
-    g.add(n);
+export function garland(g, pb, pts, lights = ['#ffd27a'], { r = 0.3, dense = 38 } = {}) {
+  const curve = new THREE.CatmullRomCurve3(pts), L = curve.getLength(), n = Math.round(L * dense), M = new THREE.Matrix4(), q = new THREE.Quaternion(), x = new THREE.Vector3(1, 0, 0), d = new THREE.Vector3(), t = new THREE.Vector3(), c = new THREE.Color();
+  const { geo, mat } = firBranch(0.85), k0 = mat ? 1.25 : 1;
+  const im = new THREE.InstancedMesh(geo, mat || new THREE.MeshStandardMaterial({ color: C('#2c5a35'), roughness: 0.85, side: THREE.DoubleSide }), n);
+  for (let i = 0; i < n; i++) {      // 一枝枝松针顺着藤往外斜着长
+    const k = (i + rand()) / n; curve.getPointAt(Math.min(1, k), t); curve.getTangentAt(Math.min(1, k), d);
+    d.multiplyScalar(i % 2 ? 0.75 : -0.75).add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize().multiplyScalar(0.95)).normalize();
+    im.setMatrixAt(i, M.compose(t, q.setFromUnitVectors(x, d), new THREE.Vector3().setScalar(k0 * r * (0.8 + rand() * 0.5)))); im.setColorAt(i, c.setHSL(0.36 + rand() * 0.04, 0.2, 0.55 + rand() * 0.45));
   }
-  const berry = std('#b0101c', { roughness: 0.35 });
-  for (let i = 0; i < 26; i++) { const p = curve.getPoint(rand()), b = sphere(0.055, berry, 8); b.position.set(p.x, p.y + 0.05, p.z + 0.12); g.add(b); }
-  for (let i = 0; i < 18; i++) { const p = curve.getPoint(i / 17); bulb(pb, p.x, p.y, p.z + 0.15, lights[i % lights.length], 0.14, 0.5); }
+  im.frustumCulled = false; im.castShadow = true; g.add(im);
+  const core = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(12, Math.round(L * 6)), r * 0.24, 6), std('#1b3a23', { roughness: 1 })); g.add(core);
+  const berry = std('#b0101c', { roughness: 0.3 }), gold = std('#d9ae4a', { metalness: 0.6, roughness: 0.22 });
+  for (let i = 0; i < L * 2.4; i++) { const p = curve.getPointAt(rand()); for (let j = 0; j < 3; j++) { const b = sphere(0.045, berry, 8); b.position.set(p.x + (rand() - 0.5) * 0.12, p.y + (rand() - 0.3) * 0.14, p.z + r * 0.5 + rand() * 0.04); g.add(b); } }
+  for (let i = 0; i < L * 0.9; i++) { const p = curve.getPointAt((i + 0.5) / Math.ceil(L * 0.9)), b = sphere(0.085, gold, 14); b.position.set(p.x, p.y - 0.06, p.z + r * 0.55); g.add(b); }
+  const nl = Math.round(L * 4.5); for (let i = 0; i < nl; i++) { const p = curve.getPointAt(i / (nl - 1)); bulb(pb, p.x + (rand() - 0.5) * r * 0.8, p.y + (rand() - 0.5) * r * 0.8, p.z + r * 0.6, lights[i % lights.length], 0.13, 0.42); }
 }
-export function gift(w, h, d, paper, ribbon, pattern = 0) {
-  const tex = canvasTex('paper' + paper + pattern, [128, 128], (c, W, H) => {
-    c.fillStyle = paper; c.fillRect(0, 0, W, H);
-    c.fillStyle = 'rgba(255,255,255,.28)';
-    if (pattern === 1) for (let y = 0; y < H; y += 32) for (let x = (y / 32 % 2) * 16; x < W; x += 32) { c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill(); }
-    if (pattern === 2) for (let x = -W; x < W; x += 24) { c.save(); c.translate(x, 0); c.rotate(0.6); c.fillRect(0, -H, 8, H * 3); c.restore(); }
-    if (pattern === 3) for (let y = 8; y < H; y += 32) for (let x = 8; x < W; x += 32) { c.font = '20px serif'; c.fillText('✦', x, y + 12); }
-  }, { repeat: [Math.max(1, w), Math.max(1, h)] });
-  const g = new THREE.Group(), rm = std(ribbon, { roughness: 0.35, metalness: 0.15 }), pm = std('#ffffff', { map: tex, roughness: 0.55 });
+export function gift(w, h, d, paper, ribbon, pattern = 0, bow = true) {
+  const calm = (c) => { const k = C(c), l = k.getHSL({}).l; return l > 0.6 ? '#' + k.multiplyScalar(0.74).getHexString() : c; }; paper = calm(paper); ribbon = calm(ribbon);   // 很浅的纸和缎带压一点，夜里灯一照不会亮成一团白
+  const lum = C(paper).getHSL({}).l, ink = lum > 0.45 ? 'rgba(160,40,44,.75)' : 'rgba(255,240,214,.62)', ink2 = lum > 0.45 ? 'rgba(44,92,70,.75)' : 'rgba(232,196,110,.75)';
+  const tex = canvasTex('paper' + paper + pattern, [256, 256], (c, W) => {
+    c.fillStyle = paper; c.fillRect(0, 0, W, W); c.lineCap = 'round';
+    const flake = (x, y, r) => { c.strokeStyle = ink; c.lineWidth = 2.4; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, q = (k, e) => [x + Math.cos(a) * r * k + Math.cos(a + e) * r * 0.26 * Math.abs(Math.sign(e)), y + Math.sin(a) * r * k + Math.sin(a + e) * r * 0.26 * Math.abs(Math.sign(e))]; c.beginPath(); c.moveTo(x, y); c.lineTo(...q(1, 0)); for (const e of [-0.9, 0.9]) { c.moveTo(...q(0.55, 0)); c.lineTo(...q(0.55, e)); } c.stroke(); } };
+    const holly = (x, y, k) => { for (const e of [-1, 1]) { c.save(); c.translate(x, y); c.rotate(e * 0.7 + k); c.scale(e, 1); c.fillStyle = ink2; c.beginPath(); c.moveTo(3, 0); c.quadraticCurveTo(12, -13, 32, -2); c.quadraticCurveTo(14, 11, 3, 0); c.fill(); c.restore(); } c.fillStyle = ink; for (const [a, b] of [[-4, 1], [4, 1], [0, 7]]) { c.beginPath(); c.arc(x + a, y + b, 4.2, 0, 7); c.fill(); } };
+    const at = (f, step) => { for (let j = 0; j * step < W; j++) for (let i = 0; i * step < W; i++) f(i * step + (j % 2 ? step / 2 : 0) + step / 4, j * step + step / 2, i + j); };
+    if (pattern === 0) at((x, y, k) => holly(x, y, k * 0.8), 64);
+    if (pattern === 1) { at((x, y, k) => { c.fillStyle = k % 2 ? ink2 : ink; c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); }, 42.67); }
+    if (pattern === 2) for (let x = -W; x < W * 2; x += 32) for (const [o, w, s] of [[0, 11, ink], [16, 3, ink2]]) { c.strokeStyle = s; c.lineWidth = w; c.lineCap = 'butt'; c.beginPath(); c.moveTo(x + o, -4); c.lineTo(x + o + W + 8, W + 4); c.stroke(); }
+    if (pattern === 3) at((x, y, k) => { flake(x, y, k % 2 ? 22 : 15); c.fillStyle = ink2; c.beginPath(); c.arc(x + 32, y, 2.6, 0, 7); c.fill(); }, 64);
+    // 纸张细细的纹理
+    for (let i = 0; i < 1400; i++) { c.fillStyle = i % 2 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.035)'; c.fillRect(rand() * W, rand() * W, 1 + rand() * 5, 1); }
+  }, { repeat: [0.8, 0.8] });
+  const g = new THREE.Group(), rm = std(ribbon, { roughness: 0.32, metalness: 0.12 }), pm = std('#ffffff', { map: tex, roughness: 0.42 }), rw = Math.min(0.17, w * 0.17);
   // 盒身 + 单独的盖子（点了会弹开）
   const bh = h * 0.84, lh = h * 0.2;
   const b = roundBox(w, bh, d, 0.03, pm); b.position.y = bh / 2; g.add(b);
-  g.add(box(w + 0.02, bh, 0.12, rm, 0, bh / 2, 0));
-  g.add(box(0.12, bh, d + 0.02, rm, 0, bh / 2, 0));
+  g.add(roundBox(w + 0.02, bh, rw, 0.008, rm).translateY(bh / 2));
+  g.add(roundBox(rw, bh, d + 0.02, 0.008, rm).translateY(bh / 2));
   const lid = new THREE.Group(); lid.position.set(0, h - lh, -d / 2 - 0.03);   // 绕后边沿翻开
   const lb = roundBox(w + 0.06, lh, d + 0.06, 0.03, pm); lb.position.set(0, lh / 2, d / 2 + 0.03); lid.add(lb);
-  lid.add(box(w + 0.08, lh + 0.01, 0.12, rm, 0, lh / 2, d / 2 + 0.03), box(0.12, lh + 0.01, d + 0.08, rm, 0, lh / 2, d / 2 + 0.03));
-  const bw = sculpt('bow', { pos: [0, lh - 0.02, d / 2 + 0.03], scale: Math.min(1.1, 0.35 + w * 0.6), tint: ribbon, rough: 0.35, fuzz: 0 }); bw.rotation.y = w > d ? 0 : 0.6; bw.userData.noTap = true; lid.add(bw);
+  for (const [a, b] of [[w + 0.08, rw], [rw, d + 0.08]]) { const q = roundBox(a, lh + 0.016, b, 0.008, rm); q.position.set(0, lh / 2, d / 2 + 0.03); lid.add(q); }
+  // 蝴蝶结：大盒子用层层叠叠的花球结，小盒子用带飘带的双圈结
+  const pom = w > 0.72, bs = pom ? Math.min(1, w * 0.78) : Math.min(0.8, w * 0.95);
+  const bw = asset('chalet', pom ? 'bowB' : 'bowA', { pos: [0, lh - 0.01, d / 2 + 0.03], scale: bs, rotY: w * 7 % 0.8 - 0.2, tint: { ribbon }, tap: false }); if (bow) lid.add(bw);
   g.add(lid);
   // 点一下：盖子弹开、冒金光，然后随机打开一张照片；过一会儿盖子自己合上
   g.userData.tap = (ctx) => {
@@ -159,31 +158,11 @@ export function branch(g, x, y, z, h, flower, n = 60, droop = 0) {
     }
   }
 }
-export function mug(col = '#b8423a') {
-  const g = new THREE.Group(), m = std(col, { roughness: 0.35 });
-  const b = cyl(0.14, 0.13, 0.3, m, 18); b.position.y = 0.15; g.add(b);
-  const h = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.025, 6, 12), m); h.position.set(0.17, 0.15, 0); g.add(h);
-  const c = cyl(0.125, 0.125, 0.01, std('#4a2a1a', { roughness: 0.3 }), 18); c.position.y = 0.27; g.add(c);
-  return g;
-}
+export const mug = (col = '#b8423a') => asset('treats', 'mug', { tint: { ceramic: col } });
 export function steam(pb, x, y, z, n = 30) { for (let i = 0; i < n; i++) pb.add(x + (rand() - 0.5) * 0.15, y, z + (rand() - 0.5) * 0.15, C('#ffffff').multiplyScalar(0.12), 0.18, 3); }
-export function teapot(col = '#e8e4dc') {
-  const g = new THREE.Group(), m = std(col, { roughness: 0.25 });
-  const b = sphere(0.22, m, 18); b.scale.y = 0.8; b.position.y = 0.18; g.add(b);
-  const lid = sphere(0.09, m, 10); lid.position.y = 0.36; lid.scale.y = 0.5; g.add(lid);
-  const sp = cyl(0.025, 0.05, 0.25, m, 8); sp.position.set(0.24, 0.24, 0); sp.rotation.z = -0.9; g.add(sp);
-  const h = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 6, 12), m); h.position.set(-0.22, 0.2, 0); g.add(h);
-  return g;
-}
-export function cup(col = '#e8e4dc') { const c = cyl(0.08, 0.06, 0.12, std(col, { roughness: 0.25 }), 14); c.position.y = 0.06; return c; }
-export function pumpkin(r = 0.35, col = '#d9701a') {
-  const geo = new THREE.SphereGeometry(r, 32, 16), p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), y = p.getY(i), a = Math.atan2(z, x), k = 1 - 0.08 * Math.abs(Math.sin(a * 5)); p.setXYZ(i, x * k, y * 0.72, z * k); }
-  geo.computeVertexNormals();
-  const g = new THREE.Group(), m = new THREE.Mesh(geo, std(col, { roughness: 0.55 })); m.position.y = r * 0.72; g.add(m);
-  const st = cyl(0.03, 0.05, 0.16, std('#4a5a2a'), 6); st.position.y = r * 1.5; g.add(st);
-  return g;
-}
+export const teapot = (col = '#e8e4dc') => asset('treats', 'teapot', { tint: { ceramic: col } });
+export const cup = (col = '#e8e4dc') => asset('treats', 'cup', { tint: { ceramic: col } });
+export function pumpkin(r = 0.35, col = '#d9701a') { const g = new THREE.Group(); g.add(asset('treats', 'pumpkin', { scale: r, tint: { pumpkin: col } })); return g; }
 export function fruitPile(g, base, n, r, col, leaf) {
   const m = std(col, { roughness: 0.45 }), lm = std('#3a7a2a', { roughness: 0.6, side: THREE.DoubleSide });
   for (let i = 0; i < n; i++) {
