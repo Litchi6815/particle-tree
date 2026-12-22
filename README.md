@@ -126,3 +126,15 @@
 MIT，见 [LICENSE](LICENSE)。
 
 字体：正文用 [霞鹜文楷](https://github.com/lxgw/LxgwWenKai)，节日祝福和主题标题用行草 [Zhi Mang Xing](https://github.com/googlefonts/zhimangxing) 和英文花体 [Allura](https://github.com/googlefonts/allura)，按钮和小标题用 [Long Cang 手写体](https://github.com/google/fonts/tree/main/ofl/longcang)，春联和福字用 [Noto Serif SC 思源宋体](https://github.com/notofonts/noto-cjk)，数字和英文用 [Cormorant Garamond](https://github.com/CatharsisFonts/Cormorant)，都是 SIL Open Font License 1.1，可以免费商用。`src/fonts/` 里是只保留页面用到的字的精简版（由 `tools/subset-fonts.py` 生成），许可证见 `src/fonts/OFL.txt`。字体放在本地、打包进 `index.html`，不依赖谷歌字体，国内也能正常显示。改了页面文字后要重新运行 `python3 tools/subset-fonts.py`，否则新加的字会晚一点才显示出来。
+
+## 重新生成模型
+
+模型用 Blender 的 Python 包制作，改完脚本后这样重新生成：
+
+```
+pip install bpy shapely
+python3 tools/blender/chalet.py /tmp/chalet.glb && npx @gltf-transform/cli meshopt /tmp/chalet.glb vendor/room/chalet.glb
+python3 tools/blender/cozy.py /tmp/cozy.glb && npx @gltf-transform/cli meshopt /tmp/cozy.glb vendor/room/cozy.glb
+python3 tools/blender/fir.py /tmp/fir.png        # 冷杉枝贴图，缩小后存成 vendor/room/fir.webp
+python3 tools/blender/buttons.py /tmp/buttons    # 操作栏图片，缩小后存进 vendor/ui/bar/
+```

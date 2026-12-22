@@ -216,7 +216,7 @@ function applyTheme(t) {
   for (const k of ['aTree', 'aColor', 'aSize', 'aSeed', 'aTwinkle', 'aFace']) a[k].needsUpdate = true;
 
   scenes.setTheme(t);
-  if (core.children[0].material.map) core.children[0].material.color.set('#6c9474').lerp(new THREE.Color(t.leaf[0]), ({ spring: 0.6, qixi: 0.4 })[t.id] || 0.12);
+  if (core.children[0].material.map) core.children[0].material.color.set('#6c9474').lerp(new THREE.Color(t.leaf[0]), ({ spring: 0.2, qixi: 0.2 })[t.id] || 0.12);
   core.material.color.set('#0f2c1c').lerp(new THREE.Color(t.leaf[0]).multiplyScalar(0.16), ({ spring: 0.75, qixi: 0.45 })[t.id] || 0.14);   // 真枝叶：以深松绿打底，带一点主题色
   { const b = scenes.current.userData.body; if (b) { bodyUni.uBodyK.value.set(...b[0]); bodyUni.uBodyA.value = b[1]; } }
   bloom.strength = t.calm ? 0.5 : 0.7;
