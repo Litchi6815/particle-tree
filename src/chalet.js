@@ -206,12 +206,12 @@ export function buildChalet(u, small, portrait) {
   // 阁楼上：床垫、毯子、枕头、一盏小灯、靠墙的旧皮箱
   const quilt = new THREE.MeshStandardMaterial({ map: TEX.plaid('#8e2430', '#23463a'), roughness: 1 }), mt = roundBox(lw * 0.62, 0.5, ld * 0.62, 0.2, std('#eee3d0', { roughness: 1 })); mt.position.set(lx + 0.4, FLOOR + LY + 0.4, WZ + ld * 0.42); g.add(mt);
   const qu = roundBox(lw * 0.64, 0.3, ld * 0.48, 0.14, quilt); qu.position.set(lx + 0.4, FLOOR + LY + 0.6, WZ + ld * 0.5); g.add(qu);
-  g.add(sculpt('pillow', { pos: [lx - lw * 0.1, FLOOR + LY + 1.0, WZ + ld * 0.17], scale: 1.1, tint: '#f1e7d6' }), sculpt('pillow', { pos: [lx + lw * 0.17, FLOOR + LY + 1.0, WZ + ld * 0.17], scale: 1.05, tint: '#b8862f' }));
-  g.add(sculpt('teddy', { pos: [LX + 0.75, FLOOR + LY + 0.1, LZ - 0.75], rotY: -0.5, scale: 0.75, tint: '#e8d2b4' }));
+  g.add(asset('home', 'pillow', { pos: [lx - lw * 0.1, FLOOR + LY + 1.0, WZ + ld * 0.17], scale: 1.1, tint: { cloth: '#f1e7d6' } }), asset('home', 'pillow', { pos: [lx + lw * 0.17, FLOOR + LY + 1.0, WZ + ld * 0.17], scale: 1.05, tint: { cloth: '#b8862f' } }));
+  g.add(asset('home', 'teddy', { pos: [LX + 0.75, FLOOR + LY + 0.1, LZ - 0.75], rotY: -0.5, scale: 0.75, tint: { fur: '#e8d2b4' } }));
   { const b = sphere(0.24, std('#3f6a5c', { roughness: 0.3 }), 18); b.position.y = 0.24; lp.add(b); const s = lampShade(0.26, 0.42, 0.44); s.position.y = 0.72; lp.add(s); } lp.position.set(lpX, FLOOR + LY + 0.11, LZ - 0.7); g.add(lp);
   }
   // 书墙
-  const shw = lw - 0.3, bs = bookshelf(shw, LY - 0.55, 0.9, '#5a3a28'); bs.position.set(lx + 0.05, FLOOR, WZ + 0.5); if (!portrait) g.add(bs);
+  const shw = lw - 0.3, bs = ONLINE ? asset('home', 'bookcase') : bookshelf(shw, LY - 0.55, 0.9, '#5a3a28'); bs.position.set(lx + 0.05, FLOOR, WZ + 0.5); if (!portrait) g.add(bs);
   // 立式钢琴
   const pno = new THREE.Group(), lac = std('#2b1712', { roughness: 0.22, metalness: 0.05 }), PW = portrait ? 2.7 : 3.4;
   { const add = (w, hh, d, x, y, z, m = lac, r = 0.05) => { const b = roundBox(w, hh, d, r, m); b.position.set(x, y, z); pno.add(b); return b; };
@@ -219,23 +219,24 @@ export function buildChalet(u, small, portrait) {
     const keys = picture(PW - 0.42, 0.5, 'piano', (c, w, hh) => { c.fillStyle = '#f6f0e2'; c.fillRect(0, 0, w, hh); const n = 28; for (let i = 1; i < n; i++) { c.fillStyle = 'rgba(60,45,35,.55)'; c.fillRect(i * w / n - 0.004, 0, 0.008, hh); if (![2, 6].includes((i - 1) % 7)) { c.fillStyle = '#171214'; c.fillRect(i * w / n - w / n * 0.3, 0, w / n * 0.6, hh * 0.6); } } }, { transparent: false, roughness: 0.25 });
     keys.rotation.x = -Math.PI / 2; keys.position.set(0, 1.505, 0.42); pno.add(keys); pno.add(box(PW - 0.4, 0.03, 0.03, std('#a02530'), 0, 1.51, 0.17));
     const sheet = picture(0.95, 0.66, 'sheet', (c, w, hh) => { c.fillStyle = '#fbf4e2'; c.fillRect(0, 0, w, hh); c.fillStyle = '#3a2d26'; c.fillRect(w / 2 - 0.004, 0, 0.008, hh); for (let k = 0; k < 2; k++) for (let j = 0; j < 4; j++) { for (let i = 0; i < 5; i++) c.fillRect(0.05 + k * w / 2, 0.08 + j * 0.145 + i * 0.016, w / 2 - 0.1, 0.0035); for (let i = 0; i < 7; i++) { const x = 0.08 + k * w / 2 + i * 0.052, y = 0.085 + j * 0.145 + ((i * 7 + j * 3) % 5) * 0.012; c.beginPath(); c.ellipse(x, y + 0.02, 0.011, 0.008, 0, 0, 7); c.fill(); c.fillRect(x + 0.008, y - 0.03, 0.0035, 0.05); } } }, { transparent: false, side: THREE.DoubleSide });
+    if (ONLINE) { pno.clear(); pno.add(asset('home', 'piano', { tap: false, scale: PW / 3.4 })); for (const s of [-1, 1]) pno.add(sphere(0.03, glow('#ffd890', 1.5), 8).translateX(s * 1.16 * PW / 3.4).translateY(2.42 * PW / 3.4).translateZ(0.16)); }
     sheet.position.set(0, 1.98, 0.09); sheet.rotation.x = -0.16; pno.add(sheet);
-    const stool = cyl(0.5, 0.5, 0.18, std('#7c1f2a', { roughness: 0.8 }), 28); stool.position.set(0.1, 0.98, 1.55); pno.add(stool); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.78, l = cyl(0.045, 0.04, 0.95, lac, 8); l.position.set(0.1 + Math.cos(a) * 0.34, 0.46, 1.55 + Math.sin(a) * 0.34); l.rotation.set(Math.sin(a) * 0.12, 0, -Math.cos(a) * 0.12); pno.add(l); } }
+    if (!ONLINE) { const stool = cyl(0.5, 0.5, 0.18, std('#7c1f2a', { roughness: 0.8 }), 28); stool.position.set(0.1, 0.98, 1.55); pno.add(stool); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.78, l = cyl(0.045, 0.04, 0.95, lac, 8); l.position.set(0.1 + Math.cos(a) * 0.34, 0.46, 1.55 + Math.sin(a) * 0.34); l.rotation.set(Math.sin(a) * 0.12, 0, -Math.cos(a) * 0.12); pno.add(l); } } }
   pno.position.set(portrait ? 6.0 : 9.4, FLOOR, portrait ? -4.9 : -4.4); pno.rotation.y = portrait ? -0.5 : -0.42; g.add(pno);
   let playing = false; pno.userData.keep = true; pno.userData.tap = (ctx) => { if (playing) return; const len = sfx.piano?.() || 0; if (!len) return; playing = true; const p = new THREE.Vector3(0, 2.7, 0.2); pno.localToWorld(p); const n = Math.floor(len / 0.6); for (let i = 0; i < n; i++) setTimeout(() => ctx.burst.emit(p, 7, i % 2 ? '#ffe0a0' : '#ffc0a8', 0.9, 1.5), i * 600); setTimeout(() => { playing = false; }, len * 1000); };
 
   // ---------- 家具 ----------
   const CH = portrait ? [-5.3, 1.0, 1.05] : [-8.6, 0.9, 1.0], SO = portrait ? [5.3, 2.4, -1.15] : [9.2, 1.9, -1.05], TB = portrait ? [-4.9, 4.2] : [-6.2, 4.2];
-  g.add(sculpt('armchair', { pos: [CH[0], FLOOR, CH[1]], rotY: CH[2], tint: '#7e1f2b', bump: 0.35, scale: portrait ? 0.92 : 1 }));
-  g.add(sculpt('sofa', { pos: [SO[0], FLOOR, SO[1]], rotY: SO[2], tint: '#cdb998', scale: portrait ? 0.8 : 0.95 }));
+  g.add(asset('home', 'armchair', { pos: [CH[0], FLOOR, CH[1]], rotY: CH[2], tint: { cloth: '#7e1f2b' }, scale: portrait ? 0.92 : 1 }));
+  g.add(asset('home', 'sofa', { pos: [SO[0], FLOOR, SO[1]], rotY: SO[2], tint: { cloth: '#cdb998' }, scale: portrait ? 0.8 : 0.95 }));
   { const s = new THREE.Group(); s.position.set(SO[0], FLOOR, SO[1]); s.rotation.y = SO[2]; s.scale.setScalar(portrait ? 0.8 : 0.95); g.add(s); s.userData.keep = true; s.userData.noTap = true;
-    for (const [x, tint, rz, sc] of [[-1.75, '#2f5a4b', 0.12, 1.15], [-1.05, '#a33038', -0.16, 1.0], [1.8, '#c08a34', -0.1, 1.1]]) { const p = sculpt('pillow', { pos: [x, 2.0, 0.12], scale: sc, tint }); p.rotation.set(-0.3, 0, rz); s.add(p); }
+    for (const [x, tint, rz, sc] of [[-1.75, '#2f5a4b', 0.12, 1.15], [-1.05, '#a33038', -0.16, 1.0], [1.8, '#c08a34', -0.1, 1.1]]) { const p = asset('home', 'pillow', { pos: [x, 2.0, 0.12], scale: sc, tint: { cloth: tint } }); p.rotation.set(-0.3, 0, rz); s.add(p); }
     const thr = new THREE.PlaneGeometry(1.5, 1, 18, 40), pp = thr.attributes.position, path = [[1.52, 0.5], [1.5, 0.15], [1.46, -0.4], [1.15, -1.32], [1.3, -1.36], [2.0, -1.0], [2.8, -0.42], [2.9, -0.5]];   // 搭毯：从坐垫前沿搭到靠背
     const cv = new THREE.CatmullRomCurve3([[0, 0.62, 1.42], [0, 1.2, 1.38], [0, 1.53, 1.05], [0, 1.52, 0.2], [0, 1.72, -0.12], [0, 2.4, -0.36], [0, 2.86, -0.62], [0, 2.55, -1.3]].map((q) => new THREE.Vector3(...q)));
     for (let i = 0; i < pp.count; i++) { const x = pp.getX(i), q = cv.getPointAt(0.5 - pp.getY(i)); const rp = Math.sin(x * 9 + pp.getY(i) * 5) * 0.025; pp.setXYZ(i, 0.95 + x + Math.sin(pp.getY(i) * 7) * 0.05, q.y + 0.05 + rp, q.z + 0.03 + rp); } thr.computeVertexNormals();
     const tm = new THREE.Mesh(thr, new THREE.MeshStandardMaterial({ map: TEX.knit('#efe6d6'), roughness: 1, side: THREE.DoubleSide })); tm.userData.keep = true; s.add(tm);
-    s.add(sculpt('teddy', { pos: [0.1, 1.42, 0.25], scale: 0.95, rotY: 0.1, tap: null })); }
-  g.add(sculpt('pouf', { pos: portrait ? [-4.6, FLOOR, 3.0] : [-6.3, FLOOR, 1.9], scale: portrait ? 0.7 : 0.82, tint: '#c39a4e' }));
+    s.add(asset('home', 'teddy', { pos: [0.1, 1.42, 0.25], scale: 0.95, rotY: 0.1, tap: null })); }
+  g.add(asset('home', 'pouf', { pos: portrait ? [-4.6, FLOOR, 3.0] : [-6.3, FLOOR, 1.9], scale: portrait ? 0.7 : 0.82, tint: { cloth: '#c39a4e' } }));
   // 茶几
   const tb = new THREE.Group(); { const top = cyl(1.15, 1.15, 0.14, dark, 40); worldUV(top, 0.5); top.position.y = 1.0; tb.add(top); const r2 = cyl(0.8, 0.8, 0.08, dark, 32); r2.position.y = 0.34; tb.add(r2); for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5, l = cyl(0.075, 0.05, 1.0, bal, 10); l.position.set(Math.cos(a) * 0.82, 0.5, Math.sin(a) * 0.82); l.rotation.set(-Math.sin(a) * 0.14, 0, Math.cos(a) * 0.14); tb.add(l); } } tb.position.set(TB[0], FLOOR, TB[1]); g.add(tb);
   const T = new THREE.Vector3(TB[0], FLOOR + 1.07, TB[1]);
@@ -243,7 +244,7 @@ export function buildChalet(u, small, portrait) {
   const FLP = portrait ? [-6.6, -1.2] : [-10.6, -1.2], lampF = floorLamp(); lampF.position.set(FLP[0], FLOOR, FLP[1]); g.add(lampF);
   // 猫窝在炉火边
   const CT = portrait ? [-3.55, -2.6] : [-5.75, -2.55], kitty = new THREE.Group(); kitty.position.set(CT[0], FLOOR, CT[1]); kitty.rotation.y = 0.5; kitty.scale.setScalar(portrait ? 0.86 : 1); g.add(kitty);
-  kitty.add(sculpt('catbed', { tint: '#6f8272', scale: 1.02 })); const cat = sculpt('cat', { pos: [0, 0.16, 0], scale: 0.86, fuzz: 1.4, bump: 0.25 }); kitty.add(cat);
+  kitty.add(asset('home', 'catbed', { tint: { cloth: '#6f8272', trim: '#a89c88' }, scale: 1.02 })); const cat = asset('home', 'cat', { pos: [0, 0.16, 0], rotY: -0.75, scale: 0.86 }); kitty.add(cat);
   kitty.userData.keep = true; kitty.userData.tap = () => { if (kitty.userData.busy) return; kitty.userData.busy = true; sfx.purr(); tween(1.8, (k) => { cat.scale.y = 0.86 * (1 + 0.07 * Math.sin(k * 19) * (1 - k)); cat.rotation.y = Math.sin(k * 6.3) * 0.12; }, () => { kitty.userData.busy = false; }); };
   // 摇马
   const horse = asset('chalet', 'rockinghorse', { pos: portrait ? [3.7, FLOOR, -4.4] : [5.0, FLOOR, -5.2], rotY: portrait ? 2.55 : 2.6, scale: portrait ? 0.86 : 1.0 }); g.add(horse);
