@@ -98,6 +98,10 @@ const late = new WeakMap();
 export function follow(src, copy) { if (late.has(src)) late.get(src).push(copy); }
 const arrive = (g) => { for (const c of late.get(g) || []) for (const o of g.children) { const k = o.clone(); k.castShadow = false; k.userData.shared = true; c.add(k); } late.delete(g); };
 const glassy = (m) => { m.transparent = true; m.opacity = 0.32; m.depthWrite = false; m.side = THREE.DoubleSide; };
+// 砖墙、石墙：形体来自 Blender，表面的砖缝石纹用照片
+const FACE = { brickface: ['brick.jpg', 'brick_bump.jpg', 0.3], stoneface: ['stone.jpg', null, 0.28], citybrick: ['brick.jpg', 'brick_bump.jpg', 0.36] };
+const faced = (m) => { const [a, b, k] = FACE[m.name]; m.map = photoTex(a, [k, k]); if (b) { m.bumpMap = photoTex(b, [k, k], { srgb: false }); m.bumpScale = 2; }
+  if (m.name === 'citybrick') { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = vColor.rgb * diffuse * (0.42 + 1.1 * dot(texture2D(map, vMapUv).rgb, vec3(0.3, 0.5, 0.2)));').replace('#include <color_fragment>', ''); }; m.customProgramCacheKey = () => 'citybrick'; } };
 const packMats = new Map(), meshesOf = (src, name) => { const l = []; src.getObjectByName(name).traverse((o) => { if (o.isMesh) l.push(o); }); return l; };
 export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint = {}, tap = true, shadow = true, onLoad } = {}) {
   const g = new THREE.Group(); g.position.set(...pos); g.rotation.y = rotY; g.scale.setScalar(scale); g.userData.keep = true; late.set(g, []);
@@ -105,8 +109,8 @@ export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint =
     const list = meshesOf(src, name);
     for (const o of list) {
       const mn = o.material.name, col = tint[mn], key = pack + mn + (col || '');
-      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (mn.startsWith('leaf_')) leafMat(m); if (mn === 'glassy') glassy(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
-      if (SOFT[mn]?.[1] && !o.geometry.attributes.uv) boxUV(o);
+      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (mn.startsWith('leaf_')) leafMat(m); if (mn === 'glassy') glassy(m); if (FACE[mn]) faced(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
+      if ((SOFT[mn]?.[1] || FACE[mn]) && !o.geometry.attributes.uv) boxUV(o);
       const m = new THREE.Mesh(o.geometry, packMats.get(key)); m.userData.shared = true; o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
       m.castShadow = shadow; m.receiveShadow = true; g.add(m);
     }
@@ -138,7 +142,7 @@ export function scatter(pack, name, n, fn, { tint = {}, shadow = false, mat: twe
   const g = new THREE.Group(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), c = new THREE.Color(); g.userData.keep = true; g.userData.noTap = true; late.set(g, []);
   loadGLB(pack).then((src) => {
     const list = meshesOf(src, name).map((o) => {
-      const m = o.material.clone(); m.vertexColors = true; if (tint[o.material.name]) m.color.set(tint[o.material.name]); if (o.material.name.startsWith('leaf_')) leafMat(m); if (o.material.name === 'glassy') glassy(m); const plain = tweak?.(m, o.material.name) === 'plain'; if ((m.map || m.emissiveMap) && !o.geometry.attributes.uv) boxUV(o);
+      const m = o.material.clone(); m.vertexColors = true; if (tint[o.material.name]) m.color.set(tint[o.material.name]); if (o.material.name.startsWith('leaf_')) leafMat(m); if (o.material.name === 'glassy') glassy(m); m.name = o.material.name; if (FACE[m.name]) faced(m); if (/grass|petal|paper$/.test(m.name)) m.side = THREE.DoubleSide; const plain = tweak?.(m, o.material.name) === 'plain'; if ((m.map || m.emissiveMap) && !o.geometry.attributes.uv) boxUV(o);
       const im = new THREE.InstancedMesh(o.geometry, m, n); im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.userData.keep = true; im.userData.base = o.matrixWorld.clone(); im.userData.plain = plain; g.add(im); return im;
     });
     g.userData.each = (f = fn, colors = false) => { for (let i = 0; i < n; i++) { M.identity(); c.set('#ffffff'); f(i, M, c); for (const im of list) { im.setMatrixAt(i, W.multiplyMatrices(M, im.userData.base)); if (colors && !im.userData.plain) im.setColorAt(i, c); } } for (const im of list) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } };
