@@ -46,7 +46,7 @@ export function placeModel(parent, name, { pos, rotY = 0, size = 1, by = 'h', ti
     let owned = false; for (let p = parent; p; p = p.parent) if (p.userData.tap) owned = true;
     if (!owned) { holder.updateMatrixWorld(true); makeTappable(holder, FLOOR); }
     onLoad?.(holder);
-  }).catch(() => {});
+  }).catch((e) => { if (ONLINE) console.warn('模型没放上：', e); });
 }
 
 // 自己捏的软装和玩偶（tools/sculpt.py 生成，全在 sculpt.glb 一个文件里）。先返回空的组，模型到了再填进去。
@@ -76,28 +76,43 @@ export function sculpt(name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint = '#ff
     m.castShadow = m.receiveShadow = true; g.add(m);
     let owned = g.userData.noTap; for (let p = g; p; p = p.parent) if (p.userData.tap) owned = true;
     if (!owned) makeTappable(g, FLOOR);
-  }).catch(() => {});
+  }).catch((e) => { if (ONLINE) console.warn('模型没放上：', e); });
   return g;
 }
 
 // Blender 里建的模型（tools/blender/*.py → vendor/room/<包名>.glb）。颜色、粗糙度、接触阴影都在文件里；
 // tint 按材质名换颜色。同一种材质全场共用一份，不多占显存。先返回空的组，模型到了再填进去
-const packMats = new Map();
+// 枝叶：贴 leaves.webp 的小叶片。背面也按朝外受光；wind 让叶子在风里轻轻晃（越高晃得越多）
+export const wind = { value: 0 };
+export function leafMat(m) {
+  m.map = photoTex('leaves.webp'); m.map.flipY = false; m.side = THREE.DoubleSide; m.alphaTest = 0.38; m.alphaToCoverage = true; m.transparent = false; m.roughness = 0.75;
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uWind = wind;
+    s.vertexShader = 'uniform float uWind;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  { float a = uWind + position.x * 0.9 + position.z * 1.3; transformed += vec3(sin(a * 1.1), sin(a * 1.7 + position.y) * 0.4, cos(a * 0.9)) * 0.012 * position.y * step(1.5, position.y); }');
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+  };
+  m.customProgramCacheKey = () => 'leaf'; return m;
+}
+// 倒影是在模型到之前就复制好的：模型到了以后补进每一份倒影里
+const late = new WeakMap();
+export function follow(src, copy) { if (late.has(src)) late.get(src).push(copy); }
+const arrive = (g) => { for (const c of late.get(g) || []) for (const o of g.children) { const k = o.clone(); k.castShadow = false; k.userData.shared = true; c.add(k); } late.delete(g); };
+const packMats = new Map(), meshesOf = (src, name) => { const l = []; src.getObjectByName(name).traverse((o) => { if (o.isMesh) l.push(o); }); return l; };
 export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint = {}, tap = true, shadow = true, onLoad } = {}) {
-  const g = new THREE.Group(); g.position.set(...pos); g.rotation.y = rotY; g.scale.setScalar(scale); g.userData.keep = true;
+  const g = new THREE.Group(); g.position.set(...pos); g.rotation.y = rotY; g.scale.setScalar(scale); g.userData.keep = true; late.set(g, []);
   loadGLB(pack).then((src) => {
-    const node = src.getObjectByName(name), list = node.isMesh ? [node] : node.children;
+    const list = meshesOf(src, name);
     for (const o of list) {
       const mn = o.material.name, col = tint[mn], key = pack + mn + (col || '');
-      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
+      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (mn.startsWith('leaf_')) leafMat(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
       if (SOFT[mn]?.[1] && !o.geometry.attributes.uv) boxUV(o);
       const m = new THREE.Mesh(o.geometry, packMats.get(key)); m.userData.shared = true; o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
       m.castShadow = shadow; m.receiveShadow = true; g.add(m);
     }
     let owned = !tap || g.userData.noTap; for (let p = g; p; p = p.parent) if (p.userData.tap || p.userData.noTap) owned = true;
     if (!owned) makeTappable(g, FLOOR);
-    onLoad?.(g);
-  }).catch(() => {});
+    arrive(g); onLoad?.(g);
+  }).catch((e) => { if (ONLINE) console.warn('模型没放上：', e); });
   return g;
 }
 
@@ -119,14 +134,21 @@ export function photoTex(file, repeat = [1, 1], { srgb = true } = {}) {
 
 // 成批摆放同一个物件（云、鸟、花、树）：fn(i, M, color) 填好每一件的矩阵和颜色。返回的组里 userData.each 可以每帧重摆
 export function scatter(pack, name, n, fn, { tint = {}, shadow = false, mat: tweak } = {}) {
-  const g = new THREE.Group(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), c = new THREE.Color(); g.userData.keep = true; g.userData.noTap = true;
+  const g = new THREE.Group(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), c = new THREE.Color(); g.userData.keep = true; g.userData.noTap = true; late.set(g, []);
   loadGLB(pack).then((src) => {
-    const node = src.getObjectByName(name), list = (node.isMesh ? [node] : node.children).map((o) => {
-      const m = o.material.clone(); m.vertexColors = true; if (tint[o.material.name]) m.color.set(tint[o.material.name]); tweak?.(m, o.material.name);
-      const im = new THREE.InstancedMesh(o.geometry, m, n); im.userData.shared = false; im.userData.keepGeo = true; im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.userData.keep = true; im.userData.base = o.matrixWorld.clone(); g.add(im); return im;
+    const list = meshesOf(src, name).map((o) => {
+      const m = o.material.clone(); m.vertexColors = true; if (tint[o.material.name]) m.color.set(tint[o.material.name]); if (o.material.name.startsWith('leaf_')) leafMat(m); tweak?.(m, o.material.name);
+      const im = new THREE.InstancedMesh(o.geometry, m, n); im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.userData.keep = true; im.userData.base = o.matrixWorld.clone(); g.add(im); return im;
     });
     g.userData.each = (f = fn, colors = false) => { for (let i = 0; i < n; i++) { M.identity(); c.set('#ffffff'); f(i, M, c); for (const im of list) { im.setMatrixAt(i, W.multiplyMatrices(M, im.userData.base)); if (colors) im.setColorAt(i, c); } } for (const im of list) { im.instanceMatrix.needsUpdate = true; if (colors) im.instanceColor.needsUpdate = true; } };
-    g.userData.each(fn, true);
-  }).catch(() => {});
+    g.userData.each(fn, true); arrive(g);
+  }).catch((e) => { if (ONLINE) console.warn('模型没放上：', e); });
+  return g;
+}
+
+// 一片树林：names 里几种轮着用，places = [x, y, z, 高, 粗细, 颜色]，高 1 的小树
+export function woods(names, places, { shadow = false, tint = {} } = {}) {
+  const g = new THREE.Group(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3(); g.userData.keep = true;
+  names.forEach((n, k) => { const mine = places.filter((_, i) => i % names.length === k); if (mine.length) g.add(scatter('flora', n, mine.length, (i, M, c) => { const [x, y, z, h, w = 1, col] = mine[i], a = Math.abs(Math.sin(x * 12.9 + z * 78.2)) * 43.7; M.compose(p.set(x, y, z), q.setFromAxisAngle(up, a * 6.28), s.set(h * w, h, h * w)); c.set(col || '#ffffff').multiplyScalar(0.84 + (a % 1) * 0.28); }, { shadow, tint })); });
   return g;
 }

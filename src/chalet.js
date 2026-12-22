@@ -3,7 +3,7 @@
 // 左边毛石砌的壁炉一直通到屋顶，右边是挂着照片的小阁楼，阁楼下面是书墙和钢琴。
 import * as THREE from 'three';
 import { FLOOR, C, PB, envUniforms, bulb, TEX, std, glow, box, roundBox, cyl, sphere, canvasTex, mergeStatic, picture } from './scenekit.js';
-import { photoTex, sculpt, asset, placeModel, ONLINE } from './models.js';
+import { photoTex, sculpt, asset, woods as makeWoods, placeModel, ONLINE } from './models.js';
 import { tween, ease, sfx, hop, makeTappable } from './interact.js';
 import { atmosphere, terrain, forest, pineGeo, ridged, fbm, noise, sstep, lerp, mixC, seeded, polar, drift, glows, flames, aurora, moonDisc, vcMat, mergeGeos, glowTex } from './world.js';
 import { bookshelf, lampShade, floorLamp, plant, train, logBasket, bookStack, floorLantern, blob, edge } from './furniture.js';
@@ -51,7 +51,7 @@ export function snowValley(g, u, small, { base = FLOOR - 1.2, near = 13, arc = 1
     pines.push([x, H(a, d, x, z) - 0.15, z, lerp(3.2, 5.6, r()), lerp(0.85, 1.15, r())]);
   }
   for (const [x, z, h] of [[-8.6, -15.5, 8.6], [-5.6, -19.5, 7.2], [8.4, -16.5, 9.4], [6.2, -21, 7.0], [11.5, -21, 8.2], [-12.5, -20, 9.2], [15.5, -17.5, 9.6], [-17, -17, 8.8], [19, -13, 8.6], [-20, -12.5, 9]]) { const d = Math.hypot(x, z); big.push([x, H(Math.atan2(x, -z), d, x, z) - 0.2, z, h, 1.05]); }
-  const woods = [forest([pineGeo(1, 1), pineGeo(2, 0.9), pineGeo(3, 1.05)], pines), forest([pineGeo(4, 1, true), pineGeo(5, 1, true)], big)]; for (const w of woods) { w.traverse((o) => { o.renderOrder = -9; }); g.add(w); }
+  const woods = [forest([pineGeo(1, 1), pineGeo(2, 0.9), pineGeo(3, 1.05)], pines), makeWoods(['snowfir'], big)]; for (const w of woods) { w.traverse((o) => { o.renderOrder = -9; }); g.add(w); }
   // 山谷里的小村子
   const lights = [], houses = [], snow = '#f1f6fc';
   for (let i = 0; i < 13; i++) {

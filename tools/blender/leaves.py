@@ -35,7 +35,7 @@ OV = [(0, 0.02), (0.15, 0.55), (0.35, 0.95), (0.55, 1), (0.78, 0.62), (1, 0.02)]
 LANCE = [(0, 0.05), (0.1, 0.7), (0.3, 1), (0.6, 0.72), (0.85, 0.3), (1, 0.01)]
 
 # 1 樱花：一簇簇五瓣花、花苞
-T = Tile(0); P = [mat(f'p{i}', c, 0.6) for i, c in enumerate(('#ffe3ec', '#ffd0df', '#fbb6cd', '#fff3f6'))]; hc = mat('heart', '#d8608a', 0.6); st = mat('sta', '#ffe9a0', 0.5)
+T = Tile(0); P = [mat(f'p{i}', c, 0.6) for i, c in enumerate(('#ffd3e0', '#ffbdd2', '#f79dbd', '#ffe6ee'))]; hc = mat('heart', '#d8608a', 0.6); st = mat('sta', '#ffe9a0', 0.5)
 PET = [(0, 0.12), (0.3, 0.7), (0.62, 1), (0.88, 0.8), (0.97, 0.35)]
 def blossom(c, sz, up):
     up = up.normalized(); a0 = R.random() * TAU; e = up.orthogonal().normalized(); f = up.cross(e); m = P[R.choice((0, 0, 1, 1, 2, 3))]
@@ -99,7 +99,7 @@ T = Tile(6); sn = mat('snow', '#f4f8ff', 0.8); bs = [[(0, 0, 0), (0.5, 0.02, 0),
 for b in bs:
     T.stem(b, lambda t: 0.009 * (1 - 0.7 * t), bark); Q = path(b, 60); L0 = (Q[59] - Q[0]).length; n = int(L0 * 300)
     for i in range(n): k = int(58 * (i + R.random()) / n); ax = (Q[k + 1] - Q[k]).normalized(); a = R.uniform(-1, 1) + (math.pi if i % 2 else 0); o = (ax.cross(UP) * math.cos(a) + UP * abs(math.sin(a)) * 0.7 + ax * R.uniform(0.5, 0.9)); T.leaf(Q[k], o, R.uniform(0.06, 0.09), 0.0042, G[min(2, int(R.random() * 2.6))], [(0, 0.8), (0.5, 1), (1, 0.05)], UP, 0, 0.1)
-    for i in range(int(L0 * 26)): k = R.randrange(8, 60); q = Q[k]; ball(R.uniform(0.014, 0.036), sn, q + T.o + UP * 0.035 + dirv(R.random() * TAU) * 0.018, (1.5, 0.6, 1.0), 10, (0, -math.atan2((Q[59] - Q[0]).z, (Q[59] - Q[0]).x), 0))
+    for i in range(int(L0 * 60)): k = R.randrange(8, 60); q = Q[k]; ball(R.uniform(0.009, 0.026), sn, q + T.o + UP * 0.035 + dirv(R.random() * TAU) * 0.018, (1.5, 0.6, 1.0), 10, (0, -math.atan2((Q[59] - Q[0]).z, (Q[59] - Q[0]).x), 0))
 T.done()
 
 # 8 棕榈叶：一根长叶轴，两边排满细长的小叶
@@ -110,8 +110,8 @@ for i in range(124):
     T.leaf(q, dirv(a, 0.12), max(0.02, L), 0.0125, R.choice(PG), LANCE, UP + dirv(R.random() * TAU) * 0.2, 0.4, 0.15)
 T.done()
 
-d = bpy.data.lights.new('sun', 'SUN'); d.energy = 2.3; d.angle = 1.0; o = bpy.data.objects.new('sun', d); s.collection.objects.link(o); o.rotation_euler = Vector((0.4, -1, 0.3)).to_track_quat('-Z', 'Y').to_euler()
-s.world.use_nodes = True; bg = s.world.node_tree.nodes['Background']; bg.inputs[1].default_value = 0.85; bg.inputs[0].default_value = (1, 1, 1, 1)
+d = bpy.data.lights.new('sun', 'SUN'); d.energy = 1.9; d.angle = 1.0; o = bpy.data.objects.new('sun', d); s.collection.objects.link(o); o.rotation_euler = Vector((0.4, -1, 0.3)).to_track_quat('-Z', 'Y').to_euler()
+s.world.use_nodes = True; bg = s.world.node_tree.nodes['Background']; bg.inputs[1].default_value = 0.55; bg.inputs[0].default_value = (1, 1, 1, 1)
 s.render.film_transparent = True; s.view_settings.view_transform = 'Standard'; s.cycles.samples = 40; s.render.resolution_x, s.render.resolution_y = 2048, 1024
 cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera = cam; cam.data.type = 'ORTHO'; cam.data.ortho_scale = 4
 x, y, z = Vector((1, 0, 0)), Vector((0, 0, -1)), UP; cam.matrix_world = Matrix.Translation((2, 5, 0.5)) @ Matrix((x, y, z)).transposed().to_4x4()
