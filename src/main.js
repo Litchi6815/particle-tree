@@ -55,7 +55,7 @@ function keepInside() {
 }
 const roomInv = new THREE.Matrix4();
 
-const fitDistance = () => { const a = innerWidth / innerHeight; return a < 0.8 ? 15 / Math.max(a, 0.42) * 0.78 : 15; };
+const fitDistance = () => { const a = innerWidth / innerHeight; return a < 0.8 ? 15 / Math.max(a, 0.42) * 0.78 : 15.9; };
 let camDist = fitDistance(), camZ = camDist;
 camera.position.set(0, 0.6, camDist);
 // 散开时可以拉近看照片：pan 是镜头对准的位置（缩放时让鼠标/手指下的照片保持不动）
@@ -1459,7 +1459,7 @@ function frame() {
   state.targetTilt = Math.max(state.targetTilt, tiltMin());
   camZ += (camDist * (1 - pz * portraitBg) - camZ) * Math.min(1, dt * 5);
   panCur.lerp(pan, Math.min(1, dt * 6));
-  const lift = (scenes.current?.userData.portraitLift ?? 0) * portraitBg;
+  const lift = (scenes.current?.userData.portraitLift ?? 0) * portraitBg + (camera.aspect >= 0.8 ? 0.22 * (1 - state.prog) : 0);   // 横屏：画面抬高一点，树顶的星星不压标题
   camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y + lift;
   keepInside();
   camera.lookAt(panCur.x, 0.2 + panCur.y + lift, 0);

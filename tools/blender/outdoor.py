@@ -208,7 +208,7 @@ def beach():
     P = spline([(0, 0.92, 1.27), (0, 0.55, 0.72), (0, 0.45, 0.2), (0, 0.78, -0.32), (0, 1.45, -0.82), (0, 2.03, -1.17)], 40); bm = bmesh.new(); g = [[bm.verts.new((x * 0.56, p.y - 0.07 * (1 - x * x) * math.sin(math.pi * i / 39), p.z)) for x in [k / 14 - 1 for k in range(29)]] for i, p in enumerate(P)]
     for A, B in zip(g, g[1:]):
         for k in range(28): bm.faces.new((A[k], A[k + 1], B[k + 1], B[k]))
-    o = mod(_obj(bm, mat('canvas', '#ffffff', 0.9)), 'SOLIDIFY', thickness=0.018); a, b = lin('#f6efdf'), lin('#2f8ea0'); tint(o, lambda c: b if math.floor((c.x + 0.56) / 1.12 * 7 + 1e-4) % 2 == 0 else a); q.append(o); pl = box(0.86, 0.34, 0.2, mat('cloth2', '#f0b860', 0.95), r=0.09, seg=4); q.append(move(pl, (0, 1.72, -0.86), (-0.6, 0, 0))); out.append(join(q, 'deckchair'))
+    o = mod(_obj(bm, mat('canvas', '#ffffff', 0.9)), 'SOLIDIFY', thickness=0.018); a, b = lin('#c9c0ac'), lin('#23707f'); tint(o, lambda c: b if math.floor((c.x + 0.56) / 1.12 * 7 + 1e-4) % 2 == 0 else a); q.append(o); pl = box(0.86, 0.34, 0.2, mat('cloth2', '#f0b860', 0.95), r=0.09, seg=4); q.append(move(pl, (0, 1.72, -0.86), (-0.6, 0, 0))); out.append(join(q, 'deckchair'))
     bm = bmesh.new(); N, M = 36, 14; g = []      # 冲浪板
     for i in range(N + 1):
         t = i / N; w = 0.44 * math.sin(math.pi * min(1, 0.03 + 0.96 * t)) ** 0.5 * (1 - 0.2 * (t - 0.42) ** 2 * 4) * (0.99 if t < 0.97 else 0.7); g.append([bm.verts.new((math.cos(a) * w, t * 3.4, math.sin(a) * 0.055 * (w / 0.44) ** 0.5 + 0.22 * (t - 0.4) ** 2 * (1 if t > 0.4 else 0.35))) for a in [k / M * TAU for k in range(M)]])
