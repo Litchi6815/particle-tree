@@ -116,3 +116,17 @@ export function photoTex(file, repeat = [1, 1], { srgb = true } = {}) {
   texCache.set(key, t);
   return t;
 }
+
+// 成批摆放同一个物件（云、鸟、花、树）：fn(i, M, color) 填好每一件的矩阵和颜色。返回的组里 userData.each 可以每帧重摆
+export function scatter(pack, name, n, fn, { tint = {}, shadow = false, mat: tweak } = {}) {
+  const g = new THREE.Group(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), c = new THREE.Color(); g.userData.keep = true; g.userData.noTap = true;
+  loadGLB(pack).then((src) => {
+    const node = src.getObjectByName(name), list = (node.isMesh ? [node] : node.children).map((o) => {
+      const m = o.material.clone(); m.vertexColors = true; if (tint[o.material.name]) m.color.set(tint[o.material.name]); tweak?.(m, o.material.name);
+      const im = new THREE.InstancedMesh(o.geometry, m, n); im.userData.shared = false; im.userData.keepGeo = true; im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.userData.keep = true; im.userData.base = o.matrixWorld.clone(); g.add(im); return im;
+    });
+    g.userData.each = (f = fn, colors = false) => { for (let i = 0; i < n; i++) { M.identity(); c.set('#ffffff'); f(i, M, c); for (const im of list) { im.setMatrixAt(i, W.multiplyMatrices(M, im.userData.base)); if (colors) im.setColorAt(i, c); } } for (const im of list) { im.instanceMatrix.needsUpdate = true; if (colors) im.instanceColor.needsUpdate = true; } };
+    g.userData.each(fn, true);
+  }).catch(() => {});
+  return g;
+}

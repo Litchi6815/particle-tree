@@ -328,7 +328,7 @@ export function buildChalet(u, small, portrait) {
   g.add(pb.build(envUniforms(u)));
 
   g.userData = {
-    portraitZoom: 0.25, portraitLift: 0.5, maxZoom: 1.08, tiltMin: -0.04, rotK: 1, rotMax: 0, viewLimit: 0.92, reflect: 0.16, bloom: 0.72, bright: true, realistic: true, train: tr, fog: atm.fog, trainY: FLOOR - 0.0, slots, indoor: true, fire: 1,
+    portraitZoom: 0.25, portraitLift: 0.5, maxZoom: 1.08, tiltMin: -0.04, rotK: 1, rotMax: 0, viewLimit: portrait ? 0.7 : 0.92, inside: (v) => Math.abs(v.x) < SX - 0.9 && v.y < roofY(v.x) - 1.0, reflect: 0.16, bloom: 0.72, bright: true, realistic: true, train: tr, fog: atm.fog, trainY: FLOOR - 0.0, slots, indoor: true, fire: 1,
     body: [[0.16, 0.34, 0.2], 1.0],
     daylight: (day, dusk, k) => { atm.update(day, dusk, k); moon.userData.set(Math.max(0, 1 - day * 1.5 - dusk)); for (const q in swK) cur[q] += (swK[q] - cur[q]) * 0.2; lampA.intensity *= cur.lampA * (1 - 0.65 * day); lampB.intensity *= cur.lampB * (1 - 0.55 * day); lampC.intensity *= 1 - 0.5 * day; treeL.intensity *= 1 - 0.4 * day; ember.emissiveIntensity = 1.1 * u.uFireFade.value * k; },
     lights: { fire: [fire, portrait ? 8.5 : 13], tree: [treeL, 17], lampA: [lampA, 9], lampB: [lampB, 5], lampC: [lampC, 6] },

@@ -39,8 +39,24 @@ $('stage').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
+const FOV = camera.fov, camAt = new THREE.Vector3(), camTurn = new THREE.Euler();
+// 屋里转动视角时，镜头不能穿过墙和斜屋顶：碰到就沿着视线往里靠，同时把视野放宽一点，树在画面里的大小不变
+function keepInside() {
+  const inside = scenes.current?.userData.inside, want = camZ; let k = 1;
+  if (inside) {
+    camTurn.set(state.tilt * 0.36, state.viewRot, 0);
+    const ok = (f) => inside(camAt.set(camera.position.x, camera.position.y, want * f).applyMatrix4(roomInv));
+    roomInv.makeRotationFromEuler(camTurn).invert();
+    if (!ok(1)) { let a = 0.45, b = 1; for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (ok(m)) a = m; else b = m; } k = a; }
+  }
+  const fov = Math.min(66, 2 * Math.atan(Math.tan(FOV * Math.PI / 360) / k) * 180 / Math.PI);
+  if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  camera.position.z = want * k;
+}
+const roomInv = new THREE.Matrix4();
+
 const fitDistance = () => { const a = innerWidth / innerHeight; return a < 0.8 ? 15 / Math.max(a, 0.42) * 0.78 : 15; };
-let camDist = fitDistance();
+let camDist = fitDistance(), camZ = camDist;
 camera.position.set(0, 0.6, camDist);
 // 散开时可以拉近看照片：pan 是镜头对准的位置（缩放时让鼠标/手指下的照片保持不动）
 const pan = new THREE.Vector2(), panCur = new THREE.Vector2();
@@ -1441,10 +1457,11 @@ function frame() {
   const portraitBg = pz && camera.aspect < 0.8 ? (1 - state.prog) * scenes.u.uFade.value : 0;
   camDist = Math.min(camDist, maxDist());                    // 换到小屋时，原来拉得太远的镜头收回屋里
   state.targetTilt = Math.max(state.targetTilt, tiltMin());
-  camera.position.z += (camDist * (1 - pz * portraitBg) - camera.position.z) * Math.min(1, dt * 5);
+  camZ += (camDist * (1 - pz * portraitBg) - camZ) * Math.min(1, dt * 5);
   panCur.lerp(pan, Math.min(1, dt * 6));
   const lift = (scenes.current?.userData.portraitLift ?? 0) * portraitBg;
   camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y + lift;
+  keepInside();
   camera.lookAt(panCur.x, 0.2 + panCur.y + lift, 0);
   if (DEBUG && window.__t.view) { const [p, q, f] = window.__t.view; camera.position.set(...p); camera.lookAt(...q); if (f && camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } }   // 调试：把镜头搬到某件东西跟前
   const tilt = state.tilt * 0.6;
