@@ -255,7 +255,7 @@ export function qingming(u, small, portrait) {
 
 // ========== 端午：青山绿水赛龙舟 ==========
 export function duanwu(u, small, portrait) {
-  const S = new Stage(u, small, portrait), atm = S.sky({ day: { top: '#2f78a8', mid: '#74b0c8', hor: '#c8dcd2', gnd: '#6a8a5a', hemiI: 0.85, sunI: 1.9 }, dusk: { hor: '#f0b080' }, night: { hor: '#2c5a6a', hemiI: 0.5 } }, { fog: 0.0085 }), W = FLOOR - 1.1, r = seeded(6), back = new THREE.Group(); back.userData.keep = true;
+  const S = new Stage(u, small, portrait), atm = S.sky({ day: { top: '#2f78a8', mid: '#74b0c8', hor: '#c8dcd2', gnd: '#6a8a5a', hemiI: 0.85, sunI: 1.9 }, dusk: { hor: '#f0b080' }, night: { hor: '#2c5a6a', hemiI: 0.5 } }, { fog: 0.0052 }), W = FLOOR - 1.1, r = seeded(6), back = new THREE.Group(); back.userData.keep = true;
   // 桂林那样的峰林：Blender 里雕的三种石峰，前后三层，山脚是人家、竹树和薄雾
   const land = (d, x, z) => W - 0.8 + sstep(38, 43, d) * 1.7 + sstep(46, 70, d) * 5 * fbm(x * 0.06, z * 0.06, 3);
   back.add(terrain({ r0: 37, r1: 118, a0: -1.75, a1: 1.75, na: small ? 120 : 170, nr: small ? 26 : 36, pow: 1.3, h: (a, d, x, z) => land(d, x, z), col: (y, s, a, d, n) => mixC('#4a7a44', '#8aae5c', n) }));
@@ -265,7 +265,7 @@ export function duanwu(u, small, portrait) {
   pk.forEach((l, k) => back.add(scatter('fest', 'peak' + 'ABC'[k], l.length, (i, M) => { const [x, y, z, s, ry] = l[i]; M.makeRotationY(ry).scale(new THREE.Vector3(s * 1.1, s, s * 1.1)).setPosition(x, y, z); })));
   { const l = []; for (let i = 0; i < (small ? 130 : 300); i++) { const p = polar((r() * 2 - 1) * 1.6, 41.5 + Math.pow(r(), 1.3) * 26), d = p.length(); l.push([p.x, land(d, p.x, p.z) - 0.2, p.z, 2.4 + r() * 2.6, 1.25, ['#5f8f48', '#7fae58', '#9cc068', '#4f8050'][i % 4]]); } back.add(woods(['broadtiny'], l)); }
   { const l = []; for (let i = 0; i < 15; i++) { const a = (i / 14 * 2 - 1) * 1.3 + (r() - 0.5) * 0.05, p = polar(a, 42.5 + (i % 3) * 2.4); l.push([p.x, W + 0.8, p.z, 5 + r() * 1.5, 3.4 + r() * 1.6, 4.4, -a + (r() - 0.5) * 0.4, r() > 0.5]); } const hs = whiteHouses(l, { wall: '#eceae0' }); back.add(hs.mesh, windows(atm, hs.lit, { kind: 1, k: 0.9 })); S.lan.push(...hs.lit.filter((_, i) => i % 3 === 0).map(([x, y, z]) => [x, y, z, '#ffa850', 3])); const pg = pagoda(atm, { R: 2.2, floors: 7, fh: 2.0 }), q = polar(S.p(-0.2, -0.27), 50); pg.position.set(q.x, W + 1.2, q.z); back.add(pg); }
-  haze(S, Array.from({ length: 22 }, (_, i) => [(i / 21 * 2 - 1) * 1.4, 56 + (i % 3) * 14, 2 + (i % 2) * 3, 26 + r() * 14]), '#cfe4dc', 0.09, 0.75);
+  haze(S, Array.from({ length: 22 }, (_, i) => [(i / 21 * 2 - 1) * 1.4, 56 + (i % 3) * 14, 2 + (i % 2) * 3, 26 + r() * 14]), '#cfe4dc', 0.06, 0.7);
   S.far(back); S.far(mirror(back, W)); S.far(water(u, atm, { y: W, r0: 0.1, tint: '#1f5a5c', opacity: 0.55, wave: 1.3 }));
   // 龙舟：Blender 里建的船身、龙头和人；桨手坐在舱里，跟着鼓点一起划，船后拖着水痕，水里有倒影
   const ROWS = [-2.9, -1.97, -1.03, -0.09, 0.85, 1.79], wakeMat = (ph) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uTime: u.uTime, uFade: u.uFade, uProg: u.uProg, uPh: ph, cH: { value: atm.cur.hor } },

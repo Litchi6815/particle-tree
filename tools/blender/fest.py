@@ -58,7 +58,7 @@ def stall():
     for x in (-1, 1):
         for z, h in ((-D / 2, H1), (D / 2, H0)): q.append(w(cyl(0.05, 0.06, h, wood(), 10, (x * W / 2, h / 2, z), bev=0.01)))
         q.append(w(tube([(x * W / 2, H0 - 0.45, D / 2), (x * W / 2, H0 - 0.1, D / 2 - 0.4)], 0.025, wood(), 6, 3)))
-    for y, z in ((H1 - 0.09, -D / 2), (H0, D / 2)): q.append(w(cyl(0.045, 0.045, W + 0.4, wood(), 8, (0, y, z), (0, 0, math.pi / 2))))
+    for y, z in ((H1 - 0.09, -D / 2), (H0 - 0.08, D / 2)): q.append(w(cyl(0.045, 0.045, W + 0.4, wood(), 8, (0, y, z), (0, 0, math.pi / 2))))
     n = 11; aw = (W + 0.5) / n; zf, zb = D / 2 + 0.42, -D / 2 - 0.18; sl = (H1 - H0) / D; ya = lambda z: H0 + 0.06 + (D / 2 - z) * sl
     for i in range(n):      # 布篷一条深一条浅，中间微微往下坠
         x0 = -(W + 0.5) / 2 + i * aw; bm = bmesh.new(); rows = []
