@@ -439,3 +439,9 @@ body:has(#stock:not([hidden])) #hint{opacity:0}
   *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}
   .spark{display:none}
 }
+
+/* 动漫版的天空有几处很亮：给顶上的字垫一点深色的影子 */
+#title h1{text-shadow:0 0 28px color-mix(in srgb,var(--accent) 45%,transparent),0 2px 3px rgba(30,26,70,.55),0 3px 16px rgba(30,26,70,.6)}
+#title p,#otd{text-shadow:0 1px 2px rgba(30,26,70,.75),0 1px 10px rgba(30,26,70,.75)}
+#title p{color:#fff6e4}
+#countdown{color:#fff1d6;opacity:1;filter:drop-shadow(0 1px 2px rgba(30,26,70,.7)) drop-shadow(0 0 7px rgba(30,26,70,.5))}

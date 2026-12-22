@@ -2,35 +2,24 @@
 // 场景跟着主题走：换到哪个节日，就换到那个节日最有代表性的场景。第一次用到时才搭，离开后释放掉。
 import * as THREE from 'three';
 import { C } from './scenekit.js';
-import { buildChalet } from './chalet.js';
 import * as P from './places.js';
 import { wiggle } from './interact.js';
+import { setLook, look } from './anime.js';
 
 // 主题 → [名字, 怎么搭]
 const PLACES = {
-  shengdan: ['雪山小屋', buildChalet], yuandan: ['江边天台', P.yuandan], chunjie: ['古镇雪夜', P.chunjie], yuanxiao: ['水乡灯会', P.yuanxiao],
+  shengdan: ['雪坡黄昏', P.shengdan], yuandan: ['江边天台', P.yuandan], chunjie: ['古镇雪夜', P.chunjie], yuanxiao: ['水乡灯会', P.yuanxiao],
   qingming: ['江南烟雨', P.qingming], duanwu: ['青山龙舟', P.duanwu], qixi: ['银河鹊桥', P.qixi], zhongqiu: ['湖心赏月', P.zhongqiu],
   guoqing: ['秋山长城', P.guoqing], chongyang: ['登高云海', P.chongyang], dongzhi: ['雪天农家', P.dongzhi],
   spring: ['樱花谷', P.spring], summer: ['海边夏夜', P.summer], autumn: ['金色林湖', P.autumn], winter: ['雪谷木屋', P.winter],
 };
 export const placeName = (id) => (PLACES[id] || PLACES.shengdan)[0];
 
-// 白天黑夜：跟着看的人本地的钟点走（网址加 ?hour=14 可以指定钟点，方便预览）
-// 返回 [白天程度 0~1, 黄昏/清晨程度 0~1]
-const HOUR = parseFloat(new URLSearchParams(location.search).get('hour'));
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export function dayPhase(h = isNaN(HOUR) ? new Date().getHours() + new Date().getMinutes() / 60 : HOUR) {
-  const day = smooth(6.6, 8.2, h) * (1 - smooth(16.4, 18.0, h));
-  const dusk = Math.max(Math.exp(-Math.pow((h - 17.2) / 0.75, 2)), 0.7 * Math.exp(-Math.pow((h - 7.2) / 0.6, 2)));
-  return [day, dusk];
-}
-
 export class SceneSet {
   constructor(uniforms, small) {
     this.small = small;
-    const [day, dusk] = dayPhase();
-    this.u = Object.assign({}, uniforms, { uFade: { value: 0 }, uFireFade: { value: 1 }, uFallCol: { value: C('#eaf4ff') }, uDay: { value: day }, uDusk: { value: dusk } });
-    this.target = { day, dusk, light: C('#ffe2b8') };
+    this.u = Object.assign({}, uniforms, { uFade: { value: 0 }, uFireFade: { value: 1 }, uFallCol: { value: C('#eaf4ff') }, uDay: { value: 0 }, uDusk: { value: 0 } });
+    this.target = { light: C('#ffe2b8') };
     this.group = new THREE.Group();
     this.id = null; this.current = null; this.photos = [];
     this.portrait = innerWidth / innerHeight < 0.8;
@@ -45,6 +34,7 @@ export class SceneSet {
   build() {
     if (this.current) this.dispose(this.current);
     const [, make] = PLACES[this.id] || PLACES.shengdan;
+    setLook(this.id); this.u.uDay.value = look().day; this.u.uDusk.value = look().dusk;
     this.current = make(this.u, this.small, this.portrait, this.id);
     this.group.add(this.current);
     this.fireOverride = null; this.trainOn = true;
@@ -84,10 +74,6 @@ export class SceneSet {
   update(dt, viewRot, tilt) {
     const u = this.u, tg = this.target, k = Math.min(1, dt * 1.5), g = this.current;
     this.t += dt;
-    if ((this.dayT = (this.dayT || 0) - dt) <= 0) {   // 每半分钟看一次钟，慢慢过渡
-      this.dayT = 30; [tg.day, tg.dusk] = dayPhase();
-    }
-    u.uDay.value += (tg.day - u.uDay.value) * k * 0.3; u.uDusk.value += (tg.dusk - u.uDusk.value) * k * 0.3;
     if (!g) return;
     const { lights = {}, fog, train, fire = 0 } = g.userData;
     u.uFireFade.value += ((this.fireOverride ?? fire) - u.uFireFade.value) * k;

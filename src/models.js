@@ -35,6 +35,7 @@ async function fetchModel(name) {
   const buf = MODEL.endsWith('.json') ? toGlb(await res.json()) : await res.arrayBuffer();
   return loader.parseAsync(buf, BASE);
 }
+export const wanted = (f) => count(tries(() => inLine(f)));   // 别处的下载也算进进度
 let leaves;      // 树叶贴图没到之前先不放树，不然叶子会是一块块方片
 const leafReady = () => leaves ||= count(tries(() => inLine(() => new THREE.ImageLoader().loadAsync(BASE + 'leaves.webp')))).catch((e) => { leaves = null; throw e; });
 
@@ -88,14 +89,17 @@ const glassy = (m) => { m.transparent = true; m.opacity = 0.32; m.depthWrite = f
 const FACE = { brickface: ['brick.jpg', 'brick_bump.jpg', 0.3], stoneface: ['stone.jpg', null, 0.28], citybrick: ['brick.jpg', 'brick_bump.jpg', 0.36] };
 const faced = (m) => { const [a, b, k] = FACE[m.name]; m.map = photoTex(a, [k, k]); if (b) { m.bumpMap = photoTex(b, [k, k], { srgb: false }); m.bumpScale = 2; }
   if (m.name === 'citybrick') { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = vColor.rgb * diffuse * (0.42 + 1.1 * dot(texture2D(map, vMapUv).rgb, vec3(0.3, 0.5, 0.2)));').replace('#include <color_fragment>', ''); }; m.customProgramCacheKey = () => 'citybrick'; } };
+// 树冠里露出来的细枝染上一点叶子的颜色，不会在花丛里显成一道道黑线
+const TWIG = { cherry: '#c890b4', willow: '#93ad4c', maple: '#a8522c', broad: '#6f8c40' };
+const twigs = (m, col) => { m.onBeforeCompile = (s) => { s.uniforms.uTwig = { value: new THREE.Color(col) }; s.vertexShader = 'varying float vWY;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWY = (modelMatrix * vec4(position, 1.0)).y;'); s.fragmentShader = 'uniform vec3 uTwig;\nvarying float vWY;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uTwig, smoothstep(-0.8, 1.6, vWY) * 0.85);'); }; m.customProgramCacheKey = () => 'twig'; };
 const packMats = new Map(), meshesOf = (src, name) => { const l = []; src.getObjectByName(name).traverse((o) => { if (o.isMesh) l.push(o); }); return l; };
 export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint = {}, tap = true, shadow = true, onLoad } = {}) {
   const g = new THREE.Group(); g.position.set(...pos); g.rotation.y = rotY; g.scale.setScalar(scale); g.name = pack + '/' + name; g.userData.keep = true; late.set(g, []);
   loadGLB(pack + '/' + name).then((src) => {
     const list = meshesOf(src, name);
     for (const o of list) {
-      const mn = o.material.name, col = tint[mn], key = pack + mn + (col || '');
-      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (mn.startsWith('leaf_')) leafMat(m); if (mn === 'glassy') glassy(m); if (mn === 'card') papery(m); if (name === 'snowman' && mn === 'snow') papery(m, 0.8); if (FACE[mn]) faced(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
+      const mn = o.material.name, col = tint[mn], twig = pack === 'flora' && mn === 'bark' && TWIG[name], key = pack + mn + (col || '') + (twig || '');
+      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (twig) twigs(m, twig); if (mn.startsWith('leaf_')) leafMat(m); if (mn === 'glassy') glassy(m); if (mn === 'card') papery(m); if (name === 'snowman' && mn === 'snow') papery(m, 0.8); if (FACE[mn]) faced(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
       if ((SOFT[mn]?.[1] || FACE[mn]) && !o.geometry.attributes.uv) boxUV(o);
       const m = new THREE.Mesh(o.geometry, packMats.get(key)); m.userData.shared = true; o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
       m.castShadow = shadow; m.receiveShadow = true; g.add(m);

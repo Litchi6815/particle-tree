@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { install as installAnime, gradePass, look, sunDir } from './anime.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Interact, sfx, useAudioContext } from './interact.js';
 import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival, festivalDate } from './themes.js';
 import { buildTreeData, scatterPoint, envelope, BASE, H as TREE_H, R as TREE_R } from './tree.js';
@@ -15,6 +15,7 @@ import { Greeting, setBuiltinText } from './greeting.js';
 import { Ceremony } from './ceremony.js';
 import { CALENDAR } from './calendar.js';
 import { treeCore } from './world.js';
+import { buildTopper } from './topper.js';
 import { SceneSet, placeName } from './scenes.js';
 import { stock } from './models.js';
 import { openStore, processFile, samplePhotos, PhotoLayer, Polaroids, treeMax, isVideoFile } from './photos.js';
@@ -28,6 +29,8 @@ const $ = (id) => document.getElementById(id);
 const isSmall = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const N = isSmall ? 14000 : 26000;
+
+installAnime();   // 要在任何材质编译之前
 
 // ---------- 渲染器 / 场景 ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -112,7 +115,7 @@ const particleVert = /* glsl */`
     float blink = 0.5 + 0.5 * sin(uTime * (1.5 + aSeed * 3.0) + aSeed * 80.0);
     gl_PointSize = aSize * uScale / -mv.z * (1.0 + 0.25 * e);
     vColor = aColor * mix(1.0, 0.3 + 0.9 * blink, aTwinkle);
-    vAlpha = 1.0 - 0.35 * e;
+    vAlpha = (1.0 - 0.35 * e) * (aFace > 0.5 ? smoothstep(0.02, 0.3, e) : 1.0);   // 树顶的图案聚拢时由实物装饰代替
     // 拆礼物时树从下到上一盏盏亮起：uReveal 从 0 走到 1（平时是 9，全亮）
     float th = (aTree.y + 3.6) / 7.2 * 0.92 + aSeed * 0.08, since = uReveal - th;
     float lit = smoothstep(0.0, 0.03, since);
@@ -159,6 +162,7 @@ treeBody.renderOrder = -1;
 tree.add(treeBody);
 const core = treeCore(envelope, TREE_H, BASE);
 tree.add(core);
+const topper = new THREE.Group(); topper.position.y = BASE + TREE_H + 0.5; tree.add(topper);   // 树顶的装饰，换主题时重做
 treePoints = new THREE.Points(treeGeo, treeMat);
 tree.add(treePoints);
 // 树在地板/冰面上的倒影：同一份粒子上下翻转，画得很淡（只在小屋里出现）
@@ -177,9 +181,7 @@ tree.add(reflection);
 const scenes = new SceneSet(uniforms, isSmall);
 scene.add(scenes.group);
 scene.fog = scenes.fog;
-// 环境反光 + 电影感色调，让木头、石头、金属有质感
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NoToneMapping;   // 颜色就是画出来的颜色，不再套电影感的色调
 polaroids.setLit(true);
 let lastSceneG = null;
 
@@ -207,6 +209,7 @@ composer.addPass(bloom);
     texel = clamp(texel, 0.0, 12.0); ${line}`);
   else console.warn('辉光的着色器变了，去掉无效像素的保险没有装上');
 }
+const grade = gradePass(); composer.addPass(grade);
 const photoPass = new RenderPass(photoScene, camera);
 photoPass.clear = false;
 photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
@@ -219,6 +222,9 @@ if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 // ---------- 主题 ----------
 const state = { scattered: false, prog: 0, rotY: 0, targetRotY: 0, viewRot: 0, targetViewRot: 0, tilt: 0, targetTilt: 0, spin: 0, lastInput: 0, theme: null, pending: null };
 
+const SNOWY = new Set(['shengdan', 'chunjie', 'dongzhi', 'winter']);
+const TREE_COL = { shengdan: '#3f9a86', yuandan: '#3a8c94', chunjie: '#3f8f74', yuanxiao: '#3f8f80', qingming: '#6fae84', duanwu: '#4aa86a', qixi: '#6a86c0', zhongqiu: '#3f8a88', guoqing: '#4f9e62', chongyang: '#6a9a62', dongzhi: '#4a9490', spring: '#7ab87c', summer: '#3f9c7c', autumn: '#7a9850', winter: '#3f94a0' };
+const BALLS = { yuandan: ['#f4c85a', '#e85a8a', '#6a8af4', '#f8ecd8'], chunjie: ['#e8303a', '#f4b63c', '#e8303a', '#ffd87a'], yuanxiao: ['#ff8a4a', '#f4c04a', '#e8404a', '#f8e4c0'], qingming: ['#f8d0dc', '#eaf4e0', '#b8e0b0', '#fff4d8'], duanwu: ['#e84a4a', '#f4c63c', '#4aa0e8', '#f4f4ec', '#8a5ad0'], qixi: ['#ff8ac8', '#ffd0ec', '#a8a0ff', '#ffe08a'], zhongqiu: ['#f4c85a', '#fff0c8', '#e8963c', '#8ab0e8'], guoqing: ['#e8303a', '#f8c83a', '#e8303a', '#ffe08a'], chongyang: ['#f4b63c', '#e8703a', '#c87ad0', '#ffe4a0'], spring: ['#ff9ac0', '#ffd0e0', '#fff4e8', '#ffb0a0', '#f8e08a'], summer: ['#ff7a5a', '#3ab0b8', '#ffd05a', '#fff0dc'], autumn: ['#e8702c', '#f0b83c', '#c8482a', '#f4dca0'], winter: ['#a8d0ff', '#f0f8ff', '#5a90e8', '#ffd88a'] };
 function applyTheme(t) {
   const d = buildTreeData(t, N), a = treeGeo.attributes;
   a.aTree.array.set(d.tree); a.aColor.array.set(d.color); a.aSize.array.set(d.size);
@@ -226,10 +232,13 @@ function applyTheme(t) {
   for (const k of ['aTree', 'aColor', 'aSize', 'aSeed', 'aTwinkle', 'aFace']) a[k].needsUpdate = true;
 
   scenes.setTheme(t);
-  if (core.children[0].material.map) core.children[0].material.color.set('#6c9474').lerp(new THREE.Color(t.leaf[0]), ({ spring: 0.2, qixi: 0.2 })[t.id] || 0.12);
-  core.material.color.set('#0f2c1c').lerp(new THREE.Color(t.leaf[0]).multiplyScalar(0.16), ({ spring: 0.75, qixi: 0.45 })[t.id] || 0.14);   // 真枝叶：以深松绿打底，带一点主题色
+  // 针叶：偏青的松绿打底，带一点主题色；下雪的场景枝头有积雪；彩球用主题的灯色
+  const [leafM, cap, balls] = core.children; leafM.material.color.set(TREE_COL[t.id] || '#3f9a86'); cap.visible = SNOWY.has(t.id);
+  { const cs = [...(BALLS[t.id] || ['#e8364a', '#f4b63c', '#4f7df0', '#f6e6d2', '#e8364a', '#f08a5a'])].map((c) => new THREE.Color(c)); for (let i = 0; i < balls.count; i++) balls.setColorAt(i, cs[i % cs.length]); balls.instanceColor.needsUpdate = true; }
+  core.material.color.copy(leafM.material.color).multiplyScalar(0.16);
   { const b = scenes.current.userData.body; if (b) { bodyUni.uBodyK.value.set(...b[0]); bodyUni.uBodyA.value = b[1]; } }
-  bloom.strength = t.calm ? 0.5 : 0.7;
+  topper.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); topper.clear(); topper.add(buildTopper(t));
+  bloom.strength = 0.22;
 
   document.documentElement.style.setProperty('--accent', t.topper?.kind === 'none' ? t.leaf[2] : (t.topper?.color || t.lights[0]));
   $('titleMain').textContent = t.title;
@@ -1416,6 +1425,7 @@ setInterval(() => {
 // ---------- 动画循环 ----------
 const timer = new THREE.Timer();
 let lastDay = new Date().getDate();
+const sunV = new THREE.Vector3(), sunE = new THREE.Euler();
 function frame() {
   const now0 = performance.now();
   timer.update();
@@ -1480,19 +1490,19 @@ function frame() {
   const tilt = state.tilt * 0.6;
   scenes.update(dt, state.viewRot, tilt, camera);
   {
-    // 白天环境光亮一点，但整体曝光收一收，不刺眼
-    const day = scenes.u.uDay.value, [e0, e1] = scenes.current?.userData.expo || [1.25, 0.95];
-    scene.environmentIntensity = 0.17 + 0.05 * day;
-    renderer.toneMappingExposure = e0 * 1.14 + (e1 - e0 * 1.14) * day;
+    // 太阳在屏幕上的位置：光束从那里散开
+    const v = sunDir(sunV).multiplyScalar(150).applyEuler(sunE.set(tilt, state.viewRot, 0)).add(camera.position); camera.updateMatrixWorld(); v.project(camera);
+    grade.uniforms.uS.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5); grade.uniforms.uAsp.value = camera.aspect; grade.uniforms.uK.value = (v.z < 1 ? look().rays : 0) * scenes.u.uFade.value * (1 - state.prog * 0.7);
   }
   {
     const r = (scenes.current?.userData.reflect || 0) * scenes.u.uFade.value * (1 - state.prog);
     reflUniforms.uRefl.value = r;
     reflection.visible = r > 0.01;
-    bloom.threshold = (scenes.current?.userData.bloom ?? 0.18) + 0.25 * scenes.u.uDay.value;   // 白天辉光只留给真正亮的灯
+    bloom.threshold = look().bloom;   // 辉光只留给真正亮的灯
     // 明亮的房间里，发光粒子叠加会把树冲成一片白：在下面垫一层普通混合的“树身”，让树的颜色和形状立得住
-    core.visible = state.prog < 0.35 && !polaroids.hold; core.material.opacity = core.children[0].material.opacity = Math.max(0, 1 - state.prog * 3); core.castShadow = core.children[0].castShadow = state.prog < 0.02;
-    treeBody.visible = !!scenes.current?.userData.bright && state.prog < 0.99;
+    core.visible = state.prog < 0.35 && !polaroids.hold; core.material.opacity = Math.max(0, 1 - state.prog * 3); core.castShadow = state.prog < 0.02; for (const c of core.children) { c.material.opacity = core.material.opacity; c.castShadow = core.castShadow; }
+    { const k = Math.max(0, 1 - state.prog * 3); topper.rotation.y = -state.rotY; topper.scale.setScalar(Math.max(0.001, k)); topper.visible = core.visible && k > 0.01; }
+    treeBody.visible = state.prog > 0.05 && state.prog < 0.99;
   }
   composer.render(); greeting.render(renderer);
   nextFrame();

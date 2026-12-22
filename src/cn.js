@@ -38,7 +38,9 @@ export function paperGlow(atm, kind, k = 0.85, frame) { const t = lattice(kind, 
 
 // 以下建筑和灯笼都是 Blender 里建好的（tools/blender/cn.py → vendor/room/cn.glb）
 // 窗纸透出屋里的灯光，天亮了就暗下去
-const lit = (atm, k = 0.85) => (m, n) => { if (n === 'paper') { m.emissiveIntensity = k; atm.lamp(m); } };
+const lit = (atm, k = 0.85) => (m, n) => { if (n === 'paper') { m.emissiveIntensity = k; atm.lamp(m); } if (/snow/.test(n)) ribs(m); };
+// 屋面的雪顺着瓦垄起伏，不是一整块白板
+const ribs = (m) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  { float w = 0.5 + 0.5 * cos(vAP.x * 11.0 + vnA(vAP * 1.3) * 1.2), f = 1.0 - smoothstep(0.3, 1.2, fwidth(vAP.x) * 11.0); diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.70, 0.74, 0.92), vec3(1.0), smoothstep(0.08, 0.42, w)), f); }'); }; m.customProgramCacheKey = () => 'ribs'; };
 const build = (atm, name, { k, tint, shadow = true } = {}) => scatter('cn', name, 1, () => {}, { mat: lit(atm, k), tint, shadow });
 
 // 厅堂：三间或五间，屋面压着雪。原点在台基正面中央地面，朝 +z
