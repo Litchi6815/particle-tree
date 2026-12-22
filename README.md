@@ -106,12 +106,14 @@
 
 - **第三方库都放在 `vendor/` 里**（Three.js），不依赖国外 CDN，国内也能打开。更新这些库的版本时运行 `node tools/vendor.mjs`。
 - 纯前端。`index.html` 是由 `src/` 合成的单文件，改代码请改 `src/` 里的文件，然后运行 `npm install`（只要第一次）和 `node tools/build.mjs` 重新生成。生成时用 esbuild 把页面脚本和用到的 Three.js 打包压缩进 `index.html`：打开网页只下载这一个文件（压缩传输约 0.47 MB），双击打开也不用联网。没装 esbuild 时会退回不压缩的老办法（Three.js 另外从 `vendor/` 或 jsDelivr 加载，大约多 0.3 MB）。
-- 加载速度：服务器上的 Caddy 会压缩网页和脚本（gzip/zstd）；静态文件带 ETag，再次打开时没变的文件只回 304 不重新下载。圣诞木屋的家具模型和贴图（约 2 MB）在树出来以后才在后台加载，不影响进入。用到 [Three.js 0.187.0](https://threejs.org/)（MIT），许可证见 `vendor/three/LICENSE`。
+- 加载速度：服务器上的 Caddy 会压缩网页和脚本（gzip/zstd）；静态文件带 ETag，再次打开时没变的文件只回 304 不重新下载。模型一件一个文件，每个场景只下载自己用到的（大多约 1 MB，圣诞木屋约 3 MB），在树出来以后才在后台加载，不影响进入。用到 [Three.js 0.187.0](https://threejs.org/)（MIT），许可证见 `vendor/three/LICENSE`。
 - `src/main.js`：场景、辉光、交互、动画循环、主题切换（先散开、换颜色和形状、再聚合）。
 - `src/themes.js`：所有季节和节日的配置，以及“今天该显示哪个主题”的规则。想加节日，在这里加一份配置即可。
 - `src/style.css`：界面样式；`src/ceremony.css`：拆礼物仪式的样式；`src/journal.js`：界面动效。
 - `src/fonts.css`、`src/fonts/`：精简后的字体文件。
 - `src/world.js`：天空（白天、傍晚、夜里）、远山、水面倒影、树林、雪和花瓣、极光、月亮、烟花，场景共用。
+- `src/scenes.js`：每个主题对应哪个场景；`src/chalet.js` 是圣诞木屋，`src/places.js` 是其余 14 处，`src/cn.js` 是古建筑。
+- `src/models.js`：加载 Blender 模型，单件、成批、成片树林三种摆法。
 - `src/frames.js`：相框列表和随机搭配规则（3D 相框画在 `photos.js` 的着色器里，大图相框在 `style.css`）。
 - `src/memories.js`：心情列表、拍摄日期读取（EXIF）、那年今天和回忆册的分组。
 - `src/calendar.js`：由 `tools/gen-calendar.mjs` 用 [lunar-javascript](https://github.com/6tail/lunar-javascript)（MIT）生成的农历节日和节气表，已和国务院 2027 年放假通知核对。
@@ -133,8 +135,11 @@ MIT，见 [LICENSE](LICENSE)。
 
 ```
 pip install bpy shapely
-python3 tools/blender/chalet.py /tmp/chalet.glb && npx @gltf-transform/cli meshopt /tmp/chalet.glb vendor/room/chalet.glb
-python3 tools/blender/cozy.py /tmp/cozy.glb && npx @gltf-transform/cli meshopt /tmp/cozy.glb vendor/room/cozy.glb
+npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer
+# 每个脚本一包模型：chalet cozy home（圣诞木屋）、city（元旦）、cn（古建筑、灯笼）、duanwu（端午）、qixi（七夕）、
+# flora（树木）、treats（桌子、点心、花灯、花）、outdoor（农舍、小屋、长城、灯塔、沙滩、草地）
+python3 tools/blender/treats.py /tmp/treats.glb && node tools/pack.mjs /tmp/treats.glb   # 拆成一件一个文件，存进 vendor/room/treats/
+python3 tools/blender/leaves.py /tmp/leaves.png  # 树叶贴图，压缩后存成 vendor/room/leaves.webp
 python3 tools/blender/fir.py /tmp/fir.png        # 冷杉枝贴图，缩小后存成 vendor/room/fir.webp
 python3 tools/blender/buttons.py /tmp/buttons    # 操作栏图片，缩小后存进 vendor/ui/bar/
 ```
