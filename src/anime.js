@@ -13,7 +13,7 @@ const COARSE = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coars
 // lit 亮面，up / dn 朝上、朝下的影子；hor / mid 地平线和半空的颜色（水面、雾用）；day / dusk 决定灯亮多少
 const base = { day: 0, dusk: 0, off: [6, 3], fogK: 1, rays: 0.2, lamp: 1, edge: '#ff8f8a', bloom: 1.03 };
 export const LOOK = Object.fromEntries(Object.entries({
-  shengdan: { ring: true, at: [-13, 1.5], dir: [-0.78, 0.42, -0.46], lit: '#ffe0cc', up: '#7f8ce8', dn: '#8078c4', hor: '#f2a6b4', mid: '#8d74cc', fog: '#dc9ecb', rays: 0.3, dusk: 1 },
+  shengdan: { ring: true, at: [-13, 1.5], dir: [-0.78, 0.42, -0.46], lit: '#fff0e8', up: '#7f8ce8', dn: '#8078c4', hor: '#f2a6b4', mid: '#8d74cc', fog: '#dc9ecb', rays: 0.3, dusk: 1 },
   yuandan: { at: [12, 5], off: [4, 4], dir: [0.32, 0.5, -0.62], lit: '#ffe0b4', up: '#a89cd4', dn: '#a4809c', hor: '#ffd0a0', mid: '#ef92a0', fog: '#ffc8a4', day: 0.4, dusk: 0.6, rays: 0.34, edge: '#ff9a70' },
   chunjie: { at: [6, -3], off: [4, 6], dir: [-0.5, 0.62, 0.42], lit: '#dfe4ff', up: '#6a7cd8', dn: '#5a4c90', hor: '#6a68a8', mid: '#2b4694', fog: '#4e5ca4', rays: 0, edge: '#c890d8' },
   yuanxiao: { at: [-24, 21], off: [0, -10], dir: [-0.4, 0.66, -0.2], lit: '#c8e4e4', up: '#4a8494', dn: '#3a5470', hor: '#2f6a78', mid: '#133a56', fog: '#245a70', rays: 0.05, edge: '#ffb070' },
@@ -38,7 +38,7 @@ const LIGHTING = /* glsl */`
   #if NUM_HEMI_LIGHTS > 1
     // 能整圈转的场景：挡在镜头和树之间的东西淡出，不会一头撞进屋里（场景里多放一盏半球光就是打开这个开关）
     #ifndef NOFADE
-    { float nz = length(cameraPosition) - 6.6, nd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (smoothstep(nz - 1.6, nz, vViewPosition.z) < nd * 0.98 + 0.01) discard; }
+    { float nz = length(cameraPosition) - 6.6, nd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (smoothstep(nz - 0.9, nz, vViewPosition.z) < nd * 0.98 + 0.01) discard; }
     #endif
   #endif
   vec3 aAl = pow(max(diffuseColor.rgb, 0.0), vec3(0.4545)), aN = nonPerturbedNormal, aV = normalize(vViewPosition), aSunDir = vec3(0.0, 1.0, 0.0), aLit = vec3(1.0);
@@ -72,7 +72,7 @@ const LIGHTING = /* glsl */`
     { float sA = smoothstep(-0.05, 0.62, aL + aBr * 0.10), sS = smoothstep(0.02, 0.30, aL); vec3 sm = mix(aSh, vec3(0.93, 0.70, 0.80), sS), sl = mix(sm, aLit * vec3(1.0, 0.985, 0.965), sA); aCol = aAl * (sl + vec3(0.05, 0.045, 0.02) * smoothstep(0.62, 0.95, aL)); aA = 0.0; }
   #endif
   aCol += AEDGE * aAl * (aA * (1.0 - aA) * 4.0) * 0.28;
-  float aFr = 1.0 - max(dot(aN, aV), 0.0);
+  float aFr = (1.0 - max(dot(aN, aV), 0.0)) * (1.0 - 0.6 * smoothstep(24.0, 40.0, vViewPosition.z));   // 远处不勾边光，细边会闪
   aCol += smoothstep(0.55, 0.78, aFr) * smoothstep(0.0, 0.5, dot(aN, aSunDir)) * aLit * (0.10 + 0.34 * aAl);
   float aGloss = 1.0 - smoothstep(0.15, 0.55, roughnessFactor);
   aCol += aLit * smoothstep(0.955, 0.98, dot(aN, normalize(normalize(vec3(-0.5, 0.75, 0.6)) + aV))) * aGloss * 0.75;

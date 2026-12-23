@@ -43,7 +43,7 @@ function weld(list, geos, soft, shade) {
   });
   const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(P, 3)); out.setAttribute('normal', new THREE.BufferAttribute(N, 3)); out.setAttribute('color', new THREE.BufferAttribute(K, 3)); out.setIndex(new THREE.BufferAttribute(I, 1)); return out;
 }
-export const grow = (T, low) => load(low ? 1 : 0).then(({ f, p }) => ({ leaf: weld(T.fr, f, 0.62, true), cap: weld(T.pf, p, 0.18, false) }));
+export const grow = (T, low) => load(+low).then(({ f, p }) => ({ leaf: weld(T.fr, f, 0.62, true), cap: weld(T.pf, p, 0.18, false) }));
 
 // 叶子：根部深、偏蓝，叶尖亮、偏黄；叶片反面也按朝外受光
 export function needleMat(m) {
@@ -55,17 +55,17 @@ export const snowMat = (m = new THREE.MeshStandardMaterial()) => { m.map = null;
 
 // 松林：places = [x, y, z, 高]；low 用粗一点的枝叶（中远处）
 const stand = {};
-export function firs(places, { low = false, col = '#2f8a80', dense = 1 } = {}) {
+export function firs(places, { low = false, cull = false, col = '#2f8a80', dense = 1 } = {}) {
   const out = new THREE.Group(), M = new THREE.Matrix4(), c = new THREE.Color(); out.userData.keep = out.userData.noTap = true;
-  const kinds = low ? 2 : 3, lm = needleMat(new THREE.MeshStandardMaterial({ color: col, roughness: 1 })), cm = snowMat(), tm = new THREE.MeshStandardMaterial({ color: '#6a4038', roughness: 0.9 }), dm = new THREE.MeshStandardMaterial({ color: '#143c48', roughness: 1 });
+  const kinds = low ? 2 : 3, lm = needleMat(new THREE.MeshStandardMaterial({ color: col, roughness: 1 })), cm = snowMat(), tm = new THREE.MeshStandardMaterial({ color: '#6a4038', roughness: 0.9 }), dm = new THREE.MeshStandardMaterial({ color: '#1c5560', roughness: 1 });
   for (let v = 0; v < kinds; v++) {
     const l = places.filter((_, i) => i % kinds === v); if (!l.length) continue; const key = [v, low, dense].join();
-    const T = stand[key] ||= grow(layout({ top: 1, bottom: 0.10, tiers: low ? 6 : 8 + v % 2, R: 0.30 - 0.025 * v, k: 0.12, snow: 0.62, seed: 5 + v * 7, dense: low ? 0.72 : dense * 0.8 }), true);
+    const T = stand[key] ||= grow(layout({ top: 1, bottom: 0.10, tiers: low ? 6 : 8 + v % 2, R: 0.30 - 0.025 * v, k: 0.12, snow: low ? 0.5 : 0.62, seed: 5 + v * 7, dense: low ? 0.84 : dense * 0.95 }), true);
     T.then(({ leaf, cap }) => {
-      const core = new THREE.ConeGeometry(0.19, 0.78, 9).translate(0, 0.53, 0), trunk = new THREE.CylinderGeometry(0.022, 0.036, 0.3, 8).translate(0, 0.06, 0);
+      const core = new THREE.ConeGeometry(0.115, 0.58, 10).translate(0, 0.45, 0), trunk = new THREE.CylinderGeometry(0.022, 0.036, 0.3, 8).translate(0, 0.06, 0);
       for (const [g, m] of [[leaf, lm], [cap, cm], [core, dm], [trunk, tm]]) {
         const im = new THREE.InstancedMesh(g, m, l.length); l.forEach(([x, y, z, h, w = 1], i) => { im.setMatrixAt(i, M.makeRotationY(i * 2.1 + v).scale(V(h * w, h, h * w)).setPosition(x, y, z)); if (m === lm) im.setColorAt(i, c.setScalar(0.86 + (i * 0.618 % 1) * 0.28)); });
-        im.castShadow = !low; im.receiveShadow = true; im.frustumCulled = false; im.userData.keep = true; im.userData.shared = g === leaf || g === cap; im.userData.noShadow = low; out.add(im);
+        im.castShadow = !low; im.receiveShadow = true; im.frustumCulled = cull; im.userData.keep = true; im.userData.shared = g === leaf || g === cap; im.userData.noShadow = low; out.add(im);
       }
     }).catch(() => {});
   }

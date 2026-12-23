@@ -1,6 +1,6 @@
 // 照片：存储（浏览器本地 IndexedDB，以后可换成服务器）、压缩、挂到树上、点开查看。
 import * as THREE from 'three';
-import { envelope, BASE, H } from './tree.js';
+import { envelope, rim, BASE, H } from './tree.js';
 import { exifDate, MOODS } from './memories.js';
 import { frameOf, frameIndex } from './frames.js';
 
@@ -443,10 +443,12 @@ const dotVert = /* glsl */`
 
     float es = e * show;
     float cellPx = uSize * ${INNER.toFixed(3)} / uGrid * uFocal / -mv.z;
-    float dotPx = 0.07 * uOrb / 0.17 * uFocal / -mv.z;
+    float dotPx = 0.056 * uOrb / 0.17 * uFocal / -mv.z;
     gl_PointSize = mix(dotPx, cellPx * 1.15, es);
 
     vColor = texture2D(uAtlas, (aCell + aGrid) / uCells).rgb;
+    // 整颗球用这张照片的平均色，只留一点点深浅，看着是一颗干净的玻璃球，不是一团碎点
+    vec3 own = vColor, avg = vec3(0.0); for (int i = 0; i < 9; i++) avg += texture2D(uAtlas, (aCell + vec2(0.18 + 0.32 * float(i - i / 3 * 3), 0.18 + 0.32 * float(i / 3))) / uCells).rgb; vColor = mix(avg / 9.0, own, 0.10);
     // 在树上像一颗彩色玻璃球：颜色加浓、压住亮度，浅色照片也不会亮成一团白
     float lum = dot(vColor, vec3(0.3, 0.59, 0.11));
     vec3 glass = max(mix(vec3(lum), vColor, 1.7), 0.0) + vec3(0.07, 0.045, 0.02);
@@ -457,9 +459,10 @@ const dotVert = /* glsl */`
     glass *= uGlow * max(0.36, 0.62 * mg / (0.35 + mg)) / mg;
     vec3 bn = normalize(mat3(modelViewMatrix) * j + vec3(0.0, 0.0, 1e-4));         // 玻璃球的明暗：左上受光、边缘透亮、一点高光
     float hl = max(dot(bn, normalize(vec3(-0.45, 0.62, 0.64))), 0.0);
-    glass = glass * (0.5 + 0.75 * hl + 0.35 * (1.0 - abs(bn.z)) * (1.0 - abs(bn.z))) + vec3(1.0, 0.93, 0.8) * pow(hl, 26.0) * 0.75;
-    vColor = mix(glass, vColor, es);
+    glass = glass * (0.62 + 0.62 * smoothstep(0.25, 0.75, hl) + 0.45 * (1.0 - abs(bn.z)) * (1.0 - abs(bn.z))) + vec3(1.0, 0.95, 0.85) * smoothstep(0.955, 0.985, hl) * 0.75;
+    vColor = mix(glass, own, es);
     vA = (1.0 - smoothstep(0.9, 1.0, es)) * mix(0.85, 1.0, es) * mix(0.75, 1.0, show + (1.0 - e));
+    if (bn.z < 0.05) vA *= smoothstep(0.0, 0.25, e);      // 聚在树上时只画朝着镜头的半球，球面才干净
     vSquare = es;
   }
 `;
@@ -472,7 +475,7 @@ const dotFrag = /* glsl */`
     float rd = length(q), sq = max(q.x, q.y);
     float d = mix(rd, sq, vSquare * vSquare);
     if (d > 0.5 || vA <= 0.0) discard;
-    gl_FragColor = vec4(vColor, vA * mix(smoothstep(0.5, 0.15, d), 1.0, vSquare));
+    gl_FragColor = vec4(vColor, vA * mix(smoothstep(0.5, 0.36, d), 1.0, vSquare));
   }
 `;
 
@@ -533,7 +536,7 @@ export class PhotoLayer {
     this.u.uGlow.value = n > 40 ? 0.85 : n > 20 ? 1.05 : 1.25;   // 光球多时每颗暗一点，整体不刺眼
     const tree = new Float32Array(n * 3), cell = new Float32Array(n * 2), seed = new Float32Array(n);
     for (let i = 0; i < n; i++) {
-      const t = 0.08 + 0.76 * (i + 0.5) / n, a = i * 2.39996, r = envelope(t) * 0.98;
+      const t = 0.08 + 0.76 * (i + 0.5) / n, a = i * 2.39996, r = rim(t) + this.u.uOrb.value * 0.5;
       tree.set([Math.cos(a) * r, BASE + t * H, Math.sin(a) * r], i * 3);
       cell.set([i % this.cells, this.cells - 1 - Math.floor(i / this.cells)], i * 2);
       seed[i] = t * 0.6 + rand() * 0.4;
@@ -711,7 +714,7 @@ export class Polaroids {
       card.add(line);
       g.add(card);
       // 挂在树的外沿：从下到上螺旋分布，避开最顶上和最底下
-      const t = 0.22 + 0.5 * (j + 0.5) / k, a = j * 2.39996 * 1.7 + 0.6, r = envelope(t) * 0.97 + 0.12;
+      const t = 0.22 + 0.5 * (j + 0.5) / k, a = j * 2.39996 * 1.7 + 0.6, r = rim(t) + 0.10;
       g.position.set(Math.cos(a) * r, BASE + t * H + 0.1, Math.sin(a) * r);
       g.rotation.y = Math.PI / 2 - a;
       card.rotation.x = 0.12;                                   // 稍微往外倾，像挂在枝头

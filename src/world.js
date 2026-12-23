@@ -190,12 +190,12 @@ export function crown(x, y, z, s, seed = 1, d = 2) {
   for (let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getY(i), c = p.getZ(i), k = 0.72 + 0.55 * noise(a * 2.6 + seed * 3.1 + 9, b * 2.6 + c * 3.4 + seed); p.setXYZ(i, x + a * s * k, y + b * s * k * 0.92, z + c * s * k); }
   g.computeVertexNormals(); const n = g.attributes.normal, v = new THREE.Vector3(), o = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.set(p.getX(i) - x, p.getY(i) - y, p.getZ(i) - z).normalize().multiplyScalar(1.6).add(o.fromBufferAttribute(n, i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); } return g;
 }
-export function forest(geos, places, mat = vcMat()) {
+export function forest(geos, places, mat = vcMat(), cull = false) {
   const out = new THREE.Group(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), r = seeded(places.length);
   geos.forEach((g, k) => {
     const mine = places.filter((_, i) => i % geos.length === k), im = new THREE.InstancedMesh(g, mat, mine.length), col = new THREE.Color();
     mine.forEach(([x, y, z, h, w = 1], i) => { m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, r() * 6.28), new THREE.Vector3(h * w, h, h * w)); im.setMatrixAt(i, m); im.setColorAt(i, col.setScalar(0.82 + r() * 0.3)); });
-    im.frustumCulled = false; im.userData.keep = true; out.add(im);
+    im.frustumCulled = cull; im.userData.keep = true; out.add(im);
   });
   out.userData.keep = true; return out;
 }
@@ -312,12 +312,12 @@ export function firBranch(rough = 0.8) {
 // 圣诞树：枝叶和积雪是 Blender 里做的（boughs.js 拼起来）；模型没到、离线打开时先用画的针叶
 const small = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600);
 export function treeCore(envelope, H, BASE) {
-  void envelope; const T = conifer({ top: BASE + H * 1.0, bottom: BASE + 0.35, tiers: 9, reach: (t) => 3.1 * Math.pow(t, 0.95) * 0.98, snow: 0.85 }), F = layout({ top: BASE + H * 1.005, bottom: BASE + 0.30, tiers: 9, R: 3.15, snow: 0.52, seed: 11 });
-  const cones = [[new THREE.ConeGeometry(2.05, H * 0.86, 20).translate(0, BASE + H * 0.52, 0), '#ffffff'], [new THREE.CylinderGeometry(0.22, 0.34, 1.6, 12).translate(0, BASE + 0.45, 0), '#ffffff']];
+  void envelope; const T = conifer({ top: BASE + H * 1.0, bottom: BASE + 0.35, tiers: 9, reach: (t) => 3.1 * Math.pow(t, 0.95) * 0.98, snow: 0.85 }), F = layout({ top: BASE + H * 1.005, bottom: BASE + 0.30, tiers: 9, R: 3.15, snow: small ? 0.42 : 0.52, seed: 11 });
+  const cones = [[new THREE.ConeGeometry(1.62, H * 0.78, 28).translate(0, BASE + H * 0.46, 0), '#ffffff'], [new THREE.CylinderGeometry(0.035, 0.42, H * 0.62, 12).translate(0, BASE + H * 0.67, 0), '#ffffff'], [new THREE.CylinderGeometry(0.22, 0.34, 1.6, 12).translate(0, BASE + 0.45, 0), '#ffffff']];
   const m = new THREE.Mesh(mergeGeos(cones), new THREE.MeshStandardMaterial({ color: '#10281a', roughness: 1, transparent: true })); m.castShadow = true; m.renderOrder = -1.5;
   const mat = () => bothSides(new THREE.MeshStandardMaterial({ map: needleTex(), vertexColors: true, roughness: 1, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true, transparent: true }));
   const leaf = new THREE.Mesh(T.leaf, mat()), cap = new THREE.Mesh(T.cap, mat()); cap.material.color.set('#f8f6ff'); leaf.receiveShadow = cap.receiveShadow = true; leaf.renderOrder = -1.4; cap.renderOrder = -1.3;
-  grow(F, small).then((g) => { leaf.geometry.dispose(); cap.geometry.dispose(); leaf.geometry = g.leaf; cap.geometry = g.cap; needleMat(leaf.material); snowMat(cap.material); }).catch(() => {});
+  grow(F, 0).then((g) => { leaf.geometry.dispose(); cap.geometry.dispose(); leaf.geometry = g.leaf; cap.geometry = g.cap; needleMat(leaf.material); snowMat(cap.material); }).catch(() => {});
   // 彩球：挂在枝条尖上，一个金帽一个小环。颜色由主题定（main.js 的 applyTheme）
   const N = 96, balls = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshStandardMaterial({ roughness: 0.12, transparent: true }), N), hook = mergeGeos([[new THREE.CylinderGeometry(0.26, 0.30, 0.26, 12).translate(0, 1.06, 0), '#ffffff'], [new THREE.TorusGeometry(0.15, 0.045, 6, 14).translate(0, 1.32, 0), '#ffffff']]);
   const caps = new THREE.InstancedMesh(hook, new THREE.MeshStandardMaterial({ color: '#f2bc50', roughness: 0.2, transparent: true }), N), M4 = new THREE.Matrix4(), pool = F.tips.filter((t) => t[2] > 0); let last = [];

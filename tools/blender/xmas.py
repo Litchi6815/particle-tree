@@ -75,7 +75,7 @@ def puff(name, seed, low=False):
     R = random.Random(seed); q = [ball(1, snow(), (0.50, 0.045, 0), (0.36, 0.105, 0.21), 18)]
     for i in range(7): a = i / 7 * TAU + R.uniform(-0.3, 0.3); q.append(ball(1, snow(), (0.50 + math.cos(a) * 0.30, 0.0 - 0.03 * R.random() - 0.10 * max(0, math.cos(a)) , math.sin(a) * 0.17), (R.uniform(0.10, 0.16), 0.075, R.uniform(0.085, 0.13)), 12))
     q.append(ball(1, snow(), (0.44, 0.10, R.uniform(-0.04, 0.04)), (0.2, 0.08, 0.13), 12))
-    return snowy(fuse(q, 0.026, name, 0.05 if low else 0.075, 3), -0.08, 0.16)
+    return snowy(fuse(q, 0.026, name, 0.020 if low else 0.075, 3), -0.08, 0.16)
 
 
 def named(o, n): o.name = o.data.name = n; return o
@@ -331,12 +331,14 @@ def boulder(name, seed):
 
 def boot():
     """雪地上的一个脚印：中间压下去，边上翻起一圈。原点在雪面"""
-    n = 22; bm = bmesh.new(); shape = lambda a: (0.105 * (1 + 0.10 * math.cos(a)) * math.sin(a), 0.19 * -math.cos(a)); rows = []
-    for k, y in ((0.0, -0.030), (0.72, -0.030), (0.95, 0.004), (1.18, 0.024), (1.5, 0.010), (1.85, -0.03)):
-        rows.append([bm.verts.new((0, y, 0))] if k == 0 else [bm.verts.new((shape(i / n * TAU)[0] * k * (1 + 0.09 * noise.noise(V((i * 1.3, k, 0))) * (k > 1)), y, shape(i / n * TAU)[1] * k)) for i in range(n)])
+    n = 26; bm = bmesh.new(); rows = []
+    def shape(a):      # 鞋底：前掌宽、足弓收、后跟圆
+        t = -math.cos(a); w = 0.088 * (1 + 0.16 * t) * (1 - 0.26 * math.exp(-((t + 0.22) / 0.26) ** 2)); return (w * math.sin(a), 0.205 * t)
+    for k, y in ((0.0, -0.028), (0.80, -0.028), (0.98, -0.014), (1.12, -0.006), (1.32, -0.012), (1.55, -0.04)):
+        rows.append([bm.verts.new((0, y, 0))] if k == 0 else [bm.verts.new((shape(i / n * TAU)[0] * (k if k < 1 else 1 + (k - 1) * 1.7), y, shape(i / n * TAU)[1] * k)) for i in range(n)])
     for A, B in zip(rows, rows[1:]):
         for i in range(n): j = (i + 1) % n; bm.faces.new((A[0], B[j], B[i]) if len(A) == 1 else (A[i], A[j], B[j], B[i]))
-    o = _obj(bm, snow()); return named(tint(o, lambda c: mix(lin('#8d97e0'), lin('#ffffff'), sst(-0.03, 0.012, c.y))), 'boot')
+    o = _obj(bm, snow()); return named(tint(o, lambda c: mix(lin('#a9b2ee'), lin('#fbfaff'), max(sst(-0.027, -0.010, c.y), 1.0 if abs(c.x) > 0.14 else 0))), 'boot')
 
 
 # ---------- 山谷里的小镇：远处看的，面数少但每面都有 ----------

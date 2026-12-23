@@ -8,9 +8,9 @@ const puffy = (shape, d = 0.1, b = 0.07) => { const g = new THREE.ExtrudeGeometr
 const mat = (col, em = 0.12) => new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: em, roughness: 0.3, transparent: true });
 // 五角星：每个角中间有一道棱，一半亮一半暗
 function star(R = 0.62, z = 0.2) {
-  const p = [], at = (k) => { const a = Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? R * 0.45 : R; return [Math.cos(a) * r, Math.sin(a) * r, 0]; };
-  for (let k = 0; k < 10; k++) { p.push(0, 0, z, ...at(k), ...at(k + 1)); p.push(0, 0, -z, ...at(k + 1), ...at(k)); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g;
+  const p = [], c = [], at = (k) => { const a = Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? R * 0.45 : R; return [Math.cos(a) * r, Math.sin(a) * r, 0]; };
+  for (let k = 0; k < 10; k++) { p.push(0, 0, z, ...at(k), ...at(k + 1)); p.push(0, 0, -z, ...at(k + 1), ...at(k)); for (const q of [k % 2, 1 - k % 2]) for (let i = 0; i < 3; i++) c.push(...(q ? [1, 0.72, 0.42] : [1, 1, 1])); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.computeVertexNormals(); return g;
 }
 function glyph(str, wide) {
   const W = wide ? 640 : 256, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
@@ -33,6 +33,6 @@ export function buildTopper(theme) {
     for (const s of [1, -1]) add(g, new THREE.CylinderGeometry(0.22, 0.22, 0.1, 20), y, 0, s * 0.39); add(g, new THREE.TorusGeometry(0.5, 0.018, 6, 36).scale(1, 0.78, 1), y); add(g, new THREE.TorusGeometry(0.5, 0.018, 6, 36).scale(1, 0.78, 1).rotateY(1.05), y); add(g, new THREE.TorusGeometry(0.5, 0.018, 6, 36).scale(1, 0.78, 1).rotateY(-1.05), y);
   } else if (t.kind === 'year') add(g, new THREE.CylinderGeometry(0.03, 0.03, 0.4, 8), mat(gold, 0.1), 0, -0.5), g.add(glyph(String(theme.year || new Date().getFullYear()), true));
   else if (t.kind === 'text') { const c = t.text === '粽' ? '#3f9a54' : '#dc2f2c'; add(g, new THREE.CylinderGeometry(0.6, 0.6, 0.1, 40).rotateX(Math.PI / 2), mat(c, 0.25)); add(g, new THREE.TorusGeometry(0.6, 0.06, 10, 48), mat(gold, 0.25)); const s = glyph(t.text); s.position.z = 0.07; g.add(s); const b = s.clone(); b.position.z = -0.07; b.rotation.y = Math.PI; g.add(b); g.position.y = 0.16; }
-  else add(g, star(), mat(theme.id === 'winter' ? '#cfe8ff' : gold, 0.1));
+  else { const m = mat(theme.id === 'winter' ? '#cfe8ff' : gold, 0.04); m.vertexColors = true; add(g, star(), m); }
   return g;
 }

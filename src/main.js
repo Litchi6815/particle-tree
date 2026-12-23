@@ -562,6 +562,7 @@ addEventListener('hashchange', () => {
 const btnScatter = $('btnScatter');
 let hinted = false;
 function setScattered(v) {
+  if (v && !state.scattered && free()) { const d = Math.round(state.targetViewRot / (Math.PI * 2)) * Math.PI * 2 - state.targetViewRot; state.targetViewRot += d; state.targetRotY += d; camDist = Math.min(camDist, fitDistance()); }   // 照片浮现时转回最好看的一面（晚霞和小镇），之后仍可随意转
   state.scattered = v;
   document.body.classList.toggle('scattered', v);
   if (!v) { camDist = Math.max(camDist, fitDistance()); pan.set(0, 0); }   // 聚合时镜头回到原位
@@ -646,7 +647,7 @@ el.addEventListener('pointermove', (e) => {
       if (!e.shiftKey) spinV = spinV * 0.6 + (v1 - v0) * 0.4;
       state.targetRotY += v1 - v0;
       state.targetViewRot = v1;
-      state.targetTilt = THREE.MathUtils.clamp(state.targetTilt + dy * 0.004, tiltMin(), free() ? 1.12 : 0.5);
+      state.targetTilt = THREE.MathUtils.clamp(state.targetTilt + dy * 0.004, tiltMin(), free() ? 0.86 : 0.5);
     }
     state.lastInput = performance.now();
   }
