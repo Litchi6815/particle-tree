@@ -48,7 +48,7 @@ export async function knock(q) {
 }
 export async function unseal(id, code) {
   if (server !== false) return (await call('unseal', { id, code }).catch(told)).card;
-  const all = local.list(), l = all.find((x) => x.id === id); if (!l || l.code !== plain(code)) throw new Error('暗号不对，再想想'); l.n = 1; local.put(all); return { id, to: l.to, at: l.at, ...l.card };
+  const all = local.list(), l = all.find((x) => x.id === id); if (!l || l.code !== plain(code)) throw new Error('暗号不对，请再试一次'); l.n = 1; local.put(all); return { id, to: l.to, at: l.at, ...l.card };
 }
 export async function opened() {
   const ids = sealed.list().map((l) => l.id); if (!ids.length) return []; if (server === false) return local.list().filter((l) => l.n).map((l) => l.id);

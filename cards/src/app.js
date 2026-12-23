@@ -80,7 +80,7 @@ async function shut(only) {      // only 为 true 时收完就停，后面还有
 }
 function rename() { waiting = []; $('#dot').hidden = true; bar.hidden = true; ask.hidden = false; ask.classList.remove('away'); $('#name').value = ''; $('#name').focus(); }
 ask.addEventListener('submit', async (e) => {
-  e.preventDefault(); if (busy || !ask.checkValidity()) return; const n = clean($('#name').value, MAX.name); if (!n) { say(ask, '先写个名字吧'); return $('#name').focus(); }
+  e.preventDefault(); if (busy || !ask.checkValidity()) return; const n = clean($('#name').value, MAX.name); if (!n) { say(ask, '请先写下名字'); return $('#name').focus(); }
   say(ask); name = n; net.kept.set('name', n); $('#name').blur(); sfx.tap(1); ask.classList.add('away'); await wait(450); ask.hidden = true; deliver();
 });
 
@@ -131,7 +131,7 @@ async function openWrite(w) {
 form.addEventListener('submit', async (e) => {
   e.preventDefault(); if (busy) return; const n = len(text.value), b = form.querySelector('[type=submit]'), one = who === 'one', no = (el, t) => { say(form, t); el.focus(); };
   if (one && !plain(to.value)) return no(to, '写下收信人的名字'); if (one && plain(code.value).length < 2) return no(code, '定一个暗号，至少两个字');
-  if (n < 2) return no(text, '还没写话呢，写两句再寄'); if (n > MAX.text) return no(text, `写长了，要留在 ${MAX.text} 个字以内`);
+  if (n < 2) return no(text, '信里还没有内容，写几句再寄'); if (n > MAX.text) return no(text, `写长了，要留在 ${MAX.text} 个字以内`);
   busy = true; b.disabled = true; const was = b.textContent; b.textContent = '正在封信'; let c; const d = { cover: chosen, text: text.value, from: from.value };
   try { c = one ? await net.seal({ ...d, to: to.value, code: code.value, hint: hint.value }) : await net.write(d); } catch (err) { say(form, err.message); busy = false; return; } finally { b.disabled = false; b.textContent = was; }
   if (one) net.sealed.add({ id: c.id, to: c.to, at: c.at }); else net.mine.add(c);
@@ -174,13 +174,13 @@ async function openMail() {
 }
 let sealedNow = null;
 function openLock(l) {
-  sealedNow = l; $('#lockH').textContent = `给${l.to}的专属信`; lock.querySelector('.hint').textContent = l.hint ? `提示：${l.hint}` : '不知道暗号的话，去问问写信给你的人'; $('#key').value = ''; say(lock); open(lock, $('#bMine')); $('#key').focus({ preventScroll: true });
+  sealedNow = l; $('#lockH').textContent = `给${l.to}的专属信`; lock.querySelector('.hint').textContent = l.hint ? `提示：${l.hint}` : '请输入写信人和你约定的暗号'; $('#key').value = ''; say(lock); open(lock, $('#bMine')); $('#key').focus({ preventScroll: true });
 }
 $('#key').addEventListener('input', () => say(lock));
 lock.addEventListener('submit', async (e) => {
   e.preventDefault(); if (busy) return; const v = $('#key').value, b = lock.querySelector('[type=submit]'); if (plain(v).length < 2) { say(lock, '先写下暗号'); return $('#key').focus(); }
   busy = true; b.disabled = true; let c; try { c = await net.unseal(sealedNow.id, v); } catch (err) { say(lock, err.message); if (!calm) lock.animate([0, -9, 8, -6, 4, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 380 }); busy = false; $('#key').select(); return; } finally { b.disabled = false; }
-  $('#key').blur(); if (!name) { name = clean(c.to, MAX.name); net.kept.set('name', name); } history.replaceState(null, '', location.pathname + location.search + (admin ? location.hash : '')); closeAll(false); dim(false); c = { ...c, priv: true, hello: `${c.to}：`, from: c.from || '没有署名，你应该知道是谁' };
+  $('#key').blur(); if (!name) { name = clean(c.to, MAX.name); net.kept.set('name', name); } history.replaceState(null, '', location.pathname + location.search + (admin ? location.hash : '')); closeAll(false); dim(false); c = { ...c, priv: true, hello: `${c.to}：`, from: c.from || '没有署名' };
   await receive(c, `${c.to} 亲启`); const quiet = [['给ta回一封', () => shut(true).then(() => { net.kept.set('draft', { ...net.kept.get('draft', {}), w: 'one', o: c.from.length <= MAX.from ? c.from : '' }); openWrite('one'); })]];
   if (admin) quiet.push(['拿掉这封', async () => { try { await net.remove(c.id, admin); toast('已经拿掉，谁都拆不开了'); shut(); } catch (err) { toast(err.message); } }]);
   buttons([['存成图片', save], ['收好这封信', shut, true]], quiet); busy = false;
@@ -190,9 +190,9 @@ const linkOf = (l) => location.href.split('#')[0].replace(/\?debug$/, '') + '#xi
 async function copy(l) {
   const t = `我在圣诞邮局给 ${l.to} 留了一封信，对上暗号才能拆：${linkOf(l)}`; let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch { /* 没有 https 时用老办法 */ }
   if (!ok) { const x = document.createElement('textarea'); x.value = t; x.style.cssText = 'position:fixed;top:0;opacity:0'; x.readOnly = true; (dialogs.find((d) => !d.hidden) || document.body).append(x); x.select(); x.setSelectionRange(0, t.length); try { ok = document.execCommand('copy'); } catch { ok = false; } x.remove(); }
-  toast(ok ? '复制好了，去发给ta吧' : '没复制成，让ta来邮局写下名字也能收到', 3600);
+  toast(ok ? '复制好了，可以发给ta了' : '没复制成，让ta来邮局写下名字也能收到', 3600);
 }
-function openSent(l) { $('#sentH').textContent = `给${l.to}的信封好了`; sent.querySelector('.how').textContent = `把链接发给ta，或者让ta来邮局写下“${l.to}”，都能收到。暗号只有你知道，记得悄悄告诉ta，忘了谁也打不开。`; const b = sent.querySelector('.big'); b.onclick = () => copy(l); open(sent, $('#bWrite')); b.focus({ preventScroll: true }); }
+function openSent(l) { $('#sentH').textContent = `给${l.to}的信封好了`; sent.querySelector('.how').textContent = `把链接发给ta，或者让ta来邮局写下“${l.to}”，都能收到。请另外把暗号告诉ta。暗号忘了就打不开了，请记好。`; const b = sent.querySelector('.big'); b.onclick = () => copy(l); open(sent, $('#bWrite')); b.focus({ preventScroll: true }); }
 
 // 底栏像 Dock 一样，鼠标靠近就抬起来一点（思路来自 React Bits 的 Dock）
 if (!calm && matchMedia('(hover: hover)').matches) { const l = [...bar.querySelectorAll('button')]; bar.addEventListener('pointermove', (e) => { for (const b of l) { const r = b.getBoundingClientRect(), d = Math.abs(e.clientX - r.left - r.width / 2); b.style.setProperty('--up', Math.max(0, 1 - d / 150).toFixed(3)); } }); bar.addEventListener('pointerleave', () => l.forEach((b) => b.style.setProperty('--up', 0))); }
@@ -220,5 +220,5 @@ try {
   world = new World($('#stage'), { card: (c) => idle() && take(cards.find((x) => x.id === c.id) || c), mailbox: () => idle() && openWrite(), gift: () => { if (!idle()) return null; const l = cards.filter((c) => !c.own); return l.find(unread) || l[Math.floor(Math.random() * l.length)] || null; } });
   hangUp(); await Promise.all([world.load((k) => { $('#loadBar').style.transform = `scaleX(${k})`; }), Promise.race([document.fonts.load('60px "Card Brush"', '圣诞邮局').catch(() => {}), wait(2500)])]);
   body.remove('loading'); world.go('home'); await wait(1500);
-  name = net.kept.get('name', ''); if (linked) await arrive(linked); else if (name) { bar.hidden = false; toast(`${name}，你回来啦`); home(); } else ask.hidden = false;
+  name = net.kept.get('name', ''); if (linked) await arrive(linked); else if (name) { bar.hidden = false; toast(`${name}，欢迎回来`); home(); } else ask.hidden = false;
 } catch (e) { console.error(e); $('#loadText').textContent = '这个浏览器打不开，换一个试试'; $('#load i').hidden = true; }

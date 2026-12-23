@@ -83,7 +83,7 @@ const api = {
   async write(b, req) {
     const me = who(req), d = paper(b); if (Array.isArray(d)) return d; const { text, from, cover } = d;
     if (cards.slice(-300).some((c) => c.by === me && c.text === text)) return [400, '这句话你刚刚寄过了，换一句吧'];
-    if (!pace(me)) return [429, '寄得太快了，歇一会儿再来'];
+    if (!pace(me)) return [429, '寄得太快了，请稍后再试'];
     const c = { id: randomBytes(8).toString('base64url'), cover, text, from, at: Date.now(), by: me, n: 0, bad: [] };
     cards.push(c); if (cards.length > KEEP) cards.splice(0, cards.length - KEEP);
     await save();
@@ -101,13 +101,13 @@ const api = {
     if (LINK.test(to) || LINK.test(hint)) return [400, '信封上不能留网址、电话这类联系方式'];
     if (plain(hint).includes(code)) return [400, '提示里别直接写出暗号'];
     if (letters.length >= KEEP) return [429, '邮局的信柜满了，过几天再来'];
-    if (!pace(me)) return [429, '寄得太快了，歇一会儿再来'];
+    if (!pace(me)) return [429, '寄得太快了，请稍后再试'];
     const l = { id: randomBytes(12).toString('base64url'), to, hint, at: Date.now(), by: me, n: 0, ...await lock(code, d) };
     letters.push(l); await post.save(); return { letter: envelope(l) };
   },
   // 有没有写给我的信：按名字找，或者拿着链接里的编号找
   knock(b, req) {
-    if (!allow('k' + who(req), 60, 600)) return [429, '敲门敲得太快了，歇一会儿'];
+    if (!allow('k' + who(req), 60, 600)) return [429, '查得太频繁了，请稍后再试'];
     const name = plain(clean(b.name, MAX.name)), id = String(b.id || ''); return { letters: letters.filter((l) => !l.off && (id ? l.id === id : name && plain(l.to) === name)).slice(-12).reverse().map(envelope) };
   },
   // 对暗号。一个人对同一封信 10 分钟最多试 6 次，一封信一天最多被试 60 次
@@ -115,7 +115,7 @@ const api = {
     const l = letters.find((x) => x.id === b.id && !x.off); if (!l) return [404, '这封信不在邮局了'];
     if (!allow('u' + who(req) + l.id, 6, 600)) return [429, '试得太多次了，十分钟以后再来'];
     if (!allow('v' + l.id, 60, 86400)) return [429, '这封信今天被试了太多次，明天再来'];
-    const d = await unlock(clean(b.code, MAX.code), l); if (!d) return [403, '暗号不对，再想想'];
+    const d = await unlock(clean(b.code, MAX.code), l); if (!d) return [403, '暗号不对，请再试一次'];
     l.n++; post.later(); return { card: { id: l.id, to: l.to, at: l.at, ...d } };
   },
   // 两个不同的人举报就先收起来
@@ -145,7 +145,7 @@ const server = http.createServer(async (req, res) => {
       if (name === 'health') return send(res, 200, { ok: 1 });
       if (!Object.hasOwn(api, name)) return send(res, 404, { error: '没有这个地址' });
       if (req.method !== 'POST' || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 405, { error: '请求方式不对' });
-      if (!allow('q' + who(req), 300, 60)) return send(res, 429, { error: '太快了，歇一会儿再来' });
+      if (!allow('q' + who(req), 300, 60)) return send(res, 429, { error: '太快了，请稍后再试' });
       let b; try { b = JSON.parse(await readBody(req)); } catch (e) { return send(res, e.status || 400, { error: '内容看不懂' }, { Connection: 'close' }); }
       if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: '内容看不懂' });
       const r = await api[name](b, req);
