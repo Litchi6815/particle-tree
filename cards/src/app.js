@@ -80,7 +80,7 @@ async function shut(only) {      // only 为 true 时收完就停，后面还有
 }
 function rename() { waiting = []; $('#dot').hidden = true; bar.hidden = true; ask.hidden = false; ask.classList.remove('away'); $('#name').value = ''; $('#name').focus(); }
 ask.addEventListener('submit', async (e) => {
-  e.preventDefault(); if (busy || !ask.checkValidity()) return; const n = clean($('#name').value, MAX.name); if (!n) { say(ask, '写下名字，信才知道寄给谁'); return $('#name').focus(); }
+  e.preventDefault(); if (busy || !ask.checkValidity()) return; const n = clean($('#name').value, MAX.name); if (!n) { say(ask, '先写个名字吧'); return $('#name').focus(); }
   say(ask); name = n; net.kept.set('name', n); $('#name').blur(); sfx.tap(1); ask.classList.add('away'); await wait(450); ask.hidden = true; deliver();
 });
 
@@ -174,7 +174,7 @@ async function openMail() {
 }
 let sealedNow = null;
 function openLock(l) {
-  sealedNow = l; $('#lockH').textContent = `给${l.to}的专属信`; lock.querySelector('.hint').textContent = l.hint ? `提示：${l.hint}` : '写信的人和你约好了一个暗号'; $('#key').value = ''; say(lock); open(lock, $('#bMine')); $('#key').focus({ preventScroll: true });
+  sealedNow = l; $('#lockH').textContent = `给${l.to}的专属信`; lock.querySelector('.hint').textContent = l.hint ? `提示：${l.hint}` : '不知道暗号的话，去问问写信给你的人'; $('#key').value = ''; say(lock); open(lock, $('#bMine')); $('#key').focus({ preventScroll: true });
 }
 $('#key').addEventListener('input', () => say(lock));
 lock.addEventListener('submit', async (e) => {
@@ -221,4 +221,4 @@ try {
   hangUp(); await Promise.all([world.load((k) => { $('#loadBar').style.transform = `scaleX(${k})`; }), Promise.race([document.fonts.load('60px "Card Brush"', '圣诞邮局').catch(() => {}), wait(2500)])]);
   body.remove('loading'); world.go('home'); await wait(1500);
   name = net.kept.get('name', ''); if (linked) await arrive(linked); else if (name) { bar.hidden = false; toast(`${name}，你回来啦`); home(); } else ask.hidden = false;
-} catch (e) { console.error(e); $('#loadText').textContent = '这个浏览器打不开雪坡，换一个浏览器再试试'; $('#load i').hidden = true; }
+} catch (e) { console.error(e); $('#loadText').textContent = '这个浏览器打不开，换一个试试'; $('#load i').hidden = true; }

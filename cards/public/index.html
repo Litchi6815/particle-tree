@@ -6,7 +6,7 @@
 <meta name="claude:search" content="圣诞邮局：一片黄昏的 3D 雪坡，圣诞树上挂着贺卡。输入名字会收到一封写给你的祝福贺卡；也可以写给陌生人挂到树上，摘下别人写给陌生人的信，或者给指定的人写一封要对暗号的专属信。动漫画风，可以拖动转着看。">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#6f5aa6">
-<meta name="description" content="写下你的名字，雪坡上有一封信在等你。">
+<meta name="description" content="写个名字，来拿你的圣诞贺卡。">
 <link rel="icon" type="image/webp" href="img/letter.webp">
 <link rel="apple-touch-icon" href="img/letter.webp">
 <link rel="stylesheet" href="style.css">
@@ -19,12 +19,12 @@
 
 <div id="load" role="status">
   <img src="img/letter.webp" alt="" width="120" height="120">
-  <p id="loadText">雪坡上的灯正在一盏盏亮起来</p>
+  <p id="loadText">正在开灯，马上就好</p>
   <i><b id="loadBar"></b></i>
 </div>
 
 <form id="ask" class="slip" hidden novalidate>
-  <label for="name">雪坡上有一封信，是写给你的</label>
+  <label for="name">有你一封信，写个名字来拿</label>
   <div class="row"><input id="name" type="text" maxlength="24" autocomplete="nickname" enterkeyhint="go" placeholder="写下你的名字"><button class="wax" type="submit">收信</button></div>
   <p class="err" role="alert" hidden></p>
 </form>
@@ -94,7 +94,7 @@
     <li><img src="img/bauble.webp" alt=""><div><h3>看别人写给陌生人的信</h3><p>树上挂着的都是。点“摘一张”，或者直接点树上的卡。</p></div></li>
     <li><img src="img/quill.webp" alt=""><div><h3>给陌生人写一封信</h3><p>点“写一张”，写好会挂到树上，谁都有机会摘到。</p></div></li>
     <li><img src="img/waxseal.webp" alt=""><div><h3>给一个人写专属信</h3><p>写上ta的名字，再定一个暗号。不会挂到树上，对上暗号才拆得开。</p></div></li>
-    <li><img src="img/letter.webp" alt=""><div><h3>收写给你的信</h3><p>都在“我的信”里。有人给你写了专属信，那里会亮起红点。</p></div></li>
+    <li><img src="img/letter.webp" alt=""><div><h3>收写给你的信</h3><p>都在“我的信”里。有人给你写了专属信，那里会有个红点。</p></div></li>
   </ol>
   <button class="wax big" type="button">知道了，去逛逛</button>
 </section>
