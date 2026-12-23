@@ -36,8 +36,8 @@ test('拒收：太短、没有封面、网址、电话、重复；超长会截�
   for (const b of [card('嗨'), card('你好呀你好呀', { cover: '../x' }), card('看这里 https://a.b/c'), card('加我 138 0013 8000'), card('你好', { from: 'abc.com' }), card(null), {}]) assert.equal((await post('write', b, '3.3.3.3')).status, 400);
   assert.equal((await post('write', card('重复的话'), '3.3.3.3')).status, 200);
   assert.equal((await post('write', card('重复的话'), '3.3.3.3')).status, 400);
-  const l = await post('write', card('长'.repeat(300), { from: '名'.repeat(50) }), '3.3.3.3');
-  assert.equal([...l.card.text].length, 100); assert.equal([...l.card.from].length, 12);
+  const l = await post('write', card('长'.repeat(500), { from: '名'.repeat(50) }), '3.3.3.3');
+  assert.equal([...l.card.text].length, 300); assert.equal([...l.card.from].length, 12);
 });
 test('同一个人写太快会被拦，伪造来源地址没用', async () => {
   const out = []; for (let i = 0; i < 8; i++) out.push((await post('write', card('第' + i + '张贺卡'), `8.8.8.${i}, 4.4.4.4`)).status);
@@ -70,4 +70,28 @@ test('重启后卡片还在，坏掉的数据不会被盖掉', async () => {
   const { card: c } = await post('write', card('重启也不丢'), '6.6.6.9'); await stop(); await start(); assert.ok(await onTree(c.id));
   await stop(); const db = join(data, 'cards.json'), good = readFileSync(db); writeFileSync(db, '{坏了');
   await assert.rejects(start()); assert.equal(readFileSync(db, 'utf8'), '{坏了'); writeFileSync(db, good); await start(); assert.ok(await onTree(c.id));
+});
+
+const seal = (more) => ({ cover: 'redball', text: '这是只给你看的话', from: '阿树', to: '小 雨', code: 'Snow 2026', hint: '第一次见面', ...more });
+test('专属信：对暗号之前只看得到信封，磁盘上也没有原文', async () => {
+  const w = await post('seal', seal(), '20.0.0.1'); assert.equal(w.status, 200); const { id } = w.letter; assert.deepEqual(Object.keys(w.letter).sort(), ['at', 'hint', 'id', 'opened', 'to']);
+  for (const q of [{ name: '小雨' }, { id }]) { const k = await post('knock', q, '20.0.0.2'); assert.equal(k.letters.length, 1); assert.ok(!JSON.stringify(k).includes('只给你看') && !JSON.stringify(k).includes('阿树') && !JSON.stringify(k).toLowerCase().includes('snow')); }
+  assert.equal((await post('knock', { name: '小雪' }, '20.0.0.2')).letters.length, 0); assert.equal((await post('knock', {}, '20.0.0.2')).letters.length, 0);
+  const raw = readFileSync(join(data, 'letters.json'), 'utf8'); assert.ok(!raw.includes('只给你看') && !raw.includes('阿树') && !/snow/i.test(raw));
+  assert.ok(!(await onTree(id)));
+  const bad = await post('unseal', { id, code: 'snow2025' }, '20.0.0.2'); assert.equal(bad.status, 403); assert.ok(!bad.card);
+  const ok = await post('unseal', { id, code: 'ｓｎｏｗ2026 ' }, '20.0.0.2'); assert.equal(ok.card.text, '这是只给你看的话'); assert.equal(ok.card.from, '阿树');
+  assert.deepEqual((await post('mine', { ids: [id] }, '20.0.0.1')).opened, [id]);
+  await stop(); await start(); assert.equal((await post('unseal', { id, code: 'Snow2026' }, '20.0.0.3')).status, 200);
+});
+test('专属信：反复猜会被拦，换地址猜也有总数', async () => {
+  const { letter: { id } } = await post('seal', seal({ to: '阿北', code: '7391', hint: '' }), '20.0.1.1'), out = [];
+  for (let i = 0; i < 8; i++) out.push((await post('unseal', { id, code: String(1000 + i) }, '20.0.1.2')).status); assert.deepEqual(out, [403, 403, 403, 403, 403, 403, 429, 429]);
+  assert.equal((await post('unseal', { id, code: '7391' }, '20.0.1.2')).status, 429);
+  const all = await Promise.all(Array.from({ length: 80 }, (_, i) => post('unseal', { id, code: String(2000 + i) }, '20.0.2.' + i))); assert.equal(all.filter((r) => r.status === 403).length, 54);
+});
+test('专属信：填得不对会退回，管理码能拿掉', async () => {
+  for (const b of [{ to: ' ' }, { code: 'a' }, { code: ' a ' }, { code: null }, { hint: '暗号是snow2026' }, { hint: 'http://a.cn/x' }, { cover: 'x' }, { text: '嗨' }]) assert.equal((await post('seal', seal(b), '20.0.3.1')).status, 400, JSON.stringify(b));
+  const { letter: { id } } = await post('seal', seal({ to: '删掉' }), '20.0.3.2'); await post('remove', { id, code: 'test-code' }, '20.0.3.3');
+  assert.equal((await post('knock', { name: '删掉' }, '20.0.3.4')).letters.length, 0); assert.equal((await post('unseal', { id, code: 'snow2026' }, '20.0.3.4')).status, 404); assert.equal((await post('unseal', { id: 'nope', code: 'xx' }, '20.0.3.4')).status, 404);
 });

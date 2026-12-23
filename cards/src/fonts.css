@@ -1,3 +1,5 @@
-@font-face{font-family:"Card Song";font-display:swap;src:url(fonts/song.woff2) format("woff2")}
+@font-face{font-family:"Card Hand";font-display:swap;src:url(fonts/hand.woff2) format("woff2")}
+@font-face{font-family:"Card Punct";font-display:swap;src:url(fonts/punct.woff2) format("woff2");unicode-range:U+b7,U+2014,U+2018-2019,U+201c-201d,U+2026,U+3001-3002,U+300a-300b,U+ff01,U+ff08-ff09,U+ff0c,U+ff1a-ff1b,U+ff1f,U+ff5e,U+4ee5}
 @font-face{font-family:"Card Brush";font-display:swap;src:url(fonts/brush.woff2) format("woff2")}
 @font-face{font-family:"Card Script";font-display:swap;src:url(fonts/script.woff2) format("woff2")}
+@font-face{font-family:"Card Latin";font-display:swap;src:url(fonts/script.woff2) format("woff2");unicode-range:U+41-5a,U+61-7a,U+c0-17f;size-adjust:112%}

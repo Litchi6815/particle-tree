@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>圣诞邮局</title>
-<meta name="claude:search" content="圣诞邮局：一片黄昏的 3D 雪坡，圣诞树上挂着贺卡。输入名字会收到一封写给你的祝福贺卡；也可以写一张卡挂到树上，或摘下一张陌生人写的卡。动漫画风，可以拖动转着看。">
+<meta name="claude:search" content="圣诞邮局：一片黄昏的 3D 雪坡，圣诞树上挂着贺卡。输入名字会收到一封写给你的祝福贺卡；也可以写给陌生人挂到树上，摘下别人写给陌生人的信，或者给指定的人写一封要对暗号的专属信。动漫画风，可以拖动转着看。">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#6f5aa6">
 <meta name="description" content="写下你的名字，雪坡上有一封信在等你。">
@@ -14,6 +14,7 @@
 <body class="loading">
 <div id="stage" aria-hidden="true"></div>
 
+<button id="bHelp" type="button" hidden>怎么玩</button>
 <header id="title"><h1>圣诞邮局</h1><p>Merry Christmas</p></header>
 
 <div id="load" role="status">
@@ -29,7 +30,7 @@
 </form>
 
 <nav id="bar" aria-label="操作" hidden>
-  <button id="bMine" type="button"><img src="img/letter.webp" alt="" width="256" height="256" draggable="false"><span>我的信</span></button>
+  <button id="bMine" type="button"><img src="img/letter.webp" alt="" width="256" height="256" draggable="false"><span>我的信</span><b id="dot" hidden></b></button>
   <button id="bPick" type="button"><span>摘一张</span></button>
   <button id="bWrite" type="button"><img src="img/quill.webp" alt="" width="256" height="256" draggable="false"><span>写一张</span></button>
 </nav>
@@ -39,26 +40,64 @@
 <p id="tip" hidden></p>
 
 <section id="card" hidden aria-live="polite">
-  <div class="fold">
+  <div class="tilt"><div class="fold">
     <article class="page"><h2></h2><p class="text"></p><footer><span class="mark" aria-hidden="true"><b></b><small>圣诞邮局</small></span><span class="sign"></span></footer></article>
     <div class="leaf"><div class="front"></div><div class="inner"><p class="who"></p><p class="joy">圣诞快乐</p><p class="en">Merry Christmas</p></div></div>
-  </div>
+  </div></div>
 </section>
 <div id="acts" hidden></div>
 
 <form id="write" hidden novalidate role="dialog" aria-modal="true" aria-labelledby="writeH">
   <button class="x" type="button" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  <h2 id="writeH">写给一位陌生人</h2>
+  <h2 id="writeH">写一封信</h2>
+  <div class="tabs" role="radiogroup" aria-label="写给谁"><button type="button" role="radio" data-to="all">写给陌生人</button><button type="button" role="radio" data-to="one">写给指定的人</button></div>
+  <p class="rule"></p>
+  <div class="only" hidden>
+    <label><span>收信人</span><input id="to" type="text" maxlength="24" autocomplete="off" placeholder="ta 的名字"></label>
+    <label><span>暗号</span><input id="code" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="只有你们俩知道"></label>
+    <label><span>提示</span><input id="hint" type="text" maxlength="48" autocomplete="off" placeholder="可以不写，比如：我们第一次见面的地方"></label>
+  </div>
   <fieldset><legend class="sr">挑一张封面</legend><div id="covers"></div></fieldset>
   <div class="sheet">
-    <label for="text">你好，陌生人：</label>
-    <textarea id="text" rows="4" maxlength="200" placeholder="想对ta说点什么？"></textarea>
-    <div class="under"><button id="lend" type="button">借一句</button><output id="count" for="text">0/100</output></div>
+    <label for="text" id="hello">你好，陌生人：</label>
+    <textarea id="text" rows="6" maxlength="600" placeholder="想对ta说点什么？"></textarea>
+    <div class="under"><button id="lend" type="button">借一句</button><output id="count" for="text">0/300</output></div>
     <div class="from"><label for="from">落款</label><input id="from" type="text" maxlength="24" autocomplete="off" placeholder="不写就是匿名"></div>
   </div>
   <p class="err" role="alert" hidden></p>
   <button class="wax big" type="submit">投进邮筒</button>
 </form>
+
+<section id="mail" class="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="mailH">
+  <button class="x" type="button" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <h2 id="mailH"></h2><div class="rows"></div>
+</section>
+
+<form id="lock" class="dlg" hidden novalidate role="dialog" aria-modal="true" aria-labelledby="lockH">
+  <button class="x" type="button" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <img src="img/waxseal.webp" alt="" width="84" height="84">
+  <h2 id="lockH"></h2><p class="hint"></p>
+  <input id="key" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-label="暗号" placeholder="写下暗号">
+  <p class="err" role="alert" hidden></p>
+  <button class="wax big" type="submit">对暗号，拆信</button>
+</form>
+
+<section id="sent" class="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="sentH">
+  <button class="x" type="button" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <img src="img/letter.webp" alt="" width="96" height="96">
+  <h2 id="sentH"></h2><p class="how"></p><button class="wax big" type="button">复制链接发给ta</button>
+</section>
+
+<section id="guide" class="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="guideH">
+  <h2 id="guideH">在圣诞邮局，你可以</h2>
+  <ol>
+    <li><img src="img/bauble.webp" alt=""><div><h3>看别人写给陌生人的信</h3><p>树上挂着的都是。点“摘一张”，或者直接点树上的卡。</p></div></li>
+    <li><img src="img/quill.webp" alt=""><div><h3>给陌生人写一封信</h3><p>点“写一张”，写好会挂到树上，谁都有机会摘到。</p></div></li>
+    <li><img src="img/waxseal.webp" alt=""><div><h3>给一个人写专属信</h3><p>写上ta的名字，再定一个暗号。不会挂到树上，对上暗号才拆得开。</p></div></li>
+    <li><img src="img/letter.webp" alt=""><div><h3>收写给你的信</h3><p>都在“我的信”里。有人给你写了专属信，那里会亮起红点。</p></div></li>
+  </ol>
+  <button class="wax big" type="button">知道了，去逛逛</button>
+</section>
 
 <div id="photo" hidden role="dialog" aria-modal="true" aria-label="贺卡图片"><img alt="贺卡图片"><p></p><div><a class="btn" download="圣诞贺卡.jpg">下载图片</a><button class="btn" type="button">关闭</button></div></div>
 <p id="toast" role="status" hidden></p>

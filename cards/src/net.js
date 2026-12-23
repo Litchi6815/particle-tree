@@ -1,5 +1,5 @@
 // 和服务器说话。没有服务器时（预览页、断网）用本机：树上挂邮局的卡，自己写的存在这台设备上。
-import { HOUSE, MAX, clean } from './words.js';
+import { HOUSE, MAX, clean, plain } from './words.js';
 
 const mem = {};
 export const kept = {
@@ -25,7 +25,7 @@ export async function tree() {
   catch { if (server === null) server = !!window.__CARD_SERVER__; const l = HOUSE.map((c) => ({ ...c, seen: seen.has(c.id) || undefined })); return l.sort((a, b) => (a.seen ? 1 : 0) - (b.seen ? 1 : 0)); }
 }
 export async function write(d) {
-  if (server === false) { const c = { id: 'me' + Date.now(), cover: d.cover, text: clean(d.text, MAX.text, 6), from: clean(d.from, MAX.from), at: Date.now() }; return c; }
+  if (server === false) { const c = { id: 'me' + Date.now(), cover: d.cover, text: clean(d.text, MAX.text, MAX.lines), from: clean(d.from, MAX.from), at: Date.now() }; return c; }
   try { return (await call('write', d)).card; } catch (e) { throw e.told ? e : new Error('没寄出去，看看网络再试一次'); }
 }
 const quiet = (p) => p.catch(() => null);
@@ -33,3 +33,24 @@ export const open = (id) => (server && !id.startsWith('house') ? quiet(call('ope
 export const report = (id) => (server ? quiet(call('report', { id })) : null);
 export const remove = (id, code) => call('remove', { id, code });
 export const count = () => { const ids = mine.list().map((c) => c.id); return server && ids.length ? quiet(call('mine', { ids })) : Promise.resolve(null); };
+
+// ---------- 专属信 ----------
+export const sealed = { list: () => kept.get('sealed', []), add: (l) => kept.set('sealed', [...sealed.list(), l].slice(-40)) };      // 我寄出的，只记编号和收信人，不记暗号
+const local = { list: () => kept.get('letters', []), put: (l) => kept.set('letters', l) }, cover = (l) => ({ id: l.id, to: l.to, hint: l.hint, at: l.at, opened: !!l.n });      // 预览时没有服务器，信就放在本机
+const told = (e) => { throw e.told ? e : new Error('没连上邮局，看看网络再试一次'); };
+export async function seal(d) {
+  if (server !== false) return (await call('seal', d).catch(told)).letter;
+  const l = { id: 'my' + Date.now(), to: clean(d.to, MAX.name), hint: clean(d.hint, MAX.hint), code: plain(d.code), at: Date.now(), card: { cover: d.cover, text: clean(d.text, MAX.text, MAX.lines), from: clean(d.from, MAX.from) } }; local.put([...local.list(), l]); return cover(l);
+}
+export async function knock(q) {
+  if (server !== false) return (await call('knock', q).catch(told)).letters;
+  return local.list().filter((l) => (q.id ? l.id === q.id : plain(l.to) === plain(q.name))).reverse().map(cover);
+}
+export async function unseal(id, code) {
+  if (server !== false) return (await call('unseal', { id, code }).catch(told)).card;
+  const all = local.list(), l = all.find((x) => x.id === id); if (!l || l.code !== plain(code)) throw new Error('暗号不对，再想想'); l.n = 1; local.put(all); return { id, to: l.to, at: l.at, ...l.card };
+}
+export async function opened() {
+  const ids = sealed.list().map((l) => l.id); if (!ids.length) return []; if (server === false) return local.list().filter((l) => l.n).map((l) => l.id);
+  return (await quiet(call('mine', { ids })))?.opened || [];
+}

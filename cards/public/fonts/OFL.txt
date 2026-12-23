@@ -1,6 +1,7 @@
-朱雀仿宋 Zhuque Fangsong (song.woff2, song/): Copyright 2023 JadeFoci
-https://github.com/TrionesType/zhuque
-Allura (script.woff2): Copyright 2010 The Allura Project Authors (https://github.com/googlefonts/allura)
+龙藏体 Long Cang (hand.woff2, hand/): Copyright 2018 The LongCang Project Authors (https://github.com/googlefonts/longcang)
+悠哉字体 Yozai (punct.woff2, rare/): Copyright 2020, 2024 LXGW (https://github.com/lxgw/yozai-font). Original Font Data Copyright (C) Y.OzVox.
+Zhi Mang Xing (brush.woff2): Copyright 2018 The ZhiMangXing Project Authors (https://github.com/googlefonts/zhimangxing)
+Great Vibes (script.woff2): Copyright 2010 The Great Vibes Pro Project Authors (https://github.com/googlefonts/great-vibes)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
