@@ -6,13 +6,14 @@
 import * as THREE from 'three';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { ONLINE } from './models.js';
+const COARSE = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600);
 
 // 每个场景的光和天色。
 // at：太阳（或月亮）在天空图里的位置 [方位角, 仰角]；off：横屏、竖屏时画面正中对着天空图的哪个方位角；dir：受光方向（指向光源）
 // lit 亮面，up / dn 朝上、朝下的影子；hor / mid 地平线和半空的颜色（水面、雾用）；day / dusk 决定灯亮多少
 const base = { day: 0, dusk: 0, off: [6, 3], fogK: 1, rays: 0.2, lamp: 1, edge: '#ff8f8a', bloom: 1.03 };
 export const LOOK = Object.fromEntries(Object.entries({
-  shengdan: { at: [-13, 1.5], dir: [-0.8, 0.36, -0.5], lit: '#ffe6d2', up: '#7f8ce8', dn: '#8078c4', hor: '#f2a6b4', mid: '#8d74cc', fog: '#dc9ecb', rays: 0.3, dusk: 1 },
+  shengdan: { ring: true, at: [-13, 1.5], dir: [-0.78, 0.42, -0.46], lit: '#ffe0cc', up: '#7f8ce8', dn: '#8078c4', hor: '#f2a6b4', mid: '#8d74cc', fog: '#dc9ecb', rays: 0.3, dusk: 1 },
   yuandan: { at: [12, 5], off: [4, 4], dir: [0.32, 0.5, -0.62], lit: '#ffe0b4', up: '#a89cd4', dn: '#a4809c', hor: '#ffd0a0', mid: '#ef92a0', fog: '#ffc8a4', day: 0.4, dusk: 0.6, rays: 0.34, edge: '#ff9a70' },
   chunjie: { at: [6, -3], off: [4, 6], dir: [-0.5, 0.62, 0.42], lit: '#dfe4ff', up: '#6a7cd8', dn: '#5a4c90', hor: '#6a68a8', mid: '#2b4694', fog: '#4e5ca4', rays: 0, edge: '#c890d8' },
   yuanxiao: { at: [-24, 21], off: [0, -10], dir: [-0.4, 0.66, -0.2], lit: '#c8e4e4', up: '#4a8494', dn: '#3a5470', hor: '#2f6a78', mid: '#133a56', fog: '#245a70', rays: 0.05, edge: '#ffb070' },
@@ -34,6 +35,12 @@ export function setLook(id) { nowId = LOOK[id] ? id : 'shengdan'; now = LOOK[now
 
 // ---------- 分层着色 ----------
 const LIGHTING = /* glsl */`
+  #if NUM_HEMI_LIGHTS > 1
+    // 能整圈转的场景：挡在镜头和树之间的东西淡出，不会一头撞进屋里（场景里多放一盏半球光就是打开这个开关）
+    #ifndef NOFADE
+    { float nz = length(cameraPosition) - 6.6, nd = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (smoothstep(nz - 1.6, nz, vViewPosition.z) < nd * 0.98 + 0.01) discard; }
+    #endif
+  #endif
   vec3 aAl = pow(max(diffuseColor.rgb, 0.0), vec3(0.4545)), aN = nonPerturbedNormal, aV = normalize(vViewPosition), aSunDir = vec3(0.0, 1.0, 0.0), aLit = vec3(1.0);
   aAl = mix(vec3(dot(aAl, vec3(0.3, 0.59, 0.11))), aAl, 1.12); aAl = max(aAl, 0.0);
   float aL = 0.0, aBr = vnA(vAP * 1.7) - 0.5;
@@ -60,6 +67,10 @@ const LIGHTING = /* glsl */`
   #endif
   float aA = smoothstep(0.10, 0.24, aL + aBr * 0.18), aB = smoothstep(0.55, 0.72, aL + aBr * 0.2);
   vec3 aCol = aAl * mix(aSh, aLit, aA) + aAl * vec3(0.09, 0.08, 0.05) * aB;
+  #ifdef SNOWY
+    // 雪：受光面从奶白慢慢过渡到粉，再到蓝紫，不是一刀切；迎光的坡更暖更亮
+    { float sA = smoothstep(-0.05, 0.62, aL + aBr * 0.10), sS = smoothstep(0.02, 0.30, aL); vec3 sm = mix(aSh, vec3(0.93, 0.70, 0.80), sS), sl = mix(sm, aLit * vec3(1.0, 0.985, 0.965), sA); aCol = aAl * (sl + vec3(0.05, 0.045, 0.02) * smoothstep(0.62, 0.95, aL)); aA = 0.0; }
+  #endif
   aCol += AEDGE * aAl * (aA * (1.0 - aA) * 4.0) * 0.28;
   float aFr = 1.0 - max(dot(aN, aV), 0.0);
   aCol += smoothstep(0.55, 0.78, aFr) * smoothstep(0.0, 0.5, dot(aN, aSunDir)) * aLit * (0.10 + 0.34 * aAl);
@@ -99,18 +110,21 @@ const plain = () => { const c = document.createElement('canvas'); c.width = 4; c
 // want(p) 用来把下载算进“正在布置场景”的进度里
 export function skyTexture(want = (p) => p) {
   const id = nowId; if (cache.has(id)) return cache.get(id);
-  const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; cache.set(id, t);
-  if (ONLINE) want(() => loader.loadAsync(`./vendor/sky/${id}.jpg`)).then((im) => { t.image = im; t.needsUpdate = true; }, () => cache.delete(id)); else { t.image = plain(); t.needsUpdate = true; }
+  const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; if (LOOK[id].ring) t.wrapS = THREE.RepeatWrapping; cache.set(id, t);
+  if (ONLINE) want(() => loader.loadAsync(`./vendor/sky/${id}${LOOK[id].ring && COARSE ? '-s' : ''}.jpg`)).then((im) => { t.image = im; t.needsUpdate = true; }, () => cache.delete(id)); else { t.image = plain(); t.needsUpdate = true; }
   return t;
 }
 // 天空图取色：方向 → 图上的位置。竖屏看到的范围窄，把天空缩小一些，云和太阳都能进画面
 export const SKY_GLSL = /* glsl */`
   uniform sampler2D uSky; uniform vec3 uMap; uniform vec3 cHor, cMid;
-  vec2 skyUV(vec3 d){ float u = (degrees(atan(d.x, -d.z)) * uMap.x + uMap.y) / 170.0 + 0.5; u = 1.0 - abs(1.0 - mod(u, 2.0));   // 转到图的边缘外面时照镜子接下去，云不会被拉成一条条横线
-    return vec2(u, (degrees(asin(clamp(d.y, -1.0, 1.0))) * uMap.x + 8.0) / 64.0); }
-  vec3 skyAt(vec3 d, float bias){ return texture2D(uSky, clamp(skyUV(d), 0.002, 0.998), bias).rgb; }`;
+  // uMap = [缩小几倍, 正中对着哪个方位, 1 是画满一整圈的图]。整圈的图正面按倍数缩小，越往背后越慢慢补回来，转一圈正好接上
+  vec2 skyUV(vec3 d){ float a = degrees(atan(d.x, -d.z)), e = (degrees(asin(clamp(d.y, -1.0, 1.0))) * uMap.x + 8.0) / 64.0, u;
+    if (uMap.z > 0.5) { float b = abs(a), k = 45.0 * uMap.x; b = b < 45.0 ? b * uMap.x : k + (180.0 - k) * (b - 45.0) / 135.0; u = (sign(a) * b + uMap.y) / 360.0 + 0.5; float p = fract(u), q = fract(u + 0.5) - 0.5; return vec2(fwidth(p) <= fwidth(q) + 1e-5 ? p : q, e); }
+    u = (a * uMap.x + uMap.y) / 170.0 + 0.5; u = 1.0 - abs(1.0 - mod(u, 2.0));   // 转到图的边缘外面时照镜子接下去，云不会被拉成一条条横线
+    return vec2(clamp(u, 0.002, 0.998), e); }
+  vec3 skyAt(vec3 d, float bias){ vec2 q = skyUV(d); return texture2D(uSky, vec2(q.x, clamp(q.y, 0.002, 0.998)), bias).rgb; }`;
 export const zoom = () => (innerWidth / innerHeight < 0.8 ? 1.7 : 1.12);
-export const skyMap = () => new THREE.Vector3(zoom(), now.off[innerWidth / innerHeight < 0.8 ? 1 : 0], 0);
+export const skyMap = () => new THREE.Vector3(zoom(), now.off[innerWidth / innerHeight < 0.8 ? 1 : 0], now.ring ? 1 : 0);
 // 太阳在场景里的方向（给后期的光束用）
 export function sunDir(v) { const z = zoom(), a = (now.at[0] - skyMap().y) / z * Math.PI / 180, e = now.at[1] / z * Math.PI / 180; return v.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); }
 

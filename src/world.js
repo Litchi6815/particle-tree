@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { FLOOR, C } from './scenekit.js';
 import { follow, yieldDepth, photoTex, wanted } from './models.js';
+import { layout, grow, needleMat, snowMat } from './boughs.js';
 import { look, skyTexture, skyMap, SKY_GLSL, conifer, needleTex, bothSides } from './anime.js';
 
 // ---------- 随机和噪声 ----------
@@ -46,8 +47,8 @@ export function atmosphere(g, u, over = {}, { fog = 0.008, shadow = 0, small = f
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: uni,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `${SKY_GLSL} uniform float uProg, uFade, uTime, uMeteor; varying vec3 vD;
-      void main(){ vec3 d = normalize(vD); vec2 q = skyUV(d); vec3 c = texture2D(uSky, clamp(q, 0.002, 0.998)).rgb;
-        float t = fract(uTime / 11.0) * 11.0; vec2 a = vec2(-6.0 + t * 26.0, 46.0 - t * 13.0) - vec2((q.x - 0.5) * 170.0, q.y * 64.0 - 8.0), dir = normalize(vec2(26.0, -13.0));   // 流星：头亮尾淡
+      void main(){ vec3 d = normalize(vD); vec2 q = skyUV(d); vec3 c = texture2D(uSky, vec2(q.x, clamp(q.y, 0.002, 0.998))).rgb; if (uMap.z > 0.5) c = mix(c, vec3(0.006, 0.013, 0.105), smoothstep(0.80, 0.985, q.y));
+        float t = fract(uTime / 11.0) * 11.0; vec2 a = vec2(-6.0 + t * 26.0, 46.0 - t * 13.0) - vec2((q.x - 0.5) * (uMap.z > 0.5 ? 360.0 : 170.0), q.y * 64.0 - 8.0), dir = normalize(vec2(26.0, -13.0));   // 流星：头亮尾淡
         float s = dot(a, dir), w = abs(a.x * dir.y - a.y * dir.x); c += vec3(0.9, 0.93, 1.0) * smoothstep(-0.05, 0.0, s) * exp(-max(s, 0.0) / 3.6) * exp(-w * w / 0.012) * smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.75, 1.1, t)) * uMeteor;
         gl_FragColor = vec4(c * uFade * (1.0 - uProg * 0.6), 1.0); }`,
   }));
@@ -308,17 +309,23 @@ export function firBranch(rough = 0.8) {
   mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };   // 背面也按朝外受光，不会出现黑片
   return { geo, mat };
 }
+// 圣诞树：枝叶和积雪是 Blender 里做的（boughs.js 拼起来）；模型没到、离线打开时先用画的针叶
+const small = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600);
 export function treeCore(envelope, H, BASE) {
-  // 动漫版的圣诞树：一簇簇针叶按九层枝条垂下来，明暗跟着整层走；下雪的场景枝头有积雪
-  void envelope; const T = conifer({ top: BASE + H * 1.0, bottom: BASE + 0.35, tiers: 9, reach: (t) => 3.1 * Math.pow(t, 0.95) * 0.98, snow: 0.85 });
-  const cones = T.cones.map(([r, h, y]) => [new THREE.ConeGeometry(r, h, 16).translate(0, y, 0), '#ffffff']); cones.push([new THREE.ConeGeometry(0.3, H * 0.13, 8).translate(0, BASE + H * 0.985, 0), '#ffffff'], [new THREE.CylinderGeometry(0.2, 0.3, 1.6, 10).translate(0, BASE + 0.5, 0), '#ffffff']);
+  void envelope; const T = conifer({ top: BASE + H * 1.0, bottom: BASE + 0.35, tiers: 9, reach: (t) => 3.1 * Math.pow(t, 0.95) * 0.98, snow: 0.85 }), F = layout({ top: BASE + H * 1.005, bottom: BASE + 0.30, tiers: 9, R: 3.15, snow: 0.52, seed: 11 });
+  const cones = [[new THREE.ConeGeometry(2.05, H * 0.86, 20).translate(0, BASE + H * 0.52, 0), '#ffffff'], [new THREE.CylinderGeometry(0.22, 0.34, 1.6, 12).translate(0, BASE + 0.45, 0), '#ffffff']];
   const m = new THREE.Mesh(mergeGeos(cones), new THREE.MeshStandardMaterial({ color: '#10281a', roughness: 1, transparent: true })); m.castShadow = true; m.renderOrder = -1.5;
   const mat = () => bothSides(new THREE.MeshStandardMaterial({ map: needleTex(), vertexColors: true, roughness: 1, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true, transparent: true }));
-  const leaf = new THREE.Mesh(T.leaf, mat()), cap = new THREE.Mesh(T.cap, mat()); cap.material.color.set('#f8f6ff'); leaf.receiveShadow = cap.receiveShadow = true; leaf.renderOrder = -1.4; cap.renderOrder = -1.3; 
-  // 彩球挂在每层枝条的末端，颜色由主题定（main.js 的 applyTheme）
-  const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshStandardMaterial({ roughness: 0.15, transparent: true }), 84), M4 = new THREE.Matrix4();
-  for (let i = 0; i < 84; i++) { const ti = Math.min(8, 2 + Math.floor(7 * Math.sqrt((i + 0.5) / 84))), [r0, h, yc] = T.cones[ti], a = i * 2.399963, k = (i * 0.618) % 1, R = r0 / 0.74 * (0.86 + 0.05 * k), s = (0.095 + 0.05 * k) * (0.78 + ti / 9 * 0.32); balls.setMatrixAt(i, M4.makeScale(s, s, s).setPosition(Math.sin(a) * R, yc + 0.1 - h * (0.40 + 0.1 * k), Math.cos(a) * R)); balls.setColorAt(i, new THREE.Color('#ffffff')); }
-  balls.frustumCulled = false; balls.renderOrder = -1.2; m.add(leaf, cap, balls); return m;
+  const leaf = new THREE.Mesh(T.leaf, mat()), cap = new THREE.Mesh(T.cap, mat()); cap.material.color.set('#f8f6ff'); leaf.receiveShadow = cap.receiveShadow = true; leaf.renderOrder = -1.4; cap.renderOrder = -1.3;
+  grow(F, small).then((g) => { leaf.geometry.dispose(); cap.geometry.dispose(); leaf.geometry = g.leaf; cap.geometry = g.cap; needleMat(leaf.material); snowMat(cap.material); }).catch(() => {});
+  // 彩球：挂在枝条尖上，一个金帽一个小环。颜色由主题定（main.js 的 applyTheme）
+  const N = 96, balls = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshStandardMaterial({ roughness: 0.12, transparent: true }), N), hook = mergeGeos([[new THREE.CylinderGeometry(0.26, 0.30, 0.26, 12).translate(0, 1.06, 0), '#ffffff'], [new THREE.TorusGeometry(0.15, 0.045, 6, 14).translate(0, 1.32, 0), '#ffffff']]);
+  const caps = new THREE.InstancedMesh(hook, new THREE.MeshStandardMaterial({ color: '#f2bc50', roughness: 0.2, transparent: true }), N), M4 = new THREE.Matrix4(), pool = F.tips.filter((t) => t[2] > 0); let last = [];
+  for (let i = 0; i < N; i++) {
+    let best = null, bd = -1; for (let q = 0; q < 26; q++) { const t = pool[(i * 131 + q * 977 + 7) % pool.length], d = Math.min(9, ...last.map((o) => o.distanceTo(t[0]))) / (0.5 + t[2] * 0.09); if (d > bd) { bd = d; best = t; } } last.push(best[0]);   // 每次挑离已有彩球最远的枝尖，挂得匀
+    const s = (0.135 + 0.07 * ((i * 0.618) % 1)) * (0.72 + best[2] * 0.045), p = best[0].clone(); p.x += Math.cos(best[1]) * s * 0.9; p.z += Math.sin(best[1]) * s * 0.9; M4.makeScale(s, s, s).setPosition(p.x, p.y - s * 1.1, p.z); balls.setMatrixAt(i, M4); caps.setMatrixAt(i, M4); balls.setColorAt(i, new THREE.Color('#ffffff'));
+  }
+  balls.frustumCulled = caps.frustumCulled = false; balls.renderOrder = caps.renderOrder = -1.2; m.add(leaf, cap, balls, caps); return m;
 }
 // 近处的雪松：places = [x, y, z, 高]。两种形状轮着用，和圣诞树是同一种画法
 const pineT = [];

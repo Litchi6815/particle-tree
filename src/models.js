@@ -39,7 +39,7 @@ export const wanted = (f) => count(tries(() => inLine(f)));   // 别处的下载
 let leaves;      // 树叶贴图没到之前先不放树，不然叶子会是一块块方片
 const leafReady = () => leaves ||= count(tries(() => inLine(() => new THREE.ImageLoader().loadAsync(BASE + 'leaves.webp')))).catch((e) => { leaves = null; throw e; });
 
-function loadGLB(name) {
+export function loadGLB(name) {
   if (!ONLINE) return Promise.reject(new Error('offline'));
   if (!cache.has(name)) cache.set(name, count(tries(() => Promise.all([inLine(() => fetchModel(name)), name.startsWith('flora/') && leafReady()]).then(([g]) => { g.scene.updateMatrixWorld(true); return g.scene; }))).catch((e) => { cache.delete(name); throw e; }));
   return cache.get(name);
@@ -92,14 +92,17 @@ const faced = (m) => { const [a, b, k] = FACE[m.name]; m.map = photoTex(a, [k, k
 // 树冠里露出来的细枝染上一点叶子的颜色，不会在花丛里显成一道道黑线
 const TWIG = { cherry: '#c890b4', willow: '#93ad4c', maple: '#a8522c', broad: '#6f8c40' };
 const twigs = (m, col) => { m.onBeforeCompile = (s) => { s.uniforms.uTwig = { value: new THREE.Color(col) }; s.vertexShader = 'varying float vWY;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWY = (modelMatrix * vec4(position, 1.0)).y;'); s.fragmentShader = 'uniform vec3 uTwig;\nvarying float vWY;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uTwig, smoothstep(-0.8, 1.6, vWY) * 0.85);'); }; m.customProgramCacheKey = () => 'twig'; };
-const packMats = new Map(), meshesOf = (src, name) => { const l = []; src.getObjectByName(name).traverse((o) => { if (o.isMesh) l.push(o); }); return l; };
+// xmas 包：雪用渐变的雪面画法；窗户按顶点颜色发光（中间亮、边上暖）
+export const vcGlow = (m) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;'); }; m.customProgramCacheKey = () => 'lampvc'; return m; };
+const xmasMat = (m, mn) => { if (mn === 'snow') { m.defines = { ...m.defines, SNOWY: 1 }; m.customProgramCacheKey = () => 'snowy'; } if (mn === 'paper') { m.emissiveIntensity = 0.62; vcGlow(m); } if (mn === 'needles') m.side = THREE.DoubleSide; };
+const packMats = new Map(); export const meshesOf = (src, name) => { const l = []; src.getObjectByName(name).traverse((o) => { if (o.isMesh) l.push(o); }); return l; };
 export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint = {}, tap = true, shadow = true, onLoad } = {}) {
   const g = new THREE.Group(); g.position.set(...pos); g.rotation.y = rotY; g.scale.setScalar(scale); g.name = pack + '/' + name; g.userData.keep = true; late.set(g, []);
   loadGLB(pack + '/' + name).then((src) => {
     const list = meshesOf(src, name);
     for (const o of list) {
       const mn = o.material.name, col = tint[mn], twig = pack === 'flora' && mn === 'bark' && !col && TWIG[name], key = pack + mn + (col || '') + (twig || '');
-      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (twig) twigs(m, twig); if (mn.startsWith('leaf_')) leafMat(m); if (mn === 'glassy') glassy(m); if (mn === 'card') papery(m); if (name === 'snowman' && mn === 'snow') papery(m, 0.8); if (FACE[mn]) faced(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
+      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (twig) twigs(m, twig); if (mn.startsWith('leaf_')) leafMat(m); if (mn === 'glassy') glassy(m); if (pack === 'xmas') xmasMat(m, mn); if (mn === 'card') papery(m); if (name === 'snowman' && mn === 'snow') papery(m, 0.8); if (FACE[mn]) faced(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
       if ((SOFT[mn]?.[1] || FACE[mn]) && !o.geometry.attributes.uv) boxUV(o);
       const m = new THREE.Mesh(o.geometry, packMats.get(key)); m.userData.shared = true; o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
       m.castShadow = shadow; m.receiveShadow = true; g.add(m);
@@ -132,7 +135,7 @@ export function scatter(pack, name, n, fn, { tint = {}, shadow = false, mat: twe
   const g = new THREE.Group(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), c = new THREE.Color(); g.name = pack + '/' + name; g.userData.keep = true; g.userData.noTap = true; late.set(g, []);
   loadGLB(pack + '/' + name).then((src) => {
     const list = meshesOf(src, name).map((o) => {
-      const m = o.material.clone(); m.vertexColors = true; if (tint[o.material.name]) m.color.set(tint[o.material.name]); if (o.material.name.startsWith('leaf_')) leafMat(m); if (o.material.name === 'glassy') glassy(m); m.name = o.material.name; if (FACE[m.name]) faced(m); if (/grass|petal|paper$/.test(m.name)) m.side = THREE.DoubleSide; const plain = tweak?.(m, o.material.name) === 'plain'; if ((m.map || m.emissiveMap) && !o.geometry.attributes.uv) boxUV(o);
+      const m = o.material.clone(); m.vertexColors = true; if (tint[o.material.name]) m.color.set(tint[o.material.name]); if (o.material.name.startsWith('leaf_')) leafMat(m); if (o.material.name === 'glassy') glassy(m); m.name = o.material.name; if (FACE[m.name]) faced(m); if (/grass|petal|paper$/.test(m.name)) m.side = THREE.DoubleSide; if (pack === 'xmas') xmasMat(m, m.name); const plain = tweak?.(m, o.material.name) === 'plain'; if ((m.map || m.emissiveMap) && !o.geometry.attributes.uv) boxUV(o);
       const im = new THREE.InstancedMesh(o.geometry, m, n); im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.userData.keep = true; im.userData.base = o.matrixWorld.clone(); im.userData.plain = plain; g.add(im); return im;
     });
     g.userData.each = (f = fn, colors = false) => { for (let i = 0; i < n; i++) { M.identity(); c.set('#ffffff'); f(i, M, c); for (const im of list) { im.setMatrixAt(i, W.multiplyMatrices(M, im.userData.base)); if (colors && !im.userData.plain) im.setColorAt(i, c); } } for (const im of list) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } };

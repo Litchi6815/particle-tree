@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter as G, map_coordinates
 W, H, AZ, E0, E1 = 4096, 1540, 85., -8., 56.
+if sys.argv[1:] == ['shengdan']: W, AZ = 8648, 190.     # 圣诞能整圈转：画满 360 度，两头各多画 10 度，最后叠在一起接成无缝
 ppd = W / (2 * AZ)
 az = np.linspace(-AZ, AZ, W, dtype=np.float32)[None]; el = np.linspace(E1, E0, H, dtype=np.float32)[:, None]
 X = lambda a: (a + AZ) * ppd
@@ -41,7 +42,7 @@ BIG = [(-70, 3, 40, 9, 1, .55), (-30, 2.5, 34, 6, 2, .55), (8, 2.5, 36, 7, 3, .5
 SEA = [(a, -6, 34, 9 + (i * 37 % 7), 60 + i, .35) for i, a in enumerate(range(-84, 90, 24))] + [(a, -8, 30, 8 + (i * 23 % 6), 70 + i, .08) for i, a in enumerate(range(-74, 86, 21))]
 # base/cool：靠近太阳和远离太阳两套渐变；L：光从哪来（左右、上、向前）；stars、mw 星星和银河的多少
 SKIES = {
- 'shengdan': dict(seed=7, sun=(-13, 1.5), base=[(-8, '#f7b38f'), (0, '#ffd0a0'), (3, '#ffb58c'), (8, '#f58ea0'), (15, '#b878c8'), (24, '#6a6fd0'), (35, '#3356b4'), (46, '#1b3488'), (56, '#101f60')], cool=[(-8, '#c98fc0'), (0, '#f2a6b4'), (5, '#d98cc0'), (12, '#8d74cc'), (22, '#4b62c2'), (35, '#2648a2'), (46, '#16307e'), (56, '#0d1a56')], glow='#ffcf80', gk=1, stars=1, mw=1, ci=('#ffb0b4', '#a9a8ec', .62), pal='pink', clouds=BIG, hz='#ffc6a4', valley=True),
+ 'shengdan': dict(seed=7, sun=(-13, 1.5), base=[(-8, '#f7b38f'), (0, '#ffd0a0'), (3, '#ffb58c'), (8, '#f58ea0'), (15, '#b878c8'), (24, '#6a6fd0'), (35, '#3356b4'), (46, '#1b3488'), (56, '#101f60')], cool=[(-8, '#c98fc0'), (0, '#f2a6b4'), (5, '#d98cc0'), (12, '#8d74cc'), (22, '#4b62c2'), (35, '#2648a2'), (46, '#16307e'), (56, '#0d1a56')], glow='#ffcf80', gk=1, stars=1, mw=1, ci=('#ffb0b4', '#a9a8ec', .62), pal='pink', clouds=BIG + [(118, 3, 40, 12, 211, .3), (-112, 4, 44, 12, 212, .3), (150, 2.5, 34, 6, 213, .4), (-150, 2.5, 38, 7, 214, .4), (98, 2.5, 26, 7, 215, .4), (-92, 2.5, 24, 6, 216, .4)], hz='#ffc6a4', valley=True),
  # ---- 其余 14 处。ranges：画在云后面的远山 (山脚仰角, 起伏, 种子, 横向尺度, 山顶色, 山脚色)；disc：太阳圆盘 (半径, 颜色)
  'yuandan': dict(seed=11, sun=(12, 5), base=[(-8, '#ffd9a0'), (0, '#ffe3a0'), (4, '#ffc27c'), (9, '#ff9f7c'), (16, '#ef92a0'), (25, '#8d9cc8'), (38, '#3f7fb8'), (56, '#1c4c8c')], cool=[(-8, '#f4bfa0'), (0, '#fbc8a0'), (6, '#e8a0a4'), (13, '#a490bc'), (24, '#5688bc'), (56, '#1a4788')], glow='#ffe08a', gk=.72, disc=(5.4, '#fffdf0'), stars=0, mw=0, ci=('#ffc09a', '#b8b4dc', .75), pal='orange', clouds=[(-58, 9, 40, 5, 11, .3), (-24, 13, 30, 3.5, 12, .35), (40, 11, 36, 5, 13, .3), (70, 16, 30, 6, 14, .25), (-70, 20, 30, 5, 15, .3), (30, 24, 26, 3.5, 16, .35), (-10, 27, 20, 3, 17, .4)], ranges=[(1.6, 3.4, 21, 700, '#c890a4', '#ffd0a4'), (.2, 2.0, 22, 420, '#a87c9c', '#fcc49c')], hz='#ffd8a0'),
  'chunjie': dict(seed=12, sun=(6, -3), base=[(-8, '#5a5a9c'), (0, '#7a6ca4'), (5, '#4a5ca4'), (12, '#2b4694'), (24, '#17307a'), (56, '#081644')], cool=[(-8, '#46589c'), (0, '#5066a8'), (7, '#34529c'), (18, '#1d3a86'), (56, '#081644')], glow='#ff9a60', gk=.3, stars=1.2, mw=.6, ci=('#7a88c8', '#5a78c8', .3), pal='night', clouds=[(-70, 10, 34, 8, 112, .2), (64, 12, 36, 9, 113, .2), (-20, 24, 20, 3, 114, .4)], ranges=[(6.5, 9, 31, 640, '#a9bdf0', '#4c64b0'), (3, 6, 32, 420, '#7c94dc', '#5a6cb4')], hz='#8a78ac'),
@@ -87,7 +88,7 @@ def paint(name):
         if P['mw'] > 1.2: core = np.exp(-(q / 4.5) ** 2) * ss(12, 24, el); img += (core * (.25 + .5 * ss(.35, .7, mw)) * .42)[..., None] * hexc('#ffe4f4'); img *= 1 - (core * ss(.56, .66, noise(H, W, 90, 160, 5)) * .35)[..., None]
     if P['stars']:
         st = np.zeros((H, W, 3), np.float32); wide = P['mw'] > 1
-        for _ in range(int(5200 * P['stars'])):
+        for _ in range(int(5200 * P['stars'] * AZ / 85)):
             x = rng.random() * W; e = 12 + rng.random() ** .8 * 44; y = Y(e); m = rng.random()
             if m < .5 and rng.random() > .3 + np.exp(-(((e - 34) - (x / ppd - AZ - 4) * .55) / 9) ** 2): continue
             b = (.15 + .85 * rng.random() ** (3.6 if wide else 5)) * ss(11, 26, e) * min(1, .5 + P['stars'] * .5); c = hexc(['#ffffff', '#cfe0ff', '#ffe6cc', '#ffd0e6'][rng.integers(4)])
@@ -159,6 +160,9 @@ def paint(name):
     else:
         q = (np.exp(-((np.maximum(el, 0)) / 3.2) ** 2) * .55)[..., None]; img = img * (1 - q) + q * hz
     img += (noise(H, W, 3, 5, 2) - .5)[..., None] * .014
+    if AZ > 180:
+        e = int(round((AZ - 180) * ppd)); w = np.linspace(0, 1, 2 * e, dtype=np.float32)[None, :, None]; seam = img[:, W - 2 * e:] * (1 - w) + img[:, :2 * e] * w; img = np.concatenate([seam[:, e:], img[:, 2 * e:W - 2 * e], seam[:, :e]], 1)
+        Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)).resize((4096, H // 2), 3).save(f'{OUT}/{name}-s.jpg', quality=88, subsampling=0, optimize=True, progressive=True)
     im = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)); os.makedirs(OUT, exist_ok=True); im.save(f'{OUT}/{name}.jpg', quality=84, subsampling=0, optimize=True, progressive=True); print(name, flush=True)
 
 # 圣诞雪坡下的山谷：远山、湖、小城的灯火
@@ -174,8 +178,8 @@ def valley(img, SUN, noise):
     lake += (np.exp(-((az - SUN[0]) / (2.2 + (-1.6 - el).clip(0) * 1.2)) ** 2) * ss(.45, .62, rip))[..., None] * hexc('#ffd48a') * .8; img = img * (1 - wl[..., None]) + lake * wl[..., None]
     land = ss(-.03, .03, -2.0 + .55 * ridge(0, 1., 33, 240)[None] - 1.44 * np.exp(-((az + 16) / 18) ** 2) + .10 * noise(H, W, 900, 9, 3) - el)
     img = img * (1 - land[..., None]) + ramp(el[:, 0], [(-8, '#20265e'), (-2, '#5a5098')])[:, None] * (.85 + .3 * noise(H, W, 5, 9, 3))[..., None] * land[..., None]
-    L = np.zeros((H, W, 3), np.float32); cent = [(rng.uniform(-82, 82), rng.uniform(1.2, 5)) for _ in range(20)] + [(-30, 4), (10, 3.5), (3, 2.5), (17, 2), (26, 4), (38, 5)]
-    for _ in range(6500):
+    L = np.zeros((H, W, 3), np.float32); cent = [(rng.uniform(-AZ + 3, AZ - 3), rng.uniform(1.2, 5)) for _ in range(20 if AZ < 100 else 46)] + [(-30, 4), (10, 3.5), (3, 2.5), (17, 2), (26, 4), (38, 5)]
+    for _ in range(6500 if AZ < 100 else 14000):
         c, s = cent[rng.integers(len(cent))]; a = c + rng.normal() * s; dep = rng.random() ** 1.8 * 5; e = -2.05 - dep
         if rng.random() < .6: e = round(e / .28) * .28 + .05 * np.sin(a * .8); a += rng.normal() * 2
         x, y = int(X(a)), int(Y(e))

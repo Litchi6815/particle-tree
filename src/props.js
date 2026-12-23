@@ -1,6 +1,7 @@
 // 节日用的小物件：礼盒、灯笼、春联、蜡烛、灯串、花枝、点心茶具……各个场景按需要拿来摆。
 import * as THREE from 'three';
 import { tween, ease, sfx } from './interact.js';
+import { part } from './boughs.js';
 import { asset } from './models.js';
 import { firBranch, lerp } from './world.js';
 import { C, bulb, std, glow, roundBox, cyl, sphere, picture, canvasTex } from './scenekit.js';
@@ -59,6 +60,16 @@ export function garland(g, pb, pts, lights = ['#ffd27a'], { r = 0.3, dense = 38 
   for (let i = 0; i < L * 0.9; i++) { const p = curve.getPointAt((i + 0.5) / Math.ceil(L * 0.9)), b = sphere(0.085, gold, 14); b.position.set(p.x, p.y - 0.06, p.z + r * 0.55); g.add(b); }
   const nl = Math.round(L * 4.5); for (let i = 0; i < nl; i++) { const p = curve.getPointAt(i / (nl - 1)); bulb(pb, p.x + (rand() - 0.5) * r * 0.8, p.y + (rand() - 0.5) * r * 0.8, p.z + r * 0.6, lights[i % lights.length], 0.13, 0.42); }
 }
+const PI = Math.PI;
+// 礼盒上的花样是一颗颗凸起来的小浮雕（雪花、圆点、星星、小松树），不是印上去的图
+function emboss(g, lid, w, h, d, lh, rw, kind, ink) {
+  part(['flake', 'dot', 'starlet', 'pinelet'][kind]).then((geo) => {
+    const k = [0.62, 0.30, 0.42, 0.62][kind], put = [], M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    const face = (len, hh, ry, off, y0) => { const step = 0.27, nx = Math.max(2, Math.round(len / step)), ny = Math.max(1, Math.round(hh / step)); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const u = ((i + 0.5 + (j % 2 ? 0.25 : -0.25) * (nx > 2)) / nx - 0.5) * len, s = step * k * ((i + j) % 2 ? 1 : 0.72); if (Math.abs(u) < rw / 2 + s * 0.52 || Math.abs(u) > len / 2 - s * 0.5) continue; put.push([Math.cos(ry) * u + Math.sin(ry) * off, y0 + (j + 0.5) / ny * hh, -Math.sin(ry) * u + Math.cos(ry) * off, ry, s]); } };
+    face(w, h * 0.80, 0, d / 2, 0.02); face(w, h * 0.80, PI, d / 2, 0.02); face(d, h * 0.80, PI / 2, w / 2, 0.02); face(d, h * 0.80, -PI / 2, w / 2, 0.02);
+    const m = new THREE.InstancedMesh(geo, std(ink, { roughness: 0.4 }), put.length); put.forEach(([x, y, z, ry, s], i) => m.setMatrixAt(i, M.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(0, ry, kind === 0 ? i : 0)), new THREE.Vector3(s, s, s)))); m.receiveShadow = true; m.frustumCulled = false; g.add(m);
+  }).catch(() => {});
+}
 export function gift(w, h, d, paper, ribbon, pattern = 0, bow = true) {
   const calm = (c) => { const k = C(c), l = k.getHSL({}).l; return l > 0.6 ? '#' + k.multiplyScalar(0.74).getHexString() : c; }; paper = calm(paper); ribbon = calm(ribbon);   // 很浅的纸和缎带压一点，夜里灯一照不会亮成一团白
   const lum = C(paper).getHSL({}).l, ink = lum > 0.45 ? 'rgba(160,40,44,.75)' : 'rgba(255,240,214,.62)', ink2 = lum > 0.45 ? 'rgba(44,92,70,.75)' : 'rgba(232,196,110,.75)';
@@ -74,7 +85,7 @@ export function gift(w, h, d, paper, ribbon, pattern = 0, bow = true) {
     // 纸张细细的纹理
     for (let i = 0; i < 1400; i++) { c.fillStyle = i % 2 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.035)'; c.fillRect(rand() * W, rand() * W, 1 + rand() * 5, 1); }
   }, { repeat: [0.8, 0.8] });
-  const g = new THREE.Group(), rm = std(ribbon, { roughness: 0.32, metalness: 0.12 }), pm = std('#ffffff', { map: tex, roughness: 0.42 }), rw = Math.min(0.17, w * 0.17);
+  const g = new THREE.Group(), raised = pattern >= 10, rm = std(ribbon, { roughness: 0.32, metalness: 0.12 }), pm = raised ? std(paper, { roughness: 0.42 }) : std('#ffffff', { map: tex, roughness: 0.42 }), rw = Math.min(0.17, w * 0.17);
   // 盒身 + 单独的盖子（点了会弹开）
   const bh = h * 0.84, lh = h * 0.2;
   const b = roundBox(w, bh, d, 0.03, pm); b.position.y = bh / 2; g.add(b);
@@ -83,6 +94,7 @@ export function gift(w, h, d, paper, ribbon, pattern = 0, bow = true) {
   const lid = new THREE.Group(); lid.position.set(0, h - lh, -d / 2 - 0.03);   // 绕后边沿翻开
   const lb = roundBox(w + 0.06, lh, d + 0.06, 0.03, pm); lb.position.set(0, lh / 2, d / 2 + 0.03); lid.add(lb);
   for (const [a, b] of [[w + 0.08, rw], [rw, d + 0.08]]) { const q = roundBox(a, lh + 0.016, b, 0.008, rm); q.position.set(0, lh / 2, d / 2 + 0.03); lid.add(q); }
+  if (raised) emboss(g, lid, w, bh, d, lh, rw, pattern - 10, ribbon);
   // 蝴蝶结：大盒子用层层叠叠的花球结，小盒子用带飘带的双圈结
   const pom = w > 0.72, bs = pom ? Math.min(1, w * 0.78) : Math.min(0.8, w * 0.95);
   const bw = asset('chalet', pom ? 'bowB' : 'bowA', { pos: [0, lh - 0.01, d / 2 + 0.03], scale: bs, rotY: w * 7 % 0.8 - 0.2, tint: { ribbon }, tap: false }); if (bow) lid.add(bw);

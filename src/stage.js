@@ -50,6 +50,7 @@ export class Stage {
     const { g, u, atm } = this; this.shade(0, 0, 7.6, 0.55);
     if (!this.lights.tree) this.light('tree', '#ffd09a', data.treeI ?? 15, 20, 0, 3.4, 2.6, 1.55);
     if (this.lan.length) g.add(glows(u, this.lan, { k: 0.24, day: 0.15 }));
+    if (data.free) { const h = new THREE.HemisphereLight(0, 0, 0); this.out.add(h); }   // 打开“挡住镜头就淡出”（anime.js）
     finish(g); if (this.pb.size) g.add(this.pb.build(envUniforms(u)));
     const base = Object.fromEntries(Object.entries(this.lights).map(([k, v]) => [k, v[1]]));
     g.userData = { portraitZoom: 0.25, portraitLift: 0.5, maxZoom: 1.15, tiltMin: -0.04, viewLimit: 0.8, reflect: 0, bloom: 0.72, bright: true, fire: 0, body: [[0.16, 0.3, 0.2], 1.0], party: [16, 4, 14, -22, -34], ...data, slots: this.slots, lights: this.lights, fog: atm.fog,

@@ -50,7 +50,9 @@ camera.position.set(0, 0.6, camDist);
 // 散开时可以拉近看照片：pan 是镜头对准的位置（缩放时让鼠标/手指下的照片保持不动）
 const pan = new THREE.Vector2(), panCur = new THREE.Vector2();
 const CARD_Z = 1.5;
-const minDist = () => (state.scattered ? 3 : 8);
+// 能自由看的场景（userData.free）：镜头绕着树整圈转、能俯看仰看、能走近
+const free = () => !!scenes?.current?.userData.free;
+const minDist = () => (state.scattered ? 3 : free() ? 4.6 : 8);
 const maxDist = () => { const k = scenes?.current?.userData.maxZoom; return k ? fitDistance() * k : Math.max(30, fitDistance() * 1.3); };
 const tiltMin = () => scenes?.current?.userData.tiltMin ?? -0.5;
 function panLimit(d) { return THREE.MathUtils.clamp((fitDistance() - d) / (fitDistance() - 3), 0, 1) * 7; }
@@ -624,7 +626,7 @@ el.addEventListener('pointermove', (e) => {
     // 双指：捏合缩放（以两指中点为中心），同时两指一起移动可以平移
     const span = Math.max(pinchSpan(), 1), mid = pinchCenter();
     zoomAt(pinchStart / span, mid.x, mid.y);
-    if (state.scattered) panBy(mid.x - pinchMid.x, mid.y - pinchMid.y);
+    if (state.scattered || free()) panBy(mid.x - pinchMid.x, mid.y - pinchMid.y);
     pinchStart = span; pinchMid = mid;
     state.lastInput = performance.now();
   } else if (down) {
@@ -635,21 +637,25 @@ el.addEventListener('pointermove', (e) => {
       down.drag = true;
       return;
     }
-    if (zoomedIn()) panBy(dx, dy);                 // 拉近以后，拖动是平移，方便看旁边的照片
+    if (zoomedIn() || (free() && (e.shiftKey || e.buttons === 2))) panBy(dx, dy);                 // 拉近以后，拖动是平移，方便看旁边的照片
     else {
       // 屋里：拖动=整个视角绕着树转（房间和树一起转），转到墙角附近停住；星空里照旧整圈转
       const lim = viewLimit();
-      const v0 = state.targetViewRot, d = lim ? dx * 2.2 / Math.max(320, el.clientWidth) : dx * 0.008;   // 屋里：划过整个屏幕宽转约 2.2 弧度（墙角到墙角）
+      const v0 = state.targetViewRot, d = lim ? dx * 2.2 / Math.max(320, el.clientWidth) : dx * (free() ? 3.4 / Math.max(420, el.clientWidth * 0.75) : 0.008);   // 屋里：划过整个屏幕宽转约 2.2 弧度（墙角到墙角）
       const v1 = lim ? THREE.MathUtils.clamp(v0 + d, -lim, lim) : v0 + d;
+      if (!e.shiftKey) spinV = spinV * 0.6 + (v1 - v0) * 0.4;
       state.targetRotY += v1 - v0;
       state.targetViewRot = v1;
-      state.targetTilt = THREE.MathUtils.clamp(state.targetTilt + dy * 0.004, tiltMin(), 0.5);
+      state.targetTilt = THREE.MathUtils.clamp(state.targetTilt + dy * 0.004, tiltMin(), free() ? 1.12 : 0.5);
     }
     state.lastInput = performance.now();
   }
 });
+let spinV = 0;      // 松手时还带着的转速：顺着惯性再滑一小段
+el.addEventListener('contextmenu', (e) => e.preventDefault());
 const up = (e) => {
   pointers.delete(e.pointerId);
+  if (free() && down?.drag && performance.now() - state.lastInput < 60 && !reduceMotion) { const v = THREE.MathUtils.clamp(spinV * 7, -0.9, 0.9); state.targetViewRot += v; state.targetRotY += v; } spinV = 0;
   if (wakeTap) { wakeTap = false; down = null; }          // 界面退场时点的第一下只是叫醒它
   if (down && pointers.size === 0 && !down.drag && e.timeStamp - down.t < 700) {
     const hit = photos.pick(e.clientX, e.clientY, camera);
@@ -1462,14 +1468,15 @@ function frame() {
   state.targetViewRot += state.spin * dt;
   if (scenes.current !== lastSceneG) {            // 换场景：视角回到正面（屋里不能停在转出墙外的角度）
     lastSceneG = scenes.current;
-    if (viewLimit()) state.targetViewRot = state.viewRot = 0;
+    if (viewLimit() || free()) state.targetViewRot = state.viewRot = 0;
+    if (free()) { state.targetTilt = scenes.current.userData.tilt0 ?? 0; state.tilt = state.targetTilt; }
   }
   { const lim = viewLimit(); if (lim) state.targetViewRot = THREE.MathUtils.clamp(state.targetViewRot, -lim, lim); }
   state.viewRot += (state.targetViewRot - state.viewRot) * Math.min(1, dt * 6);
-  if (idle) state.targetTilt *= 0.98;
+  if (idle && !free()) state.targetTilt *= 0.98;
   state.rotY += (state.targetRotY - state.rotY) * Math.min(1, dt * 6);
   state.tilt += (state.targetTilt - state.tilt) * Math.min(1, dt * 4);
-  tree.rotation.set(state.tilt * 0.6, state.rotY, 0);
+  tree.rotation.set(free() ? 0 : state.tilt * 0.6, state.rotY, 0);
   uniforms.uTreeRot.value = state.rotY;
   tree.updateMatrix();
   photoGroup.matrix.copy(tree.matrix);
@@ -1486,8 +1493,12 @@ function frame() {
   camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y + lift;
   camera.position.z = camZ;
   camera.lookAt(panCur.x, 0.2 + panCur.y + lift, 0);
+  if (free()) {      // 俯仰是镜头真的绕着树上下走；散开看照片时回到正前方。镜头不钻进雪地里
+    const a = Math.asin(0.4 / camZ) + state.tilt * (1 - state.prog), ty = 0.2 + panCur.y + lift, c = Math.cos(state.viewRot), s = Math.sin(state.viewRot), y = ty + Math.sin(a) * camZ, z = Math.cos(a) * camZ, g = scenes.current.userData.floor?.(panCur.x * c - z * s, panCur.x * s + z * c) ?? -9;
+    camera.position.set(panCur.x, Math.max(y, g + 0.75), z); camera.lookAt(panCur.x, ty, 0);
+  }
   if (DEBUG && window.__t.view) { const [p, q, f] = window.__t.view; camera.position.set(...p); camera.lookAt(...q); if (f && camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } }   // 调试：把镜头搬到某件东西跟前
-  const tilt = state.tilt * 0.6;
+  const tilt = free() ? 0 : state.tilt * 0.6;
   scenes.update(dt, state.viewRot, tilt, camera);
   {
     // 太阳在屏幕上的位置：光束从那里散开
