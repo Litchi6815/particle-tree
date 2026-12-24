@@ -13,7 +13,7 @@ const COARSE = typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coars
 // lit 亮面，up / dn 朝上、朝下的影子；hor / mid 地平线和半空的颜色（水面、雾用）；day / dusk 决定灯亮多少
 const base = { day: 0, dusk: 0, off: [6, 3], fogK: 1, rays: 0.2, lamp: 1, edge: '#ff8f8a', bloom: 1.03 };
 export const LOOK = Object.fromEntries(Object.entries({
-  shengdan: { ring: true, at: [-13, 1.5], dir: [-0.78, 0.42, -0.46], lit: '#fff0e8', up: '#7f8ce8', dn: '#8078c4', hor: '#f2a6b4', mid: '#8d74cc', fog: '#dc9ecb', rays: 0.3, dusk: 1 },
+  shengdan: { ring: true, peaks: true, at: [-13, 4], dir: [-0.78, 0.42, -0.46], lit: '#fff0e8', up: '#7f8ce8', dn: '#8078c4', hor: '#f2a6b4', mid: '#8d74cc', fog: '#dc9ecb', rays: 0.3, dusk: 1 },
   yuandan: { at: [12, 5], off: [4, 4], dir: [0.32, 0.5, -0.62], lit: '#ffe0b4', up: '#a89cd4', dn: '#a4809c', hor: '#ffd0a0', mid: '#ef92a0', fog: '#ffc8a4', day: 0.4, dusk: 0.6, rays: 0.34, edge: '#ff9a70' },
   chunjie: { at: [6, -3], off: [4, 6], dir: [-0.5, 0.62, 0.42], lit: '#dfe4ff', up: '#6a7cd8', dn: '#5a4c90', hor: '#6a68a8', mid: '#2b4694', fog: '#4e5ca4', rays: 0, edge: '#c890d8' },
   yuanxiao: { at: [-24, 21], off: [0, -10], dir: [-0.4, 0.66, -0.2], lit: '#c8e4e4', up: '#4a8494', dn: '#3a5470', hor: '#2f6a78', mid: '#133a56', fog: '#245a70', rays: 0.05, edge: '#ffb070' },
@@ -111,15 +111,24 @@ const plain = () => { const c = document.createElement('canvas'); c.width = 4; c
 export function skyTexture(want = (p) => p) {
   const id = nowId; if (cache.has(id)) return cache.get(id);
   const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; if (LOOK[id].ring) t.wrapS = THREE.RepeatWrapping; cache.set(id, t);
-  if (ONLINE) want(() => loader.loadAsync(`./vendor/sky/${id}${LOOK[id].ring && COARSE ? '-s' : ''}.jpg`)).then((im) => { t.image = im; t.needsUpdate = true; }, () => cache.delete(id)); else { t.image = plain(); t.needsUpdate = true; }
+  if (ONLINE) want(() => loader.loadAsync(`./vendor/sky/${id}${LOOK[id].ring ? (COARSE ? '-s' : '') + '.webp' : '.jpg'}`)).then((im) => { t.image = im; t.needsUpdate = true; }, () => cache.delete(id)); else { t.image = plain(); t.needsUpdate = true; }
+  return t;
+}
+// 最远处的一整圈雪山：真的地形算出来的一条全景（tools/sky/peaks.c），按真实角度贴在天空前面，不跟着天空缩放
+let peaksT = null;
+export function peaksTexture(want = (p) => p) {
+  if (peaksT) return peaksT;
+  const t = peaksT = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.wrapS = THREE.RepeatWrapping;
+  if (ONLINE) want(() => loader.loadAsync('./vendor/sky/peaks.webp')).then((im) => { t.image = im; t.needsUpdate = true; }, () => { peaksT = null; });
   return t;
 }
 // 天空图取色：方向 → 图上的位置。竖屏看到的范围窄，把天空缩小一些，云和太阳都能进画面
 export const SKY_GLSL = /* glsl */`
   uniform sampler2D uSky; uniform vec3 uMap; uniform vec3 cHor, cMid;
   // uMap = [缩小几倍, 正中对着哪个方位, 1 是画满一整圈的图]。整圈的图正面按倍数缩小，越往背后越慢慢补回来，转一圈正好接上
-  vec2 skyUV(vec3 d){ float a = degrees(atan(d.x, -d.z)), e = (degrees(asin(clamp(d.y, -1.0, 1.0))) * uMap.x + 8.0) / 64.0, u;
-    if (uMap.z > 0.5) { float b = abs(a), k = 45.0 * uMap.x; b = b < 45.0 ? b * uMap.x : k + (180.0 - k) * (b - 45.0) / 135.0; u = (sign(a) * b + uMap.y) / 360.0 + 0.5; float p = fract(u), q = fract(u + 0.5) - 0.5; return vec2(fwidth(p) <= fwidth(q) + 1e-5 ? p : q, e); }
+  vec2 skyUV(vec3 d){ float a = degrees(atan(d.x, -d.z)), e0 = degrees(asin(clamp(d.y, -1.0, 1.0))), e = (e0 * uMap.x + 8.0) / 64.0, u;
+    if (uMap.z > 0.5) { float b = abs(a), k = 45.0 * uMap.x; e = (e0 * mix(uMap.x, (180.0 - k) / 135.0, smoothstep(30.0, 120.0, b)) + 8.0) / 64.0;   // 背后上下也跟着放慢，星星不会被拉扁
+      b = b < 45.0 ? b * uMap.x : k + (180.0 - k) * (b - 45.0) / 135.0; u = (sign(a) * b + uMap.y) / 360.0 + 0.5; float p = fract(u), q = fract(u + 0.5) - 0.5; return vec2(fwidth(p) <= fwidth(q) + 1e-5 ? p : q, e); }
     u = (a * uMap.x + uMap.y) / 170.0 + 0.5; u = 1.0 - abs(1.0 - mod(u, 2.0));   // 转到图的边缘外面时照镜子接下去，云不会被拉成一条条横线
     return vec2(clamp(u, 0.002, 0.998), e); }
   vec3 skyAt(vec3 d, float bias){ vec2 q = skyUV(d); return texture2D(uSky, vec2(q.x, clamp(q.y, 0.002, 0.998)), bias).rgb; }`;

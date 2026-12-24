@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { FLOOR, C } from './scenekit.js';
 import { follow, yieldDepth, photoTex, wanted } from './models.js';
 import { layout, grow, needleMat, snowMat } from './boughs.js';
-import { look, skyTexture, skyMap, SKY_GLSL, conifer, needleTex, bothSides } from './anime.js';
+import { look, skyTexture, skyMap, SKY_GLSL, conifer, needleTex, bothSides, peaksTexture } from './anime.js';
 
 // ---------- 随机和噪声 ----------
 export function seeded(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
@@ -42,14 +42,15 @@ function noiseTexture() {        // 可平铺的平滑噪声贴图，给火焰�
 export function atmosphere(g, u, over = {}, { fog = 0.008, shadow = 0, small = false } = {}) {
   void over;   // 各场景以前的昼夜颜色，动漫版不用
   const L = look(), D = new THREE.Vector3(...L.dir).normalize(), cur = { hor: C(L.hor), mid: C(L.mid), glow: C(L.lit), top: C(L.up), sun: C(L.lit), hemi: C(L.up), gnd: C(L.dn) };
-  const uni = { ...skyU(), uTime: u.uTime, uProg: u.uProg, uFade: u.uFade, uMeteor: { value: L.day > 0.3 ? 0 : 1 } };
+  const uni = { ...skyU(), uPeaks: { value: L.peaks ? peaksTexture(wanted) : null }, uTime: u.uTime, uProg: u.uProg, uFade: u.uFade, uMeteor: { value: L.day > 0.3 ? 0 : 1 } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(170, 48, 32), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: uni,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `${SKY_GLSL} uniform float uProg, uFade, uTime, uMeteor; varying vec3 vD;
+    fragmentShader: `${SKY_GLSL} ${L.peaks ? 'uniform sampler2D uPeaks;' : ''} uniform float uProg, uFade, uTime, uMeteor; varying vec3 vD;
       void main(){ vec3 d = normalize(vD); vec2 q = skyUV(d); vec3 c = texture2D(uSky, vec2(q.x, clamp(q.y, 0.002, 0.998))).rgb; if (uMap.z > 0.5) c = mix(c, vec3(0.006, 0.013, 0.105), smoothstep(0.80, 0.985, q.y));
         float t = fract(uTime / 11.0) * 11.0; vec2 a = vec2(-6.0 + t * 26.0, 46.0 - t * 13.0) - vec2((q.x - 0.5) * (uMap.z > 0.5 ? 360.0 : 170.0), q.y * 64.0 - 8.0), dir = normalize(vec2(26.0, -13.0));   // 流星：头亮尾淡
         float s = dot(a, dir), w = abs(a.x * dir.y - a.y * dir.x); c += vec3(0.9, 0.93, 1.0) * smoothstep(-0.05, 0.0, s) * exp(-max(s, 0.0) / 3.6) * exp(-w * w / 0.012) * smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.75, 1.1, t)) * uMeteor;
+        ${L.peaks ? `{ float e = (degrees(asin(clamp(d.y, -1.0, 1.0))) + 5.0) / 33.75, w = atan(d.x, -d.z) / 6.2831853 + 0.5, p = fract(w), r = fract(w + 0.5) - 0.5; vec4 m = texture2D(uPeaks, vec2(fwidth(p) <= fwidth(r) + 1e-5 ? p : r, clamp(e, 0.004, 0.996))); c = mix(c, m.rgb, m.a); }` : ''}
         gl_FragColor = vec4(c * uFade * (1.0 - uProg * 0.6), 1.0); }`,
   }));
   dome.renderOrder = -20; dome.userData.keep = true; g.add(dome);

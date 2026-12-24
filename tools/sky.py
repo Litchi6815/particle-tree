@@ -7,6 +7,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter as G, map_coordinates
 W, H, AZ, E0, E1 = 4096, 1540, 85., -8., 56.
 if sys.argv[1:] == ['shengdan']: W, AZ = 8648, 190.     # 圣诞能整圈转：画满 360 度，两头各多画 10 度，最后叠在一起接成无缝
+# 圣诞现在用的是 tools/sky/xmas.sh 算出来的天空和雪山，这里的 shengdan 只留作参考
 ppd = W / (2 * AZ)
 az = np.linspace(-AZ, AZ, W, dtype=np.float32)[None]; el = np.linspace(E1, E0, H, dtype=np.float32)[:, None]
 X = lambda a: (a + AZ) * ppd

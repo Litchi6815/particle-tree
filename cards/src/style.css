@@ -251,10 +251,11 @@ body:is(.loading,.reading,.writing,.flying) #bHelp{opacity:0;pointer-events:none
 .wax{overflow:hidden}.wax::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 42%,rgba(255,240,210,.35) 50%,transparent 58%) 120% 0/260% 100% no-repeat;animation:sweep 5.5s ease-in-out infinite;pointer-events:none}
 @keyframes sweep{0%,55%{background-position:120% 0}85%,100%{background-position:-60% 0}}
 /* 备案号：贴着最底下，数字要认得清，所以不用手写体；有它的时候底部的东西都往上让一点 */
-.filed{--b:calc(env(safe-area-inset-bottom,0px) + 22px)}
-#icp{position:fixed;z-index:2;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 5px);translate:-50% 0;padding:2px 11px;border-radius:10px;font:11px/15px system-ui,"PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.04em;white-space:nowrap;color:#fff6e2;text-decoration:none;background:rgba(58,32,98,.58)}
-#icp::before{content:"";position:absolute;inset:-8px -10px -5px}
-#icp:hover{background:rgba(58,32,98,.8)}
+.filed{--b:calc(env(safe-area-inset-bottom,0px) + 17px)}
+#icp{position:fixed;z-index:2;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 2px);translate:-50% 0;font:10px/14px system-ui,"PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:.03em;white-space:nowrap;color:rgba(66,46,112,.78);text-shadow:0 0 2px rgba(240,232,250,.9),0 0 5px rgba(240,232,250,.8);text-decoration:none;transition:color .6s}
+#icp::before{content:"";position:absolute;inset:-8px -14px -2px}
+body:is(.reading,.writing) #icp{color:rgba(255,246,226,.5);text-shadow:none}
+#icp:is(:hover,:focus-visible){color:rgba(66,46,112,1);text-decoration:underline}
 /* 手机横过来：贺卡占满高度，按钮排到右边 */
 @media (max-height:460px) and (orientation:landscape){
 .inner .en{display:none}

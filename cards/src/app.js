@@ -2,7 +2,9 @@
 // 别人写的字一律用 textContent 或 fillText 放到页面上，从不当成网页代码。
 import { COVERS, WISHES, LINES, MAX, art, clean, plain } from './words.js';
 import { Shot } from './shot.js';
-import { World, sfx } from './world3d.js';
+import { World } from './world3d.js';
+import { opened, sent as sentSound, prime } from './sound.js';
+addEventListener('pointerup', prime, { once: true });
 import { snapshot } from './snapshot.js';
 import * as net from './net.js';
 
@@ -60,18 +62,18 @@ function wishFor(n) { let h = 7; for (const ch of n.toLowerCase()) h = (h * 31 +
 async function deliver() { if (busy) return; wish = wishFor(name); await receive(wish, name + ' 收'); wishActs(); busy = false; }
 async function receive(c, label) {      // 信从邮筒里飞出来，拆开，贺卡展开
   busy = true; body.add('flying'); world.go('mailbox'); const pic = ready(art(c).big);
-  await wait(1350); world.mailHop(); sfx.chime(); await wait(260);
+  await wait(1350); world.mailHop(); await wait(260);
   env.classList.remove('open', 'idle'); env.querySelector('.to').textContent = label; env.querySelector('.note').style.backgroundImage = `url("${art(c).small}")`; env.hidden = false; free(env);
   dim(true); body.add('reading'); await move(env, at(env, world.mailSpot(), -14), 'none', 1150).finished; free(env);
   env.classList.add('idle'); tip.textContent = '点一下，拆开它'; tip.hidden = false; env.focus({ preventScroll: true }); await pic;
-  await new Promise((r) => { env.onclick = r; }); env.onclick = null; tip.hidden = true; env.classList.remove('idle'); env.classList.add('open'); sfx.musicBox();
+  await new Promise((r) => { env.onclick = r; }); env.onclick = null; tip.hidden = true; env.classList.remove('idle'); env.classList.add('open'); opened();
   await wait(1150); fill(c); card.hidden = false; free(card);
   const e = env.getBoundingClientRect(), a = move(card, at(card, { x: e.left + e.width / 2, y: e.top + e.height * 0.12, w: e.width * 0.9 }), 'none', 800);
   env.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(40vh)' }], { duration: calm ? 1 : 700, easing: 'ease-in', fill: 'both' }).finished.then(() => { env.hidden = true; free(env); env.classList.remove('open'); });
   await a.finished; free(card); await wait(350); unfold(); await wait(1200); world.go('home', true);
 }
 function wishActs() { buttons([['存成图片', save], ['看看别的信', shut, true]], [['写一封给别人', () => shut(true).then(() => openWrite())], ['换个名字', () => shut(true).then(rename)]]); }
-async function showWish() { closeAll(false); if (busy) return; if (!name) return rename(); busy = true; wish ||= wishFor(name); fill(wish); await ready(art(wish).big); card.hidden = false; free(card); body.add('reading'); dim(true); sfx.chime(); const l = $('#bMine').getBoundingClientRect(); await move(card, at(card, { x: l.left + l.width / 2, y: l.top + 30, w: 50 }), 'none', 700).finished; free(card); unfold(); await wait(1000); wishActs(); busy = false; }
+async function showWish() { closeAll(false); if (busy) return; if (!name) return rename(); busy = true; wish ||= wishFor(name); fill(wish); await ready(art(wish).big); card.hidden = false; free(card); body.add('reading'); dim(true); const l = $('#bMine').getBoundingClientRect(); await move(card, at(card, { x: l.left + l.width / 2, y: l.top + 30, w: 50 }), 'none', 700).finished; free(card); unfold(); await wait(1000); wishActs(); busy = false; }
 // 合上，收走；陌生人的卡会飞回树上
 async function shut(only) {      // only 为 true 时收完就停，后面还有别的事要做
   if (busy || card.hidden) return; busy = true; acts.hidden = true; fold(); await wait(850); dim(false);
@@ -82,7 +84,7 @@ async function shut(only) {      // only 为 true 时收完就停，后面还有
 function rename() { waiting = []; $('#dot').hidden = true; bar.hidden = true; ask.hidden = false; ask.classList.remove('away'); $('#name').value = ''; $('#name').focus(); }
 ask.addEventListener('submit', async (e) => {
   e.preventDefault(); if (busy || !ask.checkValidity()) return; const n = clean($('#name').value, MAX.name); if (!n) { say(ask, '请先写下名字'); return $('#name').focus(); }
-  say(ask); name = n; net.kept.set('name', n); $('#name').blur(); sfx.tap(1); ask.classList.add('away'); await wait(450); ask.hidden = true; deliver();
+  say(ask); name = n; net.kept.set('name', n); $('#name').blur(); ask.classList.add('away'); await wait(450); ask.hidden = true; deliver();
 });
 
 // ---------- 摘一张 ----------
@@ -93,12 +95,12 @@ const unread = (c) => !c.own && !c.seen && !net.seen.has(c.id);
 async function pick() {
   if (busy) return; let c = world.nearest(unread);
   if (!c) { busy = true; await hangUp(); busy = false; c = world.nearest(unread); if (!c) { toast(cards.some((x) => !x.own) ? '树上的卡你都看过了，这张再读一遍吧' : '树上还没有别人的卡，写一张挂上去吧'); const l = world.cards.filter((x) => !x.data.own); c = l[Math.floor(Math.random() * l.length)]; if (!c) return; } }
-  busy = true; body.add('flying'); world.go('tree'); sfx.chime(); await wait(1000); busy = false; take(c.data);
+  busy = true; body.add('flying'); world.go('tree'); await wait(1000); busy = false; take(c.data);
 }
 async function take(c) {
   if (busy) return; busy = true; body.add('reading'); fill(c.own ? { ...c, hello: '你好，陌生人：', from: c.from || '没有署名的你' } : strange(c)); await ready(art(c).big);
-  const p = world.spot(c.id); world.sparkle(c.id); if (world.find(c.id)) world.hide(c.id); card.hidden = false; free(card); dim(true); sfx.tap(0.8, 'swing');
-  await move(card, at(card, p, -8), 'none', 950).finished; free(card); await wait(500); unfold(); sfx.chime(); await wait(1150);
+  const p = world.spot(c.id); world.sparkle(c.id); if (world.find(c.id)) world.hide(c.id); card.hidden = false; free(card); dim(true);
+  await move(card, at(card, p, -8), 'none', 950).finished; free(card); await wait(500); unfold(); await wait(1150);
   if (!c.own) { net.seen.add(c.id); net.open(c.id); }
   const quiet = [['存成图片', save]]; if (!c.own && !c.id.startsWith('house')) quiet.push(['举报这张', () => { net.report(c.id); gone(c.id); toast('收到，不会再给你看这张了'); }]);
   if (admin && !c.id.startsWith('house')) quiet.push(['拿掉这张', async () => { try { await net.remove(c.id, admin); gone(c.id); toast('已经拿掉，谁都看不到了'); } catch (e) { toast(e.message); } }]);
@@ -108,7 +110,7 @@ async function gone(id) { const c = world.find(id); await shut(); if (c) { world
 
 // ---------- 写一张 ----------
 let chosen = COVERS[0].id; const shot = new Shot($('#look'), () => say(form));
-const covers = COVERS.map((c) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', c.name); b.title = c.name; b.style.backgroundImage = `url(img/cover-${c.id}-s.webp)`; b.onclick = () => { choose(c.id); sfx.tap(0.7, 'swing'); }; return b; });
+const covers = COVERS.map((c) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', c.name); b.title = c.name; b.style.backgroundImage = `url(img/cover-${c.id}-s.webp)`; b.onclick = () => choose(c.id); return b; });
 $('#covers').append(...covers); $('#many').textContent = `共 ${COVERS.length} 款，左右滑动`;
 $('#covers').addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const i = (COVERS.findIndex((c) => c.id === chosen) + d + COVERS.length) % COVERS.length; choose(COVERS[i].id); covers[i].focus(); });
 function choose(id) {
@@ -116,7 +118,7 @@ function choose(id) {
   if (own) shot.show(); else { shot.hide(); $('#look').style.backgroundImage = `url(img/cover-${id}.webp)`; } $('#lookName').textContent = own ? '自己的照片' : COVERS.find((c) => c.id === id).name; $('#mineT').textContent = own ? '换一张照片' : '用自己的照片'; $('#lookTip').textContent = own ? (shot.loose ? '拖动照片，可以调整露出的部分。' : '') + (who === 'one' ? '只有收信人能看到。' : '挂到树上后，谁都能看到这张照片。') : '也可以从相册里挑一张做封面。'; draft();
 }
 $('#mine').onclick = () => $('#file').click();
-$('#file').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; $('#mineT').textContent = '正在放照片'; try { await shot.open(f); choose('photo'); sfx.tap(0.7, 'swing'); } catch { choose(chosen); toast('这张照片打不开，换一张试试'); } };
+$('#file').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; $('#mineT').textContent = '正在放照片'; try { await shot.open(f); choose('photo'); } catch { choose(chosen); toast('这张照片打不开，换一张试试'); } };
 const text = $('#text'), from = $('#from'), to = $('#to'), code = $('#code'), hint = $('#hint'), len = (s) => [...s.trim()].length; let who = 'all';
 const draft = () => net.kept.set('draft', { t: text.value, f: from.value, c: chosen, w: who, o: to.value });
 // 信纸跟着写的字变长，不在框里另外滚
@@ -129,7 +131,7 @@ function aim(w) {
   who = w; form.querySelector('.tabs').dataset.on = w; form.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-checked', b.dataset.to === w)); form.querySelector('.only').hidden = w !== 'one'; grow();
   form.querySelector('.rule').textContent = w === 'one' ? '不会挂到树上。ta来邮局写下这个名字，对上暗号才拆得开。' : '会挂到树上，来这里的人都有机会摘下来看。'; form.querySelector('[type=submit]').textContent = w === 'one' ? '封好，交给邮局' : '挂到树上'; greet(); say(form); if (chosen === 'photo') choose('photo');
 }
-form.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { aim(b.dataset.to); draft(); sfx.tap(0.9); }; });
+form.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { aim(b.dataset.to); draft(); }; });
 let line = Math.floor(Math.random() * LINES.length), lent = '';
 $('#lend').onclick = () => { const l = LINES[line++ % LINES.length]; text.value = lent && text.value.endsWith(lent) ? text.value.slice(0, -lent.length) + l : text.value + l; lent = l; count(); draft(); text.focus(); };
 async function openWrite(w) {
@@ -147,7 +149,7 @@ form.addEventListener('submit', async (e) => {
   net.kept.set('draft', { t: '', f: from.value, c: chosen, w: who }); lent = ''; document.activeElement?.blur();
   form.hidden = true; body.remove('writing'); body.add('flying'); world.go('mailbox'); env.className = ''; env.querySelector('.to').textContent = one ? `${c.to} 亲启` : '给一位陌生人'; env.hidden = false; free(env); dim(false);
   await move(env, 'translateY(18vh) scale(.6) rotate(6deg)', 'none', 600, 'cubic-bezier(.3,1.3,.4,1)').finished; await wait(900);
-  await move(env, 'none', at(env, world.mailSpot(), 12), 750, 'cubic-bezier(.5,0,.7,1)').finished; env.hidden = true; free(env); sfx.tap(1.6); world.mailHop(); await wait(300); sfx.chime(); await wait(900);
+  await move(env, 'none', at(env, world.mailSpot(), 12), 750, 'cubic-bezier(.5,0,.7,1)').finished; env.hidden = true; free(env); world.mailHop(); sentSound(); await wait(300); await wait(900);
   if (!one) { cards = [...cards, { ...c, own: true }]; world.setCards(mix(cards)); } world.go('home'); await wait(1200); if (!one) world.sparkle(c.id); body.remove('flying'); bar.hidden = false; busy = false;
   if (one) openSent(c); else toast(net.online() ? '寄出去了，挂在树上等人来摘' : '挂到树上了');
 });

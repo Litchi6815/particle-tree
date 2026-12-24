@@ -17,6 +17,7 @@ import { COVERS, RETIRED } from './words.js';
 
 const V3 = THREE.Vector3, clamp = THREE.MathUtils.clamp;
 const small = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
+for (const k of Object.keys(sfx)) sfx[k] = () => {};      // 点东西不出声；要出的两声在 sound.js
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DEBUG = new URLSearchParams(location.search).has('debug');
 const MAXC = small ? 12 : 18;
@@ -177,4 +178,4 @@ export class World {
     this.comp.render();
   }
 }
-export { sfx };
+
