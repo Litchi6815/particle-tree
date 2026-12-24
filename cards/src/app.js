@@ -32,22 +32,23 @@ function fill(c) {
   now = c; const k = art(c), q = (s) => card.querySelector(s); fold();
   q('.front').style.backgroundImage = `url("${k.big}")`; q('.inner').style.setProperty('--inkc', k.ink); q('.inner').style.setProperty('--pic', `url("${k.back}")`); ready(k.back);
   q('.who').textContent = c.to || ''; q('.who').hidden = !c.to; q('h2').textContent = c.hello; q('.text').textContent = c.text; q('.text').classList.remove('ink'); q('.sign').textContent = c.from; q('.mark b').textContent = day(c.at);
-  const n = [...c.text].length + (c.text.match(/\n/g) || []).length * 8; q('.page').style.setProperty('--k', n > 80 ? 0.050 : n > 40 ? 0.056 : 0.064); q('.text').scrollTop = 0;
+  const n = [...c.text].length + (c.text.match(/\n/g) || []).length * 8; q('.page').style.setProperty('--k', n > 80 ? 0.050 : n > 40 ? 0.056 : 0.064);
 }
 // 信纸按字数长高，写得再长也只占一屏，多出来的往下滑
 function sizeUp() {
   const p = card.querySelector('.page'), x = card.querySelector('.text'), w = card.offsetWidth, cs = getComputedStyle(p), ih = parseFloat(getComputedStyle(card).getPropertyValue('--iw')) * w, room = parseFloat(getComputedStyle(card).getPropertyValue('--room')) || 192;
   const need = x.scrollHeight + p.querySelector('h2').offsetHeight + p.querySelector('footer').offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + w * 0.09;
-  card.style.setProperty('--ph', Math.round(Math.max(w * 0.74, Math.min(need, innerHeight - room - ih))) + 'px'); setTimeout(more, 1250);
+  // 一屏放得下就居中；放不下就顶头放，整张往上滑
+  const ph = Math.round(Math.max(w * 0.74, need)), all = ih + ph, tall = all > innerHeight - room, top = 16, from = card.offsetTop + card.offsetHeight / 2 - all / 2, lift = tall ? Math.max(0, top - from) : 0;
+  card.style.setProperty('--ph', ph + 'px'); card.style.setProperty('--lift', lift + 'px'); body.toggle('tall', tall); $('#tail').style.height = tall ? from + lift + all + room - 40 + 'px' : 0;
 }
-const more = () => { const x = card.querySelector('.text'); x.classList.toggle('more', x.scrollHeight - x.scrollTop - x.clientHeight > 6); };
-card.querySelector('.text').addEventListener('scroll', more, { passive: true }); addEventListener('resize', () => { if (card.classList.contains('open')) sizeUp(); });
-function fold() { card.classList.remove('open'); card.querySelector('.text').classList.remove('more'); }
+addEventListener('resize', () => { if (card.classList.contains('open')) sizeUp(); });
+function fold() { card.classList.remove('open'); $('#read').scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' }); card.style.setProperty('--lift', '0px'); body.remove('tall'); }
 // 翻开：字像墨迹一样一个个洇出来（思路来自 React Bits 的 Blur Text，自己写的）
 function unfold() {
-  const x = card.querySelector('.text'), t = x.textContent; x.scrollTop = 0; sizeUp(); card.classList.add('open'); if (calm) return;
+  const x = card.querySelector('.text'), t = x.textContent; $('#read').scrollTop = 0; sizeUp(); card.classList.add('open'); if (calm) return;
   const l = [...t], step = Math.min(26, 2600 / l.length); x.replaceChildren(...l.map((ch, i) => { const s = document.createElement('span'); s.textContent = ch; s.style.animationDelay = 700 + i * step + 'ms'; return s; })); x.classList.add('ink');
-  setTimeout(() => { if (x.classList.contains('ink') && now?.text === t) { x.classList.remove('ink'); x.textContent = t; more(); } }, 1700 + l.length * step);
+  setTimeout(() => { if (x.classList.contains('ink') && now?.text === t) { x.classList.remove('ink'); x.textContent = t; } }, 1700 + l.length * step);
 }
 // 贺卡跟着鼠标微微侧身，烫金的反光也跟着走（思路来自 Aceternity 的 3D Card）
 if (!calm && matchMedia('(hover: hover)').matches) addEventListener('pointermove', (e) => { if (card.hidden) return; const x = e.clientX / innerWidth - 0.5, y = e.clientY / innerHeight - 0.5; card.style.setProperty('--ry', (x * 9).toFixed(2) + 'deg'); card.style.setProperty('--rx', (-y * 7).toFixed(2) + 'deg'); card.style.setProperty('--gx', ((x + 0.5) * 100).toFixed(1) + '%'); }, { passive: true });
@@ -118,7 +119,9 @@ $('#mine').onclick = () => $('#file').click();
 $('#file').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; $('#mineT').textContent = '正在放照片'; try { await shot.open(f); choose('photo'); sfx.tap(0.7, 'swing'); } catch { choose(chosen); toast('这张照片打不开，换一张试试'); } };
 const text = $('#text'), from = $('#from'), to = $('#to'), code = $('#code'), hint = $('#hint'), len = (s) => [...s.trim()].length; let who = 'all';
 const draft = () => net.kept.set('draft', { t: text.value, f: from.value, c: chosen, w: who, o: to.value });
-function count() { const n = len(text.value), o = $('#count'); o.textContent = `${n}/${MAX.text}`; o.classList.toggle('over', n > MAX.text); }
+// 信纸跟着写的字变长，不在框里另外滚
+const spread = () => { const y = $('#roll').scrollTop; text.style.height = 'auto'; text.style.height = text.scrollHeight + 'px'; $('#roll').scrollTop = y; };
+function count() { spread(); const n = len(text.value), o = $('#count'); o.textContent = `${n}/${MAX.text}`; o.classList.toggle('over', n > MAX.text); }
 text.addEventListener('input', () => { count(); draft(); say(form); }); for (const i of [from, to, code, hint]) i.addEventListener('input', () => { draft(); say(form); greet(); grow(); });
 const grow = () => { hint.style.height = 'auto'; hint.style.height = hint.scrollHeight + 'px'; }; hint.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
 const greet = () => { $('#hello').textContent = who === 'one' ? `${clean(to.value, MAX.name) || 'ta 的名字'}：` : '你好，陌生人：'; };
@@ -152,7 +155,7 @@ form.addEventListener('submit', async (e) => {
 // ---------- 弹出来的几张纸：从按钮的位置长出来（思路来自 motion-primitives 的 Morphing Dialog） ----------
 const dialogs = [form, mail, lock, sent, guide];
 function open(el, src) {
-  for (const d of dialogs) if (d !== el) d.hidden = true; $('#toast').hidden = true; body.add('writing'); dim(true); el.hidden = false; el.scrollTop = 0; if (calm) return;
+  for (const d of dialogs) if (d !== el) d.hidden = true; $('#toast').hidden = true; body.add('writing'); dim(true); el.hidden = false; $('#roll').scrollTop = 0; spread(); if (calm) return;
   const r = src?.getBoundingClientRect(), b = el.getBoundingClientRect(), x = r?.width ? r.left + r.width / 2 - b.left - b.width / 2 : 0, y = r?.width ? r.top + r.height / 2 - b.top - b.height / 2 : 60;
   el.animate([{ opacity: 0, transform: `translate(${x * 0.6}px,${y * 0.6}px) scale(.35)` }, { opacity: 1, offset: 0.45 }, { opacity: 1, transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,1.15,.35,1)' });
 }
@@ -224,16 +227,16 @@ addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!$('#ph
 let world;
 try {
   world = new World($('#stage'), { card: (c) => idle() && take(cards.find((x) => x.id === c.id) || c), mailbox: () => idle() && openWrite(), gift: () => { if (!idle()) return null; const l = cards.filter((c) => !c.own); return l.find(unread) || l[Math.floor(Math.random() * l.length)] || null; } });
-  const L = $('#load'), line = $('#loadLine'), marks = [...L.querySelectorAll('[data-at]')], t0 = performance.now(), font = (f, s) => document.fonts.load(f, s).catch(() => {}); let shown = 0, real = 0;
-  const words = Promise.all([font('60px "Card Brush"', '圣诞邮局'), font('40px "Card Script"', 'Merry Christmas'), font('20px "Card Hand"', '正在加载请稍等写下名字收一封圣诞贺卡')]); words.then(() => L.classList.add('fonts'));
+  const L = $('#load'), line = $('#loadLine'), spark = $('#spark'), long = line.getTotalLength(), marks = [...L.querySelectorAll('[data-at]')], t0 = performance.now(), font = (f, s) => document.fonts.load(f, s).catch(() => {}); let shown = 0, real = 0;
+  const words = Promise.all([font('60px "Card Brush"', '圣诞邮局'), font('40px "Card Script"', 'Merry Christmas'), font('20px "Card Hand"', '正在加载请稍等写下名字收一封圣诞贺卡')]); words.then(() => L.classList.add('fonts')); Promise.all([ready('img/light-window.webp'), ready('img/light-branch.webp')]).then(() => L.classList.add('lit'));
   // 金线追着真实进度走，不倒退也不跳
-  const draw = () => { shown += Math.min(0.022, Math.max(0, (real - shown) * 0.14)); if (real === 1 && shown > 0.985) shown = 1; line.style.strokeDashoffset = 1 - shown; for (const m of marks) m.classList.toggle('on', shown >= +m.dataset.at); if (shown < 1) requestAnimationFrame(draw); }; draw();
+  const draw = () => { shown += Math.min(0.022, Math.max(0, (real - shown) * 0.14)); if (real === 1 && shown > 0.985) shown = 1; line.style.strokeDashoffset = 1 - shown; { const q = line.getPointAtLength(long * shown); spark.setAttribute('transform', `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)})`); L.style.setProperty('--p', shown.toFixed(3)); } for (const m of marks) m.classList.toggle('on', shown >= +m.dataset.at); if (shown < 1) requestAnimationFrame(draw); }; draw();
   const slow = setTimeout(() => { $('#loadText').textContent = '网络有点慢，还在加载'; }, 13000), most = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
   await most(hangUp(), 5000);
   await Promise.all([world.load((k) => { real = Math.max(real, k * 0.98); }), most(words, 9000), ...['paper', 'letter', 'quill', 'bauble', 'shelf', 'waxseal', 'foil-corner', 'emboss-flake'].map((n) => ready(`img/${n}.webp`)), wait(2600 - (performance.now() - t0))]);
   real = 1; clearTimeout(slow); while (shown < 1) await new Promise((r) => setTimeout(r, 40));
   if (calm) L.classList.add('look'); else {
-    await wait(520); L.classList.add('post'); await wait(1050); L.classList.add('look'); await wait(850);
+    L.classList.add('done', 'glow'); await wait(620); L.classList.add('post'); await wait(1050); L.classList.add('look'); await wait(850);
     const s = L.querySelector('.stamp'); L.style.setProperty('--zoom', (Math.max(innerWidth / s.offsetWidth, (innerHeight * 1.08) / s.offsetHeight) * 1.12).toFixed(2)); L.classList.add('zoom'); world.go('home'); await wait(1500);
   }
   body.remove('loading'); world.go('home'); await wait(700);
