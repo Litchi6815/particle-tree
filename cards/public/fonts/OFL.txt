@@ -1,6 +1,6 @@
-龙藏体 Long Cang (hand.woff2, hand/): Copyright 2018 The LongCang Project Authors (https://github.com/googlefonts/longcang)
+清松手寫體 9 JasonHandwriting9 (hand.woff2, hand/): Created by Jason (Yu Ching Sung) (https://github.com/jasonhandwriting/JasonHandwriting)
 悠哉字体 Yozai (punct.woff2, rare/): Copyright 2020, 2024 LXGW (https://github.com/lxgw/yozai-font). Original Font Data Copyright (C) Y.OzVox.
-Zhi Mang Xing (brush.woff2): Copyright 2018 The ZhiMangXing Project Authors (https://github.com/googlefonts/zhimangxing)
+浪浪手写体 LangLang Handwriting (brush.woff2，简化了轮廓): Copyright (c) 2026, 顾的猫 (https://github.com/gujiapeng1991-droid/langlang-handwriting)
 Great Vibes (script.woff2): Copyright 2010 The Great Vibes Pro Project Authors (https://github.com/googlefonts/great-vibes)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

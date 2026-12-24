@@ -17,6 +17,7 @@ vendor/room/xmas/flake.glb
 vendor/room/xmas/frondA.glb
 vendor/room/xmas/frondB.glb
 vendor/room/xmas/frondC.glb
+vendor/room/xmas/frondfar.glb
 vendor/room/xmas/frondlow.glb
 vendor/room/xmas/lamppost.glb
 vendor/room/xmas/lodge.glb
@@ -24,11 +25,13 @@ vendor/room/xmas/pinelet.glb
 vendor/room/xmas/puffA.glb
 vendor/room/xmas/puffB.glb
 vendor/room/xmas/puffC.glb
+vendor/room/xmas/pufffar.glb
 vendor/room/xmas/pufflow.glb
 vendor/room/xmas/rail.glb
 vendor/room/xmas/starlet.glb
 vendor/room/xmas/townA.glb
 vendor/room/xmas/townB.glb
 vendor/room/xmas/townC.glb
+vendor/room/xmas/townD.glb
 vendor/sky/shengdan-s.jpg
 vendor/sky/shengdan.jpg

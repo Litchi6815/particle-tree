@@ -5,7 +5,7 @@ import { loadGLB, meshesOf } from './models.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
 export const part = (name) => loadGLB('xmas/' + name).then((s) => { const o = meshesOf(s, name)[0], g = o.geometry.clone(); for (const k of ['position', 'normal', 'color']) { const a = g.attributes[k]; if (!a) continue; const n = a.count, f = new Float32Array(n * 3); for (let i = 0; i < n; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); } g.setAttribute(k, new THREE.BufferAttribute(f, 3)); } return g.applyMatrix4(o.matrixWorld); });
 const parts = {};
-const load = (low) => parts[low] ||= Promise.all((low ? ['frondlow', 'frondlow', 'pufflow'] : ['frondA', 'frondB', 'frondC', 'puffA', 'puffB', 'puffC']).map(part)).then((l) => (low ? { f: l.slice(0, 2), p: l.slice(2) } : { f: l.slice(0, 3), p: l.slice(3) })).catch((e) => { delete parts[low]; throw e; });
+const load = (low) => parts[low] ||= Promise.all((low ? low > 1 ? ['frondfar', 'frondfar', 'pufffar'] : ['frondlow', 'frondlow', 'pufflow'] : ['frondA', 'frondB', 'frondC', 'puffA', 'puffB', 'puffC']).map(part)).then((l) => (low ? { f: l.slice(0, 2), p: l.slice(2) } : { f: l.slice(0, 3), p: l.slice(3) })).catch((e) => { delete parts[low]; throw e; });
 
 // 每一层的枝条怎么摆：返回枝条、积雪的矩阵，和枝条尖端的位置（挂彩球用）
 export function layout({ top, bottom, tiers, R, taper = 0.92, k = 1, snow = 0.6, seed = 3, dense = 1 }) {
@@ -53,16 +53,16 @@ export function needleMat(m) {
 }
 export const snowMat = (m = new THREE.MeshStandardMaterial()) => { m.map = null; m.alphaTest = 0; m.alphaToCoverage = false; m.side = THREE.FrontSide; m.vertexColors = true; m.roughness = 0.9; m.color.set('#ffffff'); m.defines = { ...m.defines, SNOWY: 1 }; m.onBeforeCompile = () => {}; m.customProgramCacheKey = () => 'snowy'; m.needsUpdate = true; return m; };
 
-// 松林：places = [x, y, z, 高]；low 用粗一点的枝叶（中远处）
+// 松林：places = [x, y, z, 高]；low 用粗一点的枝叶（中远处），low: 2 用最简的枝叶（山上成片的）
 const stand = {};
 export function firs(places, { low = false, cull = false, col = '#2f8a80', dense = 1 } = {}) {
   const out = new THREE.Group(), M = new THREE.Matrix4(), c = new THREE.Color(); out.userData.keep = out.userData.noTap = true;
-  const kinds = low ? 2 : 3, lm = needleMat(new THREE.MeshStandardMaterial({ color: col, roughness: 1 })), cm = snowMat(), tm = new THREE.MeshStandardMaterial({ color: '#6a4038', roughness: 0.9 }), dm = new THREE.MeshStandardMaterial({ color: '#1c5560', roughness: 1 });
+  const kinds = low ? 2 : 3, far = low > 1, lm = needleMat(new THREE.MeshStandardMaterial({ color: col, roughness: 1 })), cm = snowMat(), tm = new THREE.MeshStandardMaterial({ color: '#6a4038', roughness: 0.9 }), dm = new THREE.MeshStandardMaterial({ color: '#2a6f70', roughness: 1 });
   for (let v = 0; v < kinds; v++) {
     const l = places.filter((_, i) => i % kinds === v); if (!l.length) continue; const key = [v, low, dense].join();
-    const T = stand[key] ||= grow(layout({ top: 1, bottom: 0.10, tiers: low ? 6 : 8 + v % 2, R: 0.30 - 0.025 * v, k: 0.12, snow: low ? 0.5 : 0.62, seed: 5 + v * 7, dense: low ? 0.84 : dense * 0.95 }), true);
+    const T = stand[key] ||= grow(layout({ top: 1, bottom: 0.10, tiers: far ? 6 : low ? 6 : 8 + v % 2, R: 0.30 - 0.025 * v, k: 0.12, snow: far ? 0.95 : low ? 0.5 : 0.62, seed: 5 + v * 7, dense: far ? 0.62 : low ? 0.84 : dense * 0.95 }), far ? 2 : true);
     T.then(({ leaf, cap }) => {
-      const core = new THREE.ConeGeometry(0.115, 0.58, 10).translate(0, 0.45, 0), trunk = new THREE.CylinderGeometry(0.022, 0.036, 0.3, 8).translate(0, 0.06, 0);
+      const core = new THREE.ConeGeometry(far ? 0.10 : 0.085, 0.58, 10).translate(0, 0.45, 0), trunk = new THREE.CylinderGeometry(0.022, 0.036, 0.3, 8).translate(0, 0.06, 0);
       for (const [g, m] of [[leaf, lm], [cap, cm], [core, dm], [trunk, tm]]) {
         const im = new THREE.InstancedMesh(g, m, l.length); l.forEach(([x, y, z, h, w = 1], i) => { im.setMatrixAt(i, M.makeRotationY(i * 2.1 + v).scale(V(h * w, h, h * w)).setPosition(x, y, z)); if (m === lm) im.setColorAt(i, c.setScalar(0.86 + (i * 0.618 % 1) * 0.28)); });
         im.castShadow = !low; im.receiveShadow = true; im.frustumCulled = cull; im.userData.keep = true; im.userData.shared = g === leaf || g === cap; im.userData.noShadow = low; out.add(im);

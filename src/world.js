@@ -220,6 +220,43 @@ export function water(u, atm, { y, r0 = 0, r1 = 150, tint = '#0e2436', opacity =
   m.position.y = y; m.renderOrder = -2; m.userData.keep = true; m.frustumCulled = false; return m;
 }
 
+// ---------- 小溪：岸边结着冰，中间一道活水映着天光，往下游流 ----------
+// P 中线上的点，T 方向，wide(i) 半宽，y(i) 水面高度
+export function river(u, P, T, wide, y, atm) {
+  const pos = [], uv = [], hw = [], idx = [], n = P.length, W = 5; let L = 0;
+  for (let i = 0; i < n; i++) { if (i) L += P[i].distanceTo(P[i - 1]); const w = wide(i) + 0.15; for (let j = 0; j < W; j++) { const e = (j / (W - 1) - 0.5) * 2 * w; pos.push(P[i].x - T[i].z * e, y(i), P[i].z + T[i].x * e); uv.push(L, e); hw.push(w); } }
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < W - 1; j++) { const k = i * W + j; idx.push(k, k + 1, k + W, k + 1, k + W + 1, k + W); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('aW', new THREE.Float32BufferAttribute(hw, 1)); g.setIndex(idx); void atm;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, fog: true, uniforms: { ...skyU(), ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: noiseTexture() }, uTime: u.uTime, uProg: u.uProg, uFade: u.uFade },
+    vertexShader: `attribute float aW; varying vec3 vW; varying vec2 vS; varying float vH;
+      #include <fog_pars_vertex>
+      void main(){ vS = uv; vH = aW; vec4 w = modelMatrix * vec4(position, 1.0); vW = transpose(mat3(modelMatrix)) * (w.xyz - cameraPosition); vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
+      #include <fog_vertex>
+      }`,
+    fragmentShader: `${SKY_GLSL} uniform sampler2D map; uniform float uTime, uProg, uFade; varying vec3 vW; varying vec2 vS; varying float vH;
+      #include <fog_pars_fragment>
+      vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
+      float n(vec2 p){ return texture2D(map, p).r; }
+      void main(){ float dist = length(vW), e = vH - abs(vS.y), sd = sign(vS.y), calm = exp(-dist * 0.028);
+        // 冰沿：宽窄不一，像从岸上慢慢长出来的；几处连成一片冰桥
+        float shelf = 0.12 + 1.10 * n(vec2(vS.x * 0.021 + sd * 0.31, sd * 0.2 + 0.4)) * n(vec2(vS.x * 0.083, sd * 0.37)) * 2.0 + 0.30 * (n(vec2(vS.x, vS.y) * 0.19) - 0.5); shelf = min(shelf, vH * 0.80);
+        float d = e - shelf, aa = max(fwidth(d), 0.02), ice = 1.0 - smoothstep(-aa, aa, d);
+        // 活水：波纹顺着水流拉长，迎光映着天，低头看是深青蓝
+        float t = uTime; vec2 q = vec2(vS.x * 0.055 - t * 0.030, vS.y * 0.26); float a = n(q), b = n(q * vec2(2.7, 2.1) + vec2(-t * 0.043, 0.3)), w = a + b - 1.0;
+        vec3 r = normalize(vec3(vW.x + (a - 0.5) * 0.30 * dist * (0.35 + calm), abs(vW.y) + (b - 0.35) * 0.20 * dist * calm + 0.03 * dist, vW.z + (b - 0.5) * 0.18 * dist * calm));
+        float f = pow(1.0 - clamp(-vW.y / dist, 0.0, 1.0), 1.6); vec3 deep = mix(lin(vec3(0.10, 0.27, 0.47)), lin(vec3(0.20, 0.46, 0.62)), smoothstep(0.9, 0.1, d));
+        vec3 c = mix(deep, skyAt(r, 2.0), 0.26 + 0.58 * f); c *= 1.0 - 0.24 * smoothstep(0.55, 0.0, d);                                     // 冰沿投在水上的暗边
+        c += lin(vec3(1.0, 0.90, 0.92)) * smoothstep(0.10, 0.20, w) * 0.40 * calm; c = mix(c, deep, smoothstep(-0.06, -0.20, w) * 0.35 * calm);
+        // 冰：靠水的薄，发青；往岸边越来越白，里面有几缕白絮，浅浅映着天
+        float th = smoothstep(0.0, 0.75, -d), v = n(vec2(vS.x, vS.y) * 0.11 + 0.2), hair = 1.0 - smoothstep(0.0, 0.035 + fwidth(v) * 1.5, abs(v - 0.52)); vec3 ic = mix(lin(vec3(0.60, 0.80, 0.94)), lin(vec3(0.93, 0.95, 1.0)), th * 0.8 + (v - 0.5) * 0.7);
+        ic = mix(ic, skyAt(normalize(vec3(vW.x, abs(vW.y) + 0.05 * dist, vW.z)), 3.0), 0.18 + 0.24 * f); ic += hair * 0.16 * calm * (1.0 - th * 0.6);
+        ic += lin(vec3(1.0, 0.98, 0.98)) * smoothstep(0.075 + aa, 0.0, -d) * 0.55;                                                       // 冰沿的亮边
+        gl_FragColor = vec4(min(mix(c, ic, ice), vec3(1.0)) * uFade * (1.0 - uProg * 0.6), 1.0);
+        #include <fog_fragment>
+      }` }));
+  m.renderOrder = -3; m.userData.keep = m.userData.noTap = true; m.frustumCulled = false; return m;
+}
+
 // ---------- 火焰：平滑噪声往上滚的几片火苗 ----------
 export function flames(u, w, h, fade) {
   const g = new THREE.Group(), mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,

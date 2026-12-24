@@ -13,7 +13,7 @@ import { treeCore } from '../../src/world.js';
 import { buildTopper } from '../../src/topper.js';
 import { shengdan } from '../../src/places.js';
 import { stock } from '../../src/models.js';
-import { COVERS } from './words.js';
+import { COVERS, RETIRED } from './words.js';
 
 const V3 = THREE.Vector3, clamp = THREE.MathUtils.clamp;
 const small = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
@@ -23,7 +23,8 @@ const MAXC = small ? 12 : 18;
 
 export class World {
   constructor(box, on) {
-    install(); setLook('shengdan');
+    install(); setLook('shengdan'); this.hold = true; this.want = this.got = 0;
+    { const m = THREE.DefaultLoadingManager, a = m.itemStart, b = m.itemEnd; m.itemStart = (u) => { this.want++; a(u); }; m.itemEnd = (u) => { this.got++; b(u); }; }
     this.on = on; this.view = 'intro'; this.paused = false; this.cards = []; this.ready = false;
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: DEBUG });
     r.setPixelRatio(Math.min(devicePixelRatio, small ? 1.75 : 2)); r.setSize(innerWidth, innerHeight);
@@ -39,9 +40,12 @@ export class World {
     this.frame = this.frame.bind(this);
     if (!DEBUG) requestAnimationFrame(this.frame); else window.__w = this;
   }
-  // 模型到齐（最多等 9 秒），progress 报进度
-  load(progress) {
-    return new Promise((ok) => { const t0 = performance.now(), f = () => { const done = stock.got + stock.bad, dt = performance.now() - t0; progress(stock.want ? done / stock.want : 0); if ((dt > 400 && done >= stock.want) || dt > 9000) { this.ready = true; ok(); } else setTimeout(f, 80); }; f(); });
+  // 模型、天空、照片全部下完，显卡也把画面备好了，才算准备好（最多等 25 秒）。这期间不画，留着力气给开场动画；progress 报进度
+  async load(progress) {
+    const t0 = performance.now(), nap = (ms) => new Promise((r) => setTimeout(r, ms)), late = () => performance.now() - t0 > 25000; let calmed = 0;
+    while (!late()) { const done = stock.got + stock.bad, k = Math.min(done / Math.max(1, stock.want), this.got / Math.max(1, this.want)); progress(k * 0.86); calmed = performance.now() - t0 > 500 && done >= stock.want && this.got >= this.want ? calmed + 1 : 0; if (calmed > 4) break; await nap(70); }
+    await Promise.race([this.renderer.compileAsync(this.scene, this.camera).catch(() => {}), nap(9000)]); progress(0.93);
+    this.hold = false; for (let i = 0; i < 6; i++) { if (DEBUG) this.frame(); await new Promise((r) => requestAnimationFrame(r)); progress(0.94 + i * 0.01); } await nap(60); this.ready = true;
   }
 
   // ---------- 树 ----------
@@ -62,17 +66,20 @@ export class World {
     this.hang = new THREE.Group(); tree.add(this.hang);
     this.paper = new THREE.MeshBasicMaterial({ color: '#efe6d6' }); this.cord = new THREE.MeshBasicMaterial({ color: '#b8323a' });
     this.boxG = new THREE.BoxGeometry(0.94, 0.80, 0.02); this.picG = new THREE.PlaneGeometry(0.86, 0.72); this.cordG = new THREE.CylinderGeometry(0.008, 0.008, 0.34, 5);
-    const loader = new THREE.TextureLoader(); this.tex = Object.fromEntries(COVERS.map(({ id }) => { const x = loader.load(`./img/cover-${id}-s.webp`); x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 4; return [id, x]; }));
-    this.pics = Object.fromEntries(COVERS.map(({ id }) => [id, new THREE.MeshBasicMaterial({ map: this.tex[id] })]));
+    const loader = new THREE.TextureLoader(); this.tex = {}; this.pics = {};
+    this.map = (id, src = `./img/cover-${id}-s.webp`) => { if (!this.tex[id]) { const x = this.tex[id] = loader.load(src); x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 4; } return this.tex[id]; };
   }
   // 把一批卡片挂到树上：从下到上绕着圈挂，避开最顶和最底；list 里的顺序就是挂的顺序
   setCards(list) {
     for (const c of this.cards) this.hang.remove(c.g); this.cards = [];
     const l = list.slice(0, MAXC); l.forEach((data, j) => this.cards.push(this.makeCard(data, j, l.length)));
   }
+  // 一张卡的封面贴图：用到哪张下哪张。自己的照片按卡片的编号记
+  texOf(c) { return c.cover === 'photo' ? this.map(c.id, c.photo) : this.map([...COVERS, ...RETIRED].some((x) => x.id === c.cover) ? c.cover : 'redball'); }
+  picOf(c) { const x = this.texOf(c); return this.pics[x.uuid] ||= new THREE.MeshBasicMaterial({ map: x }); }
   makeCard(data, j, n) {
     const g = new THREE.Group(), c = new THREE.Group(), box = new THREE.Mesh(this.boxG, this.paper), k = small ? 0.86 : 0.78; box.position.y = -0.42;
-    for (const s of [1, -1]) { const p = new THREE.Mesh(this.picG, this.pics[data.cover] || this.pics.tree); p.position.set(0, -0.42, s * 0.012); if (s < 0) p.rotation.y = Math.PI; c.add(p); }
+    for (const s of [1, -1]) { const p = new THREE.Mesh(this.picG, this.picOf(data)); p.position.set(0, -0.42, s * 0.012); if (s < 0) p.rotation.y = Math.PI; c.add(p); }
     const cord = new THREE.Mesh(this.cordG, this.cord); cord.position.set(0, 0.14, -0.03); cord.rotation.x = -0.15; c.add(box, cord); c.rotation.x = 0.10; c.scale.setScalar(k); g.add(c);
     const t = 0.13 + 0.56 * (j + 0.5) / n, a = j * 2.39996 + 0.9, r = rim(t) + 0.40; g.position.set(Math.cos(a) * r, BASE + t * H + 0.25, Math.sin(a) * r); g.rotation.y = Math.PI / 2 - a;
     const o = { data, g, c, k, ph: j * 1.7, hid: false }; g.userData.tap = () => this.on.card(data); g.userData.easy = true; g.userData.noPulse = true; this.hang.add(g); return o;
@@ -94,7 +101,7 @@ export class World {
     if (this.place) { this.root.remove(this.place); this.place.traverse((o) => { if (o.userData.shared) return; if (o.isInstancedMesh) o.dispose(); if (o.isLight) o.shadow?.map?.dispose(); if (o.geometry && !o.userData.sculpt) o.geometry.dispose(); }); }
     const g = this.place = shengdan(this.u, small, this.portrait); this.root.add(g);
     // 信箱口的几张小照片换成贺卡封面；点信箱去写卡
-    const slots = g.userData.slots; slots.forEach(({ o, pic }, i) => { const id = ['snowman', 'cabin', 'star'][i % 3]; pic.material.map = pic.material.emissiveMap = this.tex[id]; pic.material.needsUpdate = true; o.userData.noTap = true; });
+    const slots = g.userData.slots; slots.forEach(({ o, pic }, i) => { const id = ['street', 'porch', 'redball'][i % 3]; pic.material.map = pic.material.emissiveMap = this.map(id); pic.material.needsUpdate = true; o.userData.noTap = true; });
     this.box = slots[0]?.o.parent; if (this.box) { this.box.userData.tap = () => this.on.mailbox(); this.box.userData.noPulse = true; }
     this.lit = []; g.traverse((o) => { if (o.isLight && o.castShadow) { o.shadow.autoUpdate = false; this.lit.push(o); } }); this.shadowN = 0;
   }
@@ -126,7 +133,7 @@ export class World {
       s.last = performance.now();
     });
     const up = (e) => { P.delete(e.pointerId); if (down?.drag && performance.now() - s.last < 60 && !calm) { const k = clamp(v * 7, -0.9, 0.9); s.rotT += k; s.spin += k; } v = 0;
-      if (down && !down.drag && !P.size && e.type === 'pointerup') { const ctx = { burst: this.tap.burst, camera: this.camera, scenes: { group: this.root }, pickPhoto: () => { const c = this.on.gift(); return c && { map: this.tex[c.cover], open: () => this.on.card(c) }; } }, t = e.pointerType !== 'mouse';
+      if (down && !down.drag && !P.size && e.type === 'pointerup') { const ctx = { burst: this.tap.burst, camera: this.camera, scenes: { group: this.root }, pickPhoto: () => { const c = this.on.gift(); return c && { map: this.texOf(c), open: () => this.on.card(c) }; } }, t = e.pointerType !== 'mouse';
         if (!this.tap.tap(this.tree, e.clientX, e.clientY, this.camera, ctx, t)) this.tap.tap(this.root, e.clientX, e.clientY, this.camera, ctx, t); }
       if (!P.size) down = null; };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -149,7 +156,7 @@ export class World {
   // 手机跟不上时自动把画质降一档
   watch(now) { const q = this.slow, d = now - q.at; q.at = now; if (q.q > 2 || d > 400 || !this.ready) return; q.t += d; if (++q.n < 90) return; const a = q.t / q.n; q.t = q.n = 0; if (a < 27) return; q.q++; this.renderer.setPixelRatio(Math.max(1, this.renderer.getPixelRatio() * 0.8)); this.size(); }
   frame() {
-    if (!DEBUG) requestAnimationFrame(this.frame);
+    if (!DEBUG) requestAnimationFrame(this.frame); if (this.hold) return;
     const now = performance.now(); this.odd = !this.odd; if (this.paused && this.odd) return;      // 贺卡铺在前面时背景画一半的帧数，省电
     this.timer.update(); if (!this.paused) this.watch(now); else this.slow.at = now;
     const dt = Math.min(this.timer.getDelta(), 0.05), s = this.s, u = this.u, cam = this.camera, g = this.place; u.uTime.value += dt; const t = u.uTime.value;

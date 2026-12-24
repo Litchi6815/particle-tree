@@ -1,7 +1,7 @@
 // 和服务器说话。没有服务器时（预览页、断网）用本机：树上挂邮局的卡，自己写的存在这台设备上。
 import { HOUSE, MAX, clean, plain } from './words.js';
 
-const mem = {};
+const mem = {}, pic = (d) => (d.photo ? { photo: 'data:image/jpeg;base64,' + d.photo } : {});
 export const kept = {
   get(k, d) { try { const v = localStorage.getItem('xmas-post-' + k); return v === null ? (mem[k] ?? d) : JSON.parse(v); } catch { return mem[k] ?? d; } },
   set(k, v) { mem[k] = v; try { localStorage.setItem('xmas-post-' + k, JSON.stringify(v)); } catch { /* 无痕模式：只记在内存里 */ } },
@@ -11,7 +11,7 @@ export const mine = { list: () => kept.get('sent', []), has: (id) => kept.get('s
 
 let server = null;       // true 有服务器，false 是预览
 async function call(name, body = {}) {
-  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000);
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), body.photo ? 70000 : 20000);      // 带照片的信寄得慢一些
   try {
     const r = await fetch('./api/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
     const j = (r.headers.get('content-type') || '').includes('json') ? await r.json() : null;
@@ -25,7 +25,7 @@ export async function tree() {
   catch { if (server === null) server = !!window.__CARD_SERVER__; const l = HOUSE.map((c) => ({ ...c, seen: seen.has(c.id) || undefined })); return l.sort((a, b) => (a.seen ? 1 : 0) - (b.seen ? 1 : 0)); }
 }
 export async function write(d) {
-  if (server === false) { const c = { id: 'me' + Date.now(), cover: d.cover, text: clean(d.text, MAX.text, MAX.lines), from: clean(d.from, MAX.from), at: Date.now() }; return c; }
+  if (server === false) { const c = { id: 'me' + Date.now(), cover: d.cover, ...pic(d), text: clean(d.text, MAX.text, MAX.lines), from: clean(d.from, MAX.from), at: Date.now() }; return c; }
   try { return (await call('write', d)).card; } catch (e) { throw e.told ? e : new Error('没寄出去，看看网络再试一次'); }
 }
 const quiet = (p) => p.catch(() => null);
@@ -40,7 +40,7 @@ const local = { list: () => kept.get('letters', []), put: (l) => kept.set('lette
 const told = (e) => { throw e.told ? e : new Error('没连上邮局，看看网络再试一次'); };
 export async function seal(d) {
   if (server !== false) return (await call('seal', d).catch(told)).letter;
-  const l = { id: 'my' + Date.now(), to: clean(d.to, MAX.name), hint: clean(d.hint, MAX.hint), code: plain(d.code), at: Date.now(), card: { cover: d.cover, text: clean(d.text, MAX.text, MAX.lines), from: clean(d.from, MAX.from) } }; local.put([...local.list(), l]); return cover(l);
+  const l = { id: 'my' + Date.now(), to: clean(d.to, MAX.name), hint: clean(d.hint, MAX.hint), code: plain(d.code), at: Date.now(), card: { cover: d.cover, ...pic(d), text: clean(d.text, MAX.text, MAX.lines), from: clean(d.from, MAX.from) } }; local.put([...local.list(), l]); return cover(l);
 }
 export async function knock(q) {
   if (server !== false) return (await call('knock', q).catch(told)).letters;

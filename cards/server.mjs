@@ -29,13 +29,38 @@ const DB = join(DATA, 'cards.json'), DB2 = join(DATA, 'letters.json');
 const cards = await load(DB), letters = await load(DB2);      // 挂在树上的卡；写给指定的人的专属信
 const { save, later, done } = store(DB, cards), post = store(DB2, letters);
 
+// ---------- 自己的照片 ----------
+// 网页已经裁好、重新压过。这里再把照片里带的拍摄地点、机型之类全部去掉，只留画面本身
+const PHOTOS = join(DATA, 'photos'), BIG = 450 * 1024, ALBUM = 1500; await fs.mkdir(PHOTOS, { recursive: true });
+const photoOf = (id, sealed) => join(PHOTOS, id + (sealed ? '.bin' : '.jpg'));
+function jpeg(s) {
+  if (typeof s !== 'string' || s.length > BIG * 1.4 || !/^[A-Za-z0-9+/]+=*$/.test(s)) return null; const b = Buffer.from(s, 'base64'), out = [Buffer.from([0xff, 0xd8])]; if (b.length > BIG || b[0] !== 0xff || b[1] !== 0xd8) return null;
+  for (let i = 2, seen = false; i + 4 <= b.length;) {
+    if (b[i] !== 0xff) return null; const m = b[i + 1], n = b.readUInt16BE(i + 2); if (m < 0xc0 || (m >= 0xd0 && m <= 0xd9) || n < 2 || i + 2 + n > b.length) return null;
+    if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) { if (n < 8) return null; const h = b.readUInt16BE(i + 5), w = b.readUInt16BE(i + 7); if (!w || !h || w > 1600 || h > 1600) return null; seen = true; }
+    if (!(m >= 0xe1 && m <= 0xef) && m !== 0xfe) out.push(b.subarray(i, i + 2 + n));
+    if (m === 0xda) { const end = b.lastIndexOf(Buffer.from([0xff, 0xd9])); if (!seen || end < i) return null; out.push(b.subarray(i + 2 + n, end + 2)); return Buffer.concat(out); }
+    i += 2 + n;
+  }
+  return null;
+}
+async function roomy() { if ([...cards, ...letters].filter((c) => c.cover === 'photo').length >= ALBUM) return false; try { const s = await fs.statfs(DATA); return s.bavail * s.bsize > 1.5e9; } catch { return true; } }
+const drop = (id) => Promise.all([fs.rm(photoOf(id), { force: true }), fs.rm(photoOf(id, true), { force: true })]).catch(() => {});
+
 // ---------- 专属信 ----------
 // 内容用暗号加密了再存：对不上暗号就解不开，连管理员翻文件也看不到
 const stretch = promisify(scrypt), keyOf = (code, salt) => stretch(plain(code), salt, 32, { N: 16384, r: 8, p: 1 });
-async function lock(code, data) { const salt = randomBytes(16), iv = randomBytes(12), c = createCipheriv('aes-256-gcm', await keyOf(code, salt), iv), box = Buffer.concat([c.update(JSON.stringify(data), 'utf8'), c.final(), c.getAuthTag()]); return { salt: salt.toString('base64'), iv: iv.toString('base64'), box: box.toString('base64') }; }
+const shutBox = (key, buf) => { const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', key, iv); return { iv, box: Buffer.concat([c.update(buf), c.final(), c.getAuthTag()]) }; };
+const openBox = (key, iv, box) => { const d = createDecipheriv('aes-256-gcm', key, iv); d.setAuthTag(box.subarray(-16)); return Buffer.concat([d.update(box.subarray(0, -16)), d.final()]); };
+async function lock(code, data, id, photo) {
+  const salt = randomBytes(16), key = await keyOf(code, salt), { iv, box } = shutBox(key, JSON.stringify(data));
+  if (photo) { const p = shutBox(key, photo); await fs.writeFile(photoOf(id, true), Buffer.concat([p.iv, p.box])); }      // 照片也用暗号加密，单独存一个文件
+  return { salt: salt.toString('base64'), iv: iv.toString('base64'), box: box.toString('base64') };
+}
 async function unlock(code, l) {
-  const box = Buffer.from(l.box, 'base64'), d = createDecipheriv('aes-256-gcm', await keyOf(code, Buffer.from(l.salt, 'base64')), Buffer.from(l.iv, 'base64')); d.setAuthTag(box.subarray(-16));
-  try { return JSON.parse(Buffer.concat([d.update(box.subarray(0, -16)), d.final()]).toString('utf8')); } catch { return null; }
+  const key = await keyOf(code, Buffer.from(l.salt, 'base64')); let d; try { d = JSON.parse(openBox(key, Buffer.from(l.iv, 'base64'), Buffer.from(l.box, 'base64')).toString('utf8')); } catch { return null; }
+  if (d.cover === 'photo') try { const f = await fs.readFile(photoOf(l.id, true)); d.photo = 'data:image/jpeg;base64,' + openBox(key, f.subarray(0, 12), f.subarray(12)).toString('base64'); } catch { d.cover = 'redball'; }
+  return d;
 }
 const envelope = ({ id, to, hint, at, n }) => ({ id, to, hint, at, opened: n > 0 });      // 没对上暗号之前，只给看信封
 
@@ -55,17 +80,18 @@ setInterval(() => { const now = Date.now(); for (const [k, l] of hits) if (now -
 
 const LINK = /https?:|www\.|[a-z0-9-]{2,}\.(?:com|cn|net|org|top|xyz|vip|cc|io|me|shop|site|club)\b|(?:\d[\s-]?){8,}/i;
 const same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(b); return y.length > 0 && x.length === y.length && timingSafeEqual(x, y); };
-const show = ({ id, cover, text, from, at }) => ({ id, cover, text, from, at });
+const show = ({ id, cover, text, from, at }) => ({ id, cover, text, from, at, ...(cover === 'photo' && { photo: `photo/${id}.jpg` }) });
 const shuffle = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
 const idList = (l) => new Set((Array.isArray(l) ? l : []).slice(-500).filter((x) => typeof x === 'string' && x.length < 24));
 
 const pace = (me) => allow('w' + me, 6, 600) && allow('d' + me, 40, 86400) && allow('all', 1500, 86400);
 function paper(b) {
   const text = clean(b.text, MAX.text, MAX.lines), from = clean(b.from, MAX.from), cover = String(b.cover);
-  if (!ids.has(cover)) return [400, '请挑一张封面'];
+  const photo = cover === 'photo' ? jpeg(b.photo) : null;
+  if (cover === 'photo' ? !photo : !ids.has(cover)) return [400, cover === 'photo' ? '这张照片用不了，换一张试试' : '请挑一张封面'];
   if ([...text].length < 2) return [400, '再多写几个字吧'];
   if (LINK.test(text) || LINK.test(from)) return [400, '信里不能留网址、电话这类联系方式'];
-  return { text, from, cover };
+  return { text, from, cover, photo };
 }
 
 const api = {
@@ -81,11 +107,13 @@ const api = {
     return { cards: l.slice(0, HANG).map((c, i) => ({ ...show(c), seen: i >= left || undefined })), total: cards.filter((c) => !c.off).length };
   },
   async write(b, req) {
-    const me = who(req), d = paper(b); if (Array.isArray(d)) return d; const { text, from, cover } = d;
+    const me = who(req), d = paper(b); if (Array.isArray(d)) return d; const { text, from, cover, photo } = d;
     if (cards.slice(-300).some((c) => c.by === me && c.text === text)) return [400, '这句话你刚刚寄过了，换一句吧'];
     if (!pace(me)) return [429, '寄得太快了，请稍后再试'];
+    if (photo && !await roomy()) return [429, '邮局放照片的地方满了，先挑一张现成的封面吧'];
     const c = { id: randomBytes(8).toString('base64url'), cover, text, from, at: Date.now(), by: me, n: 0, bad: [] };
-    cards.push(c); if (cards.length > KEEP) cards.splice(0, cards.length - KEEP);
+    if (photo) await fs.writeFile(photoOf(c.id), photo);
+    cards.push(c); if (cards.length > KEEP) for (const x of cards.splice(0, cards.length - KEEP)) if (x.cover === 'photo') drop(x.id);
     await save();
     return { card: show(c) };
   },
@@ -102,7 +130,8 @@ const api = {
     if (plain(hint).includes(code)) return [400, '提示里别直接写出暗号'];
     if (letters.length >= KEEP) return [429, '邮局的信柜满了，过几天再来'];
     if (!pace(me)) return [429, '寄得太快了，请稍后再试'];
-    const l = { id: randomBytes(12).toString('base64url'), to, hint, at: Date.now(), by: me, n: 0, ...await lock(code, d) };
+    const { photo, ...rest } = d; if (photo && !await roomy()) return [429, '邮局放照片的地方满了，先挑一张现成的封面吧'];
+    const id = randomBytes(12).toString('base64url'), l = { id, to, hint, at: Date.now(), by: me, n: 0, ...(photo && { cover: 'photo' }), ...await lock(code, rest, id, photo) };
     letters.push(l); await post.save(); return { letter: envelope(l) };
   },
   // 有没有写给我的信：按名字找，或者拿着链接里的编号找
@@ -123,7 +152,7 @@ const api = {
   async remove(b, req) {
     if (!allow('a' + who(req), 30, 600)) return [429, '试得太多次了，过一会儿再来'];
     if (!same(b.code, ADMIN)) return [403, '管理码不对'];
-    const c = cards.find((x) => x.id === b.id), l = letters.find((x) => x.id === b.id); if (c) { c.off = true; await save(); } if (l) { l.off = true; await post.save(); } return { ok: 1 };
+    const c = cards.find((x) => x.id === b.id), l = letters.find((x) => x.id === b.id); if (c) { c.off = true; await save(); } if (l) { l.off = true; await post.save(); } if (c?.cover === 'photo' || l?.cover === 'photo') await drop(b.id); return { ok: 1 };
   },
 };
 
@@ -135,7 +164,7 @@ const SAFE = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data: blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 };
 const send = (res, status, body, head = {}) => { const j = typeof body !== 'string' && !Buffer.isBuffer(body); res.writeHead(status, { ...SAFE, 'Content-Type': j ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...head }); res.end(j ? JSON.stringify(body) : body); };
-const readBody = (req) => new Promise((ok, no) => { let n = 0; const l = []; req.on('data', (c) => { n += c.length; if (n > 32768) { no(Object.assign(new Error('too large'), { status: 413 })); req.pause(); } else l.push(c); }); req.on('end', () => ok(Buffer.concat(l).toString())); req.on('error', no); });
+const readBody = (req, max) => new Promise((ok, no) => { let n = 0; const l = []; req.on('data', (c) => { n += c.length; if (n > max) { no(Object.assign(new Error('too large'), { status: 413 })); req.pause(); } else l.push(c); }); req.on('end', () => ok(Buffer.concat(l).toString())); req.on('error', no); });
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -146,13 +175,15 @@ const server = http.createServer(async (req, res) => {
       if (!Object.hasOwn(api, name)) return send(res, 404, { error: '没有这个地址' });
       if (req.method !== 'POST' || !/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 405, { error: '请求方式不对' });
       if (!allow('q' + who(req), 300, 60)) return send(res, 429, { error: '太快了，请稍后再试' });
-      let b; try { b = JSON.parse(await readBody(req)); } catch (e) { return send(res, e.status || 400, { error: '内容看不懂' }, { Connection: 'close' }); }
+      let b; try { b = JSON.parse(await readBody(req, name === 'write' || name === 'seal' ? 700e3 : 32768)); } catch (e) { return send(res, e.status || 400, { error: '内容看不懂' }, { Connection: 'close' }); }
       if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: '内容看不懂' });
       const r = await api[name](b, req);
       return Array.isArray(r) ? send(res, r[0], { error: r[1] }) : send(res, 200, r);
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, '');
     let p; try { p = decodeURIComponent(pathname); } catch { return send(res, 400, ''); }
+    const pic = /^\/photo\/([\w-]{6,40})\.jpg$/.exec(p)?.[1];
+    if (pic) { const c = cards.find((x) => x.id === pic && x.cover === 'photo' && !x.off), f = c && await fs.readFile(photoOf(pic)).catch(() => null); return f ? send(res, 200, req.method === 'HEAD' ? '' : f, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' }) : send(res, 404, '没有这张照片'); }
     if (p.endsWith('/')) p += 'index.html';
     const file = resolve(WEB, '.' + p);
     if (p.includes('\0') || !file.startsWith(WEB + sep)) return send(res, 404, '');
@@ -163,6 +194,6 @@ const server = http.createServer(async (req, res) => {
     send(res, 200, req.method === 'HEAD' ? '' : await fs.readFile(file), head);
   } catch (e) { console.error(e); if (!res.headersSent) send(res, 500, { error: '邮局出了点问题，等一下再试' }); }
 });
-server.requestTimeout = 30e3;
+server.requestTimeout = 90e3;
 server.listen(PORT, process.env.HOST || undefined, () => console.log(`圣诞邮局已启动：http://localhost:${PORT}（卡片存在 ${DB}，现有 ${cards.length} 张，专属信 ${letters.length} 封）`));
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => Promise.allSettled([done(), post.done()]).then(() => process.exit(0)));

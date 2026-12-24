@@ -1,5 +1,5 @@
 """圣诞雪坡的模型，全部是有厚度的真几何体，不贴图：
-枝叶（frondA-C 细、frondlow 粗）和枝头积雪（puffA-C）由网页里的 boughs() 拼成圣诞树和松林；
+枝叶（frondA-C 细、frondlow 粗、frondfar 远处用）和枝头积雪（puffA-C）由网页里的 boughs() 拼成圣诞树和松林；
 木屋四面都做完整；路灯、篱笆、拱桥、带雪的石头、山谷里的小房子和教堂、脚印、礼盒上的浮雕花样。
 用法：python3 tools/blender/xmas.py /tmp/xmas.glb [只做这几件…]"""
 import sys, os, math, random
@@ -75,7 +75,7 @@ def puff(name, seed, low=False):
     R = random.Random(seed); q = [ball(1, snow(), (0.50, 0.045, 0), (0.36, 0.105, 0.21), 18)]
     for i in range(7): a = i / 7 * TAU + R.uniform(-0.3, 0.3); q.append(ball(1, snow(), (0.50 + math.cos(a) * 0.30, 0.0 - 0.03 * R.random() - 0.10 * max(0, math.cos(a)) , math.sin(a) * 0.17), (R.uniform(0.10, 0.16), 0.075, R.uniform(0.085, 0.13)), 12))
     q.append(ball(1, snow(), (0.44, 0.10, R.uniform(-0.04, 0.04)), (0.2, 0.08, 0.13), 12))
-    return snowy(fuse(q, 0.026, name, 0.020 if low else 0.075, 3), -0.08, 0.16)
+    return snowy(fuse(q, 0.026, name, 0.006 if low == 'far' else 0.020 if low else 0.075, 3), -0.08, 0.16)
 
 
 def named(o, n): o.name = o.data.name = n; return o
@@ -341,32 +341,141 @@ def boot():
     o = _obj(bm, snow()); return named(tint(o, lambda c: mix(lin('#a9b2ee'), lin('#fbfaff'), max(sst(-0.027, -0.010, c.y), 1.0 if abs(c.x) > 0.14 else 0))), 'boot')
 
 
-# ---------- 山谷里的小镇：远处看的，面数少但每面都有 ----------
-def house(name, W, D, H, A, wall, trim, wins, seed, spire=None, L_=False):
-    q = []; al = math.atan2(A - H, W / 2); pn = pane(); w0 = lin('#ffc058')
-    b = box(W, H, D, mat('plaster', '#ffffff', 0.9), (0, H / 2, 0), r=0); paint(b, wall, wall); q.append(b); 
-    for z in (D / 2, -D / 2): g = plate([(-W / 2, H), (W / 2, H), (0, A)], 0.05, mat('plaster'), 0, 1, (0, 0, z * 0.99)); paint(g, wall); q.append(g)
-    bar = lambda *a, **k: paint(box(*a, r=0, **k), trim)
-    for z, s in ((D / 2, 1), (-D / 2, -1)):
-        q += [bar(W + 0.1, 0.14, 0.1, wood(), (0, y, z + s * 0.03)) for y in (0.08, H * 0.5, H)] + [bar(0.13, H, 0.1, wood(), (x, H / 2, z + s * 0.03)) for x in (-W / 2, -W / 6, W / 6, W / 2)] + [bar(0.12, A - H, 0.1, wood(), (0, (A + H) / 2, z + s * 0.03))]
-        for x, y in wins: q += [tint(box(0.42, 0.52, 0.06, pn, (x * W, y * H, z + s * 0.05), r=0), lambda c: w0), bar(0.56, 0.07, 0.12, wood(), (x * W, y * H - 0.3, z + s * 0.07)), bar(0.04, 0.52, 0.1, wood(), (x * W, y * H, z + s * 0.07))]
-        q += [tint(box(0.36, 0.42, 0.06, pn, (W * 0.15 * k, H + (A - H) * 0.32, z + s * 0.05), r=0), lambda c: w0) for k in (-1, 1)]
+# ---------- 山谷里的小镇：石基、木架墙、厚雪檐、老虎窗、门廊，四面都做完整 ----------
+glow0, glow1 = '#ffa53c', '#ffe9a0'
+def pane_(w, h, p, ry=0, arch=False):
+    """亮着灯的窗：玻璃中间亮四周暖，外面有框、窗格、窗板和一条窗台雪。朝 +z 做好再转"""
+    q = []; W0, W1 = lin(glow0), lin(glow1); fr = lambda o: paint(o, '#f3e2cc')
+    g = plate([(-w / 2, -h / 2), (w / 2, -h / 2)] + [(w / 2 * math.cos(a), h / 2 - w * 0.32 + w * 0.5 * math.sin(a)) for a in [i / 6 * math.pi for i in range(7)]], 0.02, pane(), 0, 1, (0, 0, 0.03)) if arch else box(w, h, 0.02, pane(), (0, 0, 0.03), r=0, cuts=2)
+    q.append(tint(g, lambda c: mix(W1, W0, (c.x / w) ** 2 * 2.6 + ((c.y + h * 0.1) / h) ** 2 * 2.6)))
+    if not arch: q += [fr(box(w + 0.16, 0.09, 0.12, wood(), (0, s * (h / 2 + 0.03), 0.05), r=0)) for s in (-1, 1)] + [fr(box(0.09, h, 0.12, wood(), (s * (w / 2 + 0.03), 0, 0.05), r=0)) for s in (-1, 1)]
+    q += [fr(box(0.045, h, 0.07, wood(), (0, 0, 0.05), r=0)), fr(box(w, 0.045, 0.07, wood(), (0, h * 0.12, 0.05), r=0)), snowy(ball(1, snow(), (0, -h / 2 - 0.015, 0.12), (w * 0.62, 0.075, 0.12), 8), -h / 2 - 0.06, -h / 2 + 0.05)]
+    m = Matrix.Translation(V(p)) @ Matrix.Rotation(ry, 4, 'Y')
+    for o in q: o.data.transform(m)
+    return q
+
+
+def shutters_(w, h, p, col, ry=0):
+    q = []; m = Matrix.Translation(V(p)) @ Matrix.Rotation(ry, 4, 'Y')
+    for s in (-1, 1): q += [paint(box(w * 0.42, h + 0.1, 0.05, wood(), (s * (w * 0.5 + 0.08 + w * 0.21), 0, 0.04), r=0), col), paint(box(w * 0.42, 0.06, 0.07, wood(), (s * (w * 0.5 + 0.08 + w * 0.21), -h * 0.25, 0.045), r=0), '#f3e2cc')]
+    for o in q: o.data.transform(m)
+    return q
+
+
+def snow_roof(W, D, H, A, over=0.42, th=0.34, seed=1, nu=18, nv=9, back=None):
+    """人字屋顶：木板垫底，上面整整一床厚雪，从屋脊一直搭到檐口外面圆圆地垂下来。屋脊沿 z"""
+    al = math.atan2(A - H, W / 2); L = (W / 2 + over) / math.cos(al); z0, z1 = (-(D / 2 + over) if back is None else back), D / 2 + over; q = []; n = V((0, 0, 0))
     for s in (-1, 1):
-        q += [tint(box(0.06, 0.52, 0.42, pn, (s * (W / 2 + 0.01), y * H, z * D), r=0), lambda c: w0) for z in (-0.28, 0.0, 0.28) for y in (0.28, 0.74)]
-        L = (W / 2 + 0.35) / math.cos(al); NV = 8; bm = bmesh.new(); G = []
-        for u in range(6):
-            uu = u / 5; G.append([bm.verts.new((s * uu * (L + 0.08 * math.sin(v * 1.7 + seed)), 0.28 * (1 - uu ** 6) * (1 if 0 < v < NV else 0.4) + (0 if u < 5 else -0.03), (v / NV - 0.5) * (D + 0.7))) for v in range(NV + 1)])
-        lo = [[bm.verts.new((c.co.x, 0, c.co.z)) for c in g] for g in (G[0], G[-1])]
-        for a_, b_ in zip(G, G[1:]):
-            for v in range(NV): bm.faces.new((a_[v], a_[v + 1], b_[v + 1], b_[v]))
-        for v in range(NV): bm.faces.new((lo[0][v], lo[0][v + 1], lo[1][v + 1], lo[1][v])); bm.faces.new((G[-1][v], G[-1][v + 1], lo[1][v + 1], lo[1][v]))
-        for v in (0, NV): bm.faces.new([g[v] for g in G] + [lo[1][v], lo[0][v]])
-        o = _obj(bm, snow()); tint(o, lambda c: mix(SN0, SN1, c.y / 0.24)); o.data.transform(Matrix.Translation((0, A, 0)) @ Matrix.Rotation(-s * al, 4, 'Z')); q.append(o)
-    q += [paint(box(0.8, 1.35, 0.06, wood(), (0, 0.67, D / 2 + 0.05), r=0), '#b0443a'), paint(box(0.42, 1.5, 0.42, rock(), (W * 0.27, A - 0.35, -D * 0.2), r=0), '#a89cb4'), snowy(ball(1, snow(), (W * 0.27, A + 0.42, -D * 0.2), (0.32, 0.15, 0.32), 8))]
-    if spire:
-        t = box(1.7, 5.6, 1.7, mat('plaster'), (0, 2.8, D / 2 + 0.5), r=0); paint(t, wall); q += [t] + [tint(box(0.5, 1.0, 0.06, pn, (0, y, D / 2 + 1.37), r=0), lambda c: w0) for y in (2.2, 4.4)] + [tint(box(0.06, 0.9, 0.5, pn, (s * 0.87, 4.4, D / 2 + 0.5), r=0), lambda c: w0) for s in (-1, 1)]
-        q += [lathe([(1.45, 0), (1.42, 0.12), (0.85, 1.1), (0.4, 2.6), (0.08, 4.2), (0, 4.3)], snow(), 8, (0, 5.55, D / 2 + 0.5), (0, math.pi / 8, 0)), ball(0.14, gold(), (0, 10.0, D / 2 + 0.5), seg=8), bar(2.0, 0.16, 2.0, wood(), (0, 5.55, D / 2 + 0.5)), paint(box(0.75, 1.5, 0.06, wood(), (0, 0.75, D / 2 + 1.38), r=0), '#8c4a34')]; snowy(q[-4], 0, 9)
+        o = box(L, 0.13, z1 - z0, wood(), r=0); o.data.transform(Matrix.Translation((s * math.cos(al) * L / 2, A - math.sin(al) * L / 2 + 0.03, (z0 + z1) / 2)) @ Matrix.Rotation(-s * al, 4, 'Z')); q.append(paint(o, '#6b4034'))
+        for z in (z0, z1): o = box(L + 0.06, 0.24, 0.10, wood(), r=0); o.data.transform(Matrix.Translation((s * math.cos(al) * L / 2, A - math.sin(al) * L / 2 - 0.03, z)) @ Matrix.Rotation(-s * al, 4, 'Z')); q.append(paint(o, '#9c5f44'))
+    bm = bmesh.new(); top = []; bot = []; ca, sa = math.cos(al), math.sin(al)
+    for i in range(nu + 1):
+        u = -1 + 2 * i / nu; r = abs(u); s = 1 if u > 0 else -1; T = []; B = []
+        for j in range(nv + 1):
+            v = j / nv; z = z0 - 0.07 + (z1 - z0 + 0.14) * v; wob = noise.noise(V((u * 2.4 + seed, z * 0.8, seed * 3)))
+            ed = (1 - max(0, (r - 0.72) / 0.28) ** 3) * (1 - 0.55 * max(0, (abs(v - 0.5) * 2 - 0.80) / 0.20) ** 2); e = 0.16 * noise.noise(V((z * 1.1, seed * 5 + s, 0))) if r > 0.9 else 0
+            l = r * (L + 0.10 + e); h = 0.09 + th * max(0.12, ed) * (1 + 0.35 * wob); rd = 0.13 * math.exp(-(r / 0.10) ** 2)
+            x, y = s * l * ca, A - l * sa - rd; T.append(bm.verts.new((x + s * sa * h * min(1, r * 6), y + ca * h + 0.06, z))); B.append(bm.verts.new((x - s * sa * 0.0, y + 0.02 - 0.10 * (r > 0.98), z)))
+        top.append(T); bot.append(B)
+    for i in range(nu):
+        for j in range(nv): bm.faces.new((top[i][j], top[i][j + 1], top[i + 1][j + 1], top[i + 1][j]))
+        for j in (0, nv): bm.faces.new((top[i][j], top[i + 1][j], bot[i + 1][j], bot[i][j]) if j == 0 else (top[i + 1][j], top[i][j], bot[i][j], bot[i + 1][j]))
+    for j in range(nv): bm.faces.new((top[0][j + 1], top[0][j], bot[0][j], bot[0][j + 1])); bm.faces.new((top[nu][j], top[nu][j + 1], bot[nu][j + 1], bot[nu][j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); o = _obj(bm, snow()); o.data.shade_smooth()
+    lo = A - L * sa; q.append(tint(o, lambda c: mix(SN0, SN1, 0.55 + 0.6 * (c.y - lo) / (A - lo) + 0.3 * noise.noise(V((c.x * 0.8 + seed, c.z * 0.8, 0))))))
+    R = random.Random(seed)
+    for s in (-1, 1):      # 檐口的冰凌
+        for k in range(5): z = z0 + (z1 - z0) * (k + R.uniform(0.15, 0.85)) / 5; g = R.uniform(0.16, 0.42); q.append(tint(lathe([(0.045, 0), (0.028, -g * 0.5), (0, -g)], snow(), 4, (s * (L + 0.02) * ca, A - L * sa + 0.02, z)), lambda c: lin('#cfe0fb')))
+    return q
+
+
+def chimney(x, z, y, top, seed=0):
+    q = [grain(box(0.56, top - y, 0.56, wood(), (x, (y + top) / 2, z), r=0, cuts=2), '#8b7fa6', '#b9a9b4', 0, 1.2, seed), paint(box(0.72, 0.14, 0.72, wood(), (x, top, z), r=0), '#a294ae'), snowy(ball(1, snow(), (x, top + 0.10, z), (0.42, 0.19, 0.42), 10))]
+    return q
+
+
+def house(name, W, D, H, A, wall, trim, shut, door, seed, floors=2, dormer=0, porch=True, wing=None):
+    q = []; R = random.Random(seed); al = math.atan2(A - H, W / 2); dk = tuple(c * 0.80 for c in lin(wall))
+    def body(W, D, H, A, m=None, flat_=False):
+        l = []; b = box(W, H, D, wood(), (0, H / 2, 0), r=0, cuts=2); l.append(tint(b, lambda c: mix(dk, lin(wall), c.y / H * 1.5)))
+        for z in (D / 2, -D / 2): l.append(paint(plate([(-W / 2, H), (W / 2, H), (0, A)], 0.06, wood(), 0, 1, (0, 0, z * 0.985)), wall))
+        l += [grain(box(W + 0.18, 0.46, D + 0.18, wood(), (0, 0.10, 0), r=0, cuts=4), '#7c7398', '#b0a4b4', 1, 1.4, seed)]
+        bar = lambda *a, **k: paint(box(*a, r=0, **k), trim); fl = [0.36, H] + ([H * 0.53] if floors > 1 else [])
+        for z, s in ((D / 2, 1), (-D / 2, -1)):
+            l += [bar(W + 0.14, 0.15, 0.12, wood(), (0, y, z + s * 0.03)) for y in fl] + [bar(0.16, H - 0.3, 0.14, wood(), (x, H / 2 + 0.15, z + s * 0.03)) for x in (-W / 2 + 0.02, W / 2 - 0.02)] + [bar(0.12, A - H - 0.1, 0.1, wood(), (0, (A + H) / 2, z + s * 0.03))]
+            for e in (-1, 1):      # 斜撑
+                o = box(0.11, (A - H) * 0.62, 0.09, wood(), r=0); o.data.transform(Matrix.Translation((e * W * 0.17, H + (A - H) * 0.27, z + s * 0.03)) @ Matrix.Rotation(-e * 0.55, 4, 'Z')); l.append(paint(o, trim))
+        for s in (-1, 1): l += [bar(0.12, 0.15, D, wood(), (s * (W / 2 + 0.03), y, 0)) for y in fl] + [bar(0.12, H - 0.3, 0.13, wood(), (s * (W / 2 + 0.03), H / 2 + 0.15, z)) for z in (-D * 0.18, D * 0.18)]
+        return l
+    q += body(W, D, H, A); ww, wh = 0.52, 0.72; ys = [H * 0.31, H * 0.77] if floors > 1 else [H * 0.56]
+    for k, y in enumerate(ys):
+        for z, ry in ((D / 2, 0), (-D / 2, math.pi)):
+            for x in (-W * 0.31, W * 0.31) + (() if k == 0 and ry == 0 else (0,) if W > 4 or k else ()): q += pane_(ww, wh, (x, y, z), ry) + (shutters_(ww, wh, (x, y, z), shut, ry) if W > 4 or x or k == 0 else [])
+        for s in (-1, 1):
+            for z in (-D * 0.34, 0, D * 0.34): q += pane_(0.46, 0.66, (s * W / 2, y, z), s * math.pi / 2)
+    for z, ry in ((D / 2, 0), (-D / 2, math.pi)): q += pane_(0.46, 0.56, (0, H + (A - H) * 0.30, z + (0.05 if ry == 0 else -0.05)), ry)
+    q += snow_roof(W, D, H, A, 0.42, 0.32, seed)
+    # 门：石阶、圆把手、门灯，上面一个小雨棚
+    z = D / 2; q += [paint(box(0.80, 1.28, 0.10, wood(), (0, 0.92, z + 0.06), r=0), door), paint(box(0.98, 0.10, 0.16, wood(), (0, 1.60, z + 0.07), r=0), '#f3e2cc')] + [paint(box(0.09, 1.34, 0.16, wood(), (s * 0.44, 0.93, z + 0.07), r=0), '#f3e2cc') for s in (-1, 1)] + [paint(box(1.3 - i * 0.2, 0.15, 0.62 - i * 0.24, wood(), (0, 0.07 + i * 0.15, z + 0.38 - i * 0.12), r=0), '#a99cb6') for i in range(2)] + [tint(ball(0.085, pane(), (0.66, 1.42, z + 0.16), seg=6), lambda c: lin('#ffd98a'))]
+    for i in range(9): a = i / 9 * TAU; q.append(paint(ball(0.065, wood(), (0.17 * math.cos(a), 1.12 + 0.17 * math.sin(a), z + 0.14), seg=5), '#2f7a5a' if i % 3 else '#d8303c'))
+    if porch:
+        r = snow_roof(1.35, 0.75, 1.72, 2.18, 0.12, 0.17, seed + 3, 8, 3, -0.30)
+        for o in r: o.data.transform(Matrix.Translation((0, 0, z + 0.36)))
+        q += r + [paint(box(0.09, 1.55, 0.09, wood(), (s * 0.62, 0.95, z + 0.66), r=0), trim) for s in (-1, 1)]
+    for k in range(dormer):      # 老虎窗
+        s = 1 if k % 2 == 0 else -1; zz = (k // 2 - (dormer - 1) // 2 / 2) * D * 0.42; r0 = [paint(box(0.95, 0.95, 1.5, wood(), (0, 0.35, 0), r=0), wall)] + [paint(plate([(-0.475, 0.82), (0.475, 0.82), (0, 1.24)], 0.06, wood(), 0, 1, (0, 0, 0.73)), wall)] + pane_(0.46, 0.56, (0, 0.44, 0.75)) + snow_roof(0.95, 1.5, 0.82, 1.26, 0.14, 0.20, seed + 7 + k, 8, 4)
+        m = Matrix.Translation((s * W * 0.25, H + (A - H) * 0.42, zz)) @ Matrix.Rotation(s * math.pi / 2, 4, 'Y')
+        for o in r0: o.data.transform(m)
+        q += r0
+    if wing:      # 侧面接出来的一间
+        w, d, h, a = wing; r0 = body(w, d, h, a) + snow_roof(w, d, h, a, 0.34, 0.28, seed + 11, 12, 6, 0) + pane_(0.56, 0.74, (-w * 0.2, h * 0.55, d / 2)) + pane_(0.56, 0.74, (w * 0.2, h * 0.55, d / 2)) + pane_(0.44, 0.5, (0, h + (a - h) * 0.3, d / 2 + 0.05)); m = Matrix.Translation((W / 2 + d / 2 - 0.25, 0, -D * 0.12)) @ Matrix.Rotation(math.pi / 2, 4, 'Y')
+        for o in r0: o.data.transform(m)
+        q += r0
+    q += chimney(-W * 0.24, -D * 0.22, A - (A - H) * 0.75, A + 0.55, seed)
+    # 墙脚被风吹成一溜的雪
+    for i in range(12): a = (i + R.uniform(-0.3, 0.3)) / 12 * TAU; x, zz = math.cos(a), math.sin(a); k = 1 / max(abs(x) / (W / 2 + 0.12), abs(zz) / (D / 2 + 0.12)); if_door = abs(x * k) < 0.8 and zz > 0; if_door or q.append(snowy(ball(1, snow(), (x * k, 0.02, zz * k), (R.uniform(0.6, 0.95), R.uniform(0.22, 0.42), R.uniform(0.6, 0.95)), 10)))
     return join(q, name)
+
+
+def chapel():
+    """小镇中间的教堂：高塔、钟室、尖顶，长窗和圆花窗"""
+    W, D, H, A = 4.8, 8.0, 3.8, 7.4; wall = '#f7e6d4'; q = []; dk = tuple(c * 0.80 for c in lin(wall)); z = D / 2 + 0.95; TW = 2.3
+    q += [tint(box(W, H, D, wood(), (0, H / 2, 0), r=0, cuts=3), lambda c: mix(dk, lin(wall), c.y / H * 1.5))] + [paint(plate([(-W / 2, H), (W / 2, H), (0, A)], 0.06, wood(), 0, 1, (0, 0, s * D / 2 * 0.985)), wall) for s in (-1, 1)] + [grain(box(W + 0.24, 0.6, D + 0.24, wood(), (0, 0.12, 0), r=0, cuts=4), '#7c7398', '#b0a4b4', 1, 1.4, 2)]
+    for s in (-1, 1):
+        for i in range(4):
+            zz = -D / 2 + D * (i + 0.5) / 4; q += pane_(0.62, 1.9, (s * W / 2, 2.05, zz), s * math.pi / 2, True)
+        for i in range(5): zz = -D / 2 + D * i / 4; q += [paint(box(0.5, 2.7, 0.34, wood(), (s * (W / 2 + 0.2), 1.35, zz), r=0), '#cdbcc4'), snowy(ball(1, snow(), (s * (W / 2 + 0.24), 2.74, zz), (0.34, 0.15, 0.27), 8))]
+        q += pane_(0.62, 1.9, (s * W * 0.27, 2.05, -D / 2), math.pi, True)
+    q += snow_roof(W, D, H, A, 0.4, 0.34, 21, 18, 11)
+    T = 8.6; q += [tint(box(TW, T, TW, wood(), (0, T / 2, z), r=0, cuts=3), lambda c: mix(dk, lin(wall), c.y / T * 1.6)), grain(box(TW + 0.24, 0.7, TW + 0.24, wood(), (0, 0.15, z), r=0, cuts=3), '#7c7398', '#b0a4b4', 1, 1.4, 5)]
+    for y in (3.3, 6.0, T): q.append(paint(box(TW + 0.26, 0.18, TW + 0.26, wood(), (0, y, z), r=0), '#b98f86'))
+    for sx in (-1, 1):
+        for sz in (-1, 1): q.append(paint(box(0.26, T, 0.26, wood(), (sx * TW / 2, T / 2, z + sz * TW / 2), r=0), '#dcc6c4'))
+    for ry in (0, math.pi / 2, math.pi, -math.pi / 2):
+        d = V((math.sin(ry), 0, math.cos(ry))); q += [o for sx in (-0.42, 0.42) for o in pane_(0.52, 1.35, V((0, 7.2, z)) + d * (TW / 2) + V((math.cos(ry), 0, -math.sin(ry))) * sx, ry, True)] + (pane_(0.6, 1.3, V((0, 4.6, z)) + d * (TW / 2), ry, True) if ry != math.pi else [])
+        g = plate([(-TW / 2, 0), (TW / 2, 0), (0, 1.35)], 0.10, wood(), 0, 1, (0, T, TW / 2 + 0.04)); g.data.transform(Matrix.Translation((0, 0, z)) @ Matrix.Rotation(ry, 4, 'Y')); q.append(paint(g, wall))
+        for s in (-1, 1): o = snow_strip((s * (TW / 2 + 0.12), T + 0.02, TW / 2 + 0.10), (0, T + 1.40, TW / 2 + 0.10), 0.34, 0.20, 3 + s); o.data.transform(Matrix.Translation((0, 0, z)) @ Matrix.Rotation(ry, 4, 'Y')); q.append(o)
+    n = 8; bm = bmesh.new(); rows = []      # 尖顶：八角，底下外翻，雪一层层挂着
+    for k, (r, y) in enumerate(((1.62, 0.0), (1.55, 0.22), (1.12, 0.85), (0.84, 1.9), (0.62, 3.0), (0.40, 4.2), (0.18, 5.4), (0.05, 6.2))): rows.append([bm.verts.new((r * math.cos((i + 0.5) / n * TAU), T + y, z + r * math.sin((i + 0.5) / n * TAU))) for i in range(n)])
+    for a, b in zip(rows, rows[1:]):
+        for i in range(n): bm.faces.new((a[i], b[i], b[(i + 1) % n], a[(i + 1) % n]))
+    bm.faces.new(rows[0]); bm.faces.new(rows[-1][::-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); o = _obj(bm, snow()); o.data.shade_flat(); q.append(tint(o, lambda c: mix(SN0, SN1, 0.45 + (c.y - T) / 6)))
+    q += [paint(ball(0.13, wood(), (0, T + 6.3, z), seg=8), '#ffc94a'), paint(box(0.07, 0.95, 0.07, wood(), (0, T + 6.8, z), r=0), '#ffc94a'), paint(box(0.5, 0.07, 0.07, wood(), (0, T + 6.95, z), r=0), '#ffc94a')]
+    zf = z + TW / 2; q += [paint(plate([(-0.55, 0), (0.55, 0)] + [(0.55 * math.cos(a), 1.35 + 0.55 * math.sin(a)) for a in [i / 8 * math.pi for i in range(9)]], 0.12, wood(), 0, 1, (0, 0.3, zf + 0.05)), '#a8423a')] + [paint(tube([(0.68 * math.cos(a), 1.65 + 0.68 * math.sin(a), zf + 0.08) for a in [i / 10 * math.pi for i in range(11)]], 0.09, wood(), 5, 12), '#f3e2cc')] + [paint(box(1.9 - i * 0.35, 0.15, 0.8 - i * 0.26, wood(), (0, 0.07 + i * 0.15, zf + 0.42 - i * 0.12), r=0), '#a99cb6') for i in range(2)]
+    q.append(tint(plate([(0.5 * math.cos(a), 0.5 * math.sin(a)) for a in [i / 14 * TAU for i in range(14)]], 0.04, pane(), 0, 1, (0, 2.9 - 0.2, zf + 0.03)), lambda c: lin(glow1)))
+    for i in range(14): a = (i + 0.4) / 14 * TAU; x, y = math.cos(a), math.sin(a); k = 1 / max(abs(x) / (W / 2 + 0.3), abs(y) / (D / 2 + 0.3)); y < 0.8 and q.append(snowy(ball(1, snow(), (x * k, 0.05, y * k), (0.95, 0.42, 0.95), 10)))
+    return join(q, 'chapel')
+
+
+def soft_ao(objs, k):
+    """烤一层接触阴影，但雪不参与：雪被压暗会发黄，看着像茅草"""
+    keep = {}
+    for o in objs:
+        s = {v for p in o.data.polygons if o.data.materials[p.material_index].name.startswith(('snow', 'paper')) for v in p.vertices}; c = o.data.color_attributes['Col'].data; keep[o] = {i: tuple(c[i].color) for i in s}
+    bake_ao(objs, 0.9, 32, k=k, warm=(1.0, 0.9, 0.9))
+    for o in objs:
+        c = o.data.color_attributes['Col'].data
+        for i, v in keep[o].items(): c[i].color = v
 
 
 # ---------- 礼盒上的浮雕花样（贴在盒面上，朝 +z，直径 1） ----------
@@ -388,11 +497,17 @@ if __name__ == '__main__':
     for n, s in (('frondA', 1), ('frondB', 2), ('frondC', 5)): want(n) and out.append(frond(n, s, 13, 2, 8))
     want('frondlow') and out.append(frond('frondlow', 3, 6, 1, 2))
     for n, s in (('puffA', 1), ('puffB', 4), ('puffC', 7)): want(n) and out.append(puff(n, s))
+    want('frondfar') and out.append(frond('frondfar', 3, 3, 1, 0))
+    want('pufffar') and out.append(puff('pufffar', 4, 'far'))
     want('pufflow') and out.append(puff('pufflow', 2, True))
     bake = []
     for n, f in (('lodge', lodge), ('lamppost', lamppost), ('rail', rail), ('bridge', bridge)): want(n) and bake.append(f())
     for n, s in (('boulderA', 3), ('boulderB', 11), ('boulderC', 17)): want(n) and bake.append(boulder(n, s))
-    for a in (('townA', 4.2, 5.0, 3.4, 6.2, '#f4dcc4', '#7c4a3c', ((-0.33, 0.28), (0.33, 0.28), (-0.33, 0.76), (0, 0.76), (0.33, 0.76)), 1), ('townB', 3.6, 4.2, 2.6, 5.4, '#e8a88c', '#6e4038', ((-0.32, 0.36), (0.32, 0.36), (-0.32, 0.8), (0.32, 0.8)), 2), ('townC', 5.4, 4.0, 2.4, 4.9, '#c8c0dc', '#5e4660', ((-0.36, 0.36), (0.36, 0.36), (-0.2, 0.8), (0.2, 0.8)), 3), ('chapel', 4.4, 7.0, 3.2, 6.4, '#f6e4d0', '#8c5a48', ((-0.33, 0.5), (0.33, 0.5)), 4, True)): want(a[0]) and bake.append(house(*a))
+    town = [house(*a, **k) for a, k in (
+        (('townA', 4.3, 5.2, 3.7, 6.5, '#f8e2c6', '#7a4636', '#3f8a7c', '#b0383a', 1), dict(dormer=2)), (('townB', 3.8, 4.4, 2.5, 4.9, '#f0a58c', '#6e3c36', '#f3e2cc', '#2f6f7a', 2), dict(floors=1, wing=(3.0, 3.2, 2.1, 3.9))),
+        (('townC', 5.4, 4.6, 3.6, 6.2, '#cfd2ee', '#5c4668', '#b8484a', '#8c3a34', 3), dict(dormer=0)), (('townD', 3.6, 4.8, 4.0, 7.0, '#f2c878', '#7a4a32', '#4a7a9c', '#3f7a5a', 5), dict(dormer=2))) if want(a[0])]
+    want('chapel') and town.append(chapel())
+    if town: soft_ao(town, 0.55); out += town
     if bake: bake_ao(bake, 0.7, 40, k=0.75, warm=(1.0, 0.9, 0.86))
     out += bake; want('boot') and out.append(boot()); want('relief') and out.extend(reliefs())
     export(sys.argv[1], out)

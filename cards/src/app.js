@@ -1,6 +1,7 @@
 // 圣诞邮局：输入名字收信、写一张挂到树上、摘一张陌生人的。
 // 别人写的字一律用 textContent 或 fillText 放到页面上，从不当成网页代码。
-import { COVERS, WISHES, LINES, MAX, clean, plain } from './words.js';
+import { COVERS, WISHES, LINES, MAX, art, clean, plain } from './words.js';
+import { Shot } from './shot.js';
 import { World, sfx } from './world3d.js';
 import { snapshot } from './snapshot.js';
 import * as net from './net.js';
@@ -8,7 +9,6 @@ import * as net from './net.js';
 const $ = (s) => document.querySelector(s), wait = (ms) => new Promise((r) => setTimeout(r, calm ? Math.min(ms, 60) : ms));
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, body = document.body.classList;
 const env = $('#env'), card = $('#card'), shade = $('#shade'), acts = $('#acts'), tip = $('#tip'), ask = $('#ask'), bar = $('#bar'), form = $('#write'), mail = $('#mail'), lock = $('#lock'), sent = $('#sent'), guide = $('#guide');
-const cover = (id) => COVERS.find((c) => c.id === id) || COVERS[0];
 const admin = /^#guan=(\w+)$/.exec(location.hash)?.[1], linked = /^#xin=([\w-]{4,40})$/.exec(location.hash)?.[1];      // #guan= 是管理链接，打开任何一张卡都多一个“拿掉”；#xin= 是别人发来的专属信链接
 let waiting = [], busy = false, name = '', wish = null, cards = [], now = null;
 
@@ -29,8 +29,8 @@ const day = (t) => { const d = new Date(t || Date.now()); return `${d.getMonth()
 // ---------- 贺卡 ----------
 // c = { cover, to（内页大字上的名字）, hello（开头）, text, from, at }
 function fill(c) {
-  now = c; const k = cover(c.cover), q = (s) => card.querySelector(s); fold();
-  q('.front').style.backgroundImage = `url(img/cover-${k.id}.webp)`; q('.inner').style.setProperty('--inkc', k.ink); q('.inner').style.setProperty('--pic', `url(img/cover-${k.pic}.webp)`); ready(`img/cover-${k.pic}.webp`);
+  now = c; const k = art(c), q = (s) => card.querySelector(s); fold();
+  q('.front').style.backgroundImage = `url("${k.big}")`; q('.inner').style.setProperty('--inkc', k.ink); q('.inner').style.setProperty('--pic', `url("${k.back}")`); ready(k.back);
   q('.who').textContent = c.to || ''; q('.who').hidden = !c.to; q('h2').textContent = c.hello; q('.text').textContent = c.text; q('.text').classList.remove('ink'); q('.sign').textContent = c.from; q('.mark b').textContent = day(c.at);
   const n = [...c.text].length + (c.text.match(/\n/g) || []).length * 8; q('.page').style.setProperty('--k', n > 80 ? 0.050 : n > 40 ? 0.056 : 0.064); q('.text').scrollTop = 0;
 }
@@ -58,9 +58,9 @@ const strange = (c) => ({ ...c, hello: '你好，陌生人：', from: c.from || 
 function wishFor(n) { let h = 7; for (const ch of n.toLowerCase()) h = (h * 31 + ch.codePointAt(0)) >>> 0; h ^= h >>> 13; const [cover, text] = WISHES[(h >>> 0) % WISHES.length]; return { cover, text, to: n, hello: `给${n}：`, from: '圣诞邮局', at: Date.now(), wish: true }; }
 async function deliver() { if (busy) return; wish = wishFor(name); await receive(wish, name + ' 收'); wishActs(); busy = false; }
 async function receive(c, label) {      // 信从邮筒里飞出来，拆开，贺卡展开
-  busy = true; body.add('flying'); world.go('mailbox'); const pic = ready(`img/cover-${cover(c.cover).id}.webp`);
+  busy = true; body.add('flying'); world.go('mailbox'); const pic = ready(art(c).big);
   await wait(1350); world.mailHop(); sfx.chime(); await wait(260);
-  env.classList.remove('open', 'idle'); env.querySelector('.to').textContent = label; env.querySelector('.note').style.backgroundImage = `url(img/cover-${cover(c.cover).id}-s.webp)`; env.hidden = false; free(env);
+  env.classList.remove('open', 'idle'); env.querySelector('.to').textContent = label; env.querySelector('.note').style.backgroundImage = `url("${art(c).small}")`; env.hidden = false; free(env);
   dim(true); body.add('reading'); await move(env, at(env, world.mailSpot(), -14), 'none', 1150).finished; free(env);
   env.classList.add('idle'); tip.textContent = '点一下，拆开它'; tip.hidden = false; env.focus({ preventScroll: true }); await pic;
   await new Promise((r) => { env.onclick = r; }); env.onclick = null; tip.hidden = true; env.classList.remove('idle'); env.classList.add('open'); sfx.musicBox();
@@ -70,7 +70,7 @@ async function receive(c, label) {      // 信从邮筒里飞出来，拆开，�
   await a.finished; free(card); await wait(350); unfold(); await wait(1200); world.go('home', true);
 }
 function wishActs() { buttons([['存成图片', save], ['看看别的信', shut, true]], [['写一封给别人', () => shut(true).then(() => openWrite())], ['换个名字', () => shut(true).then(rename)]]); }
-async function showWish() { closeAll(false); if (busy) return; if (!name) return rename(); busy = true; wish ||= wishFor(name); fill(wish); await ready(`img/cover-${wish.cover}.webp`); card.hidden = false; free(card); body.add('reading'); dim(true); sfx.chime(); const l = $('#bMine').getBoundingClientRect(); await move(card, at(card, { x: l.left + l.width / 2, y: l.top + 30, w: 50 }), 'none', 700).finished; free(card); unfold(); await wait(1000); wishActs(); busy = false; }
+async function showWish() { closeAll(false); if (busy) return; if (!name) return rename(); busy = true; wish ||= wishFor(name); fill(wish); await ready(art(wish).big); card.hidden = false; free(card); body.add('reading'); dim(true); sfx.chime(); const l = $('#bMine').getBoundingClientRect(); await move(card, at(card, { x: l.left + l.width / 2, y: l.top + 30, w: 50 }), 'none', 700).finished; free(card); unfold(); await wait(1000); wishActs(); busy = false; }
 // 合上，收走；陌生人的卡会飞回树上
 async function shut(only) {      // only 为 true 时收完就停，后面还有别的事要做
   if (busy || card.hidden) return; busy = true; acts.hidden = true; fold(); await wait(850); dim(false);
@@ -95,7 +95,7 @@ async function pick() {
   busy = true; body.add('flying'); world.go('tree'); sfx.chime(); await wait(1000); busy = false; take(c.data);
 }
 async function take(c) {
-  if (busy) return; busy = true; body.add('reading'); fill(c.own ? { ...c, hello: '你好，陌生人：', from: c.from || '没有署名的你' } : strange(c)); await ready(`img/cover-${cover(c.cover).id}.webp`);
+  if (busy) return; busy = true; body.add('reading'); fill(c.own ? { ...c, hello: '你好，陌生人：', from: c.from || '没有署名的你' } : strange(c)); await ready(art(c).big);
   const p = world.spot(c.id); world.sparkle(c.id); if (world.find(c.id)) world.hide(c.id); card.hidden = false; free(card); dim(true); sfx.tap(0.8, 'swing');
   await move(card, at(card, p, -8), 'none', 950).finished; free(card); await wait(500); unfold(); sfx.chime(); await wait(1150);
   if (!c.own) { net.seen.add(c.id); net.open(c.id); }
@@ -106,26 +106,32 @@ async function take(c) {
 async function gone(id) { const c = world.find(id); await shut(); if (c) { world.hide(id); world.cards = world.cards.filter((x) => x !== c); } }
 
 // ---------- 写一张 ----------
-let chosen = COVERS[0].id;
+let chosen = COVERS[0].id; const shot = new Shot($('#look'), () => say(form));
 const covers = COVERS.map((c) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', c.name); b.title = c.name; b.style.backgroundImage = `url(img/cover-${c.id}-s.webp)`; b.onclick = () => { choose(c.id); sfx.tap(0.7, 'swing'); }; return b; });
-$('#covers').setAttribute('role', 'radiogroup'); $('#covers').append(...covers);
+$('#covers').append(...covers); $('#many').textContent = `共 ${COVERS.length} 款，左右滑动`;
 $('#covers').addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const i = (COVERS.findIndex((c) => c.id === chosen) + d + COVERS.length) % COVERS.length; choose(COVERS[i].id); covers[i].focus(); });
-function choose(id) { chosen = id; COVERS.forEach((c, i) => { covers[i].setAttribute('aria-checked', c.id === id); covers[i].tabIndex = c.id === id ? 0 : -1; if (c.id === id && covers[i].parentNode.clientWidth) { const p = covers[i].parentNode; p.scrollTo({ left: covers[i].offsetLeft - p.offsetLeft - (p.clientWidth - covers[i].offsetWidth) / 2, behavior: calm ? 'auto' : 'smooth' }); } }); draft(); }
+function choose(id) {
+  chosen = id; const own = id === 'photo'; COVERS.forEach((c, i) => { covers[i].setAttribute('aria-checked', c.id === id); covers[i].tabIndex = c.id === id || (own && !i) ? 0 : -1; if (c.id === id && covers[i].parentNode.clientWidth) { const p = covers[i].parentNode; p.scrollTo({ left: covers[i].offsetLeft - p.offsetLeft - (p.clientWidth - covers[i].offsetWidth) / 2, behavior: calm ? 'auto' : 'smooth' }); } });
+  if (own) shot.show(); else { shot.hide(); $('#look').style.backgroundImage = `url(img/cover-${id}.webp)`; } $('#lookName').textContent = own ? '自己的照片' : COVERS.find((c) => c.id === id).name; $('#mineT').textContent = own ? '换一张照片' : '用自己的照片'; $('#lookTip').textContent = own ? (shot.loose ? '拖动照片，可以调整露出的部分。' : '') + (who === 'one' ? '只有收信人能看到。' : '挂到树上后，谁都能看到这张照片。') : '也可以从相册里挑一张做封面。'; draft();
+}
+$('#mine').onclick = () => $('#file').click();
+$('#file').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; $('#mineT').textContent = '正在放照片'; try { await shot.open(f); choose('photo'); sfx.tap(0.7, 'swing'); } catch { choose(chosen); toast('这张照片打不开，换一张试试'); } };
 const text = $('#text'), from = $('#from'), to = $('#to'), code = $('#code'), hint = $('#hint'), len = (s) => [...s.trim()].length; let who = 'all';
 const draft = () => net.kept.set('draft', { t: text.value, f: from.value, c: chosen, w: who, o: to.value });
 function count() { const n = len(text.value), o = $('#count'); o.textContent = `${n}/${MAX.text}`; o.classList.toggle('over', n > MAX.text); }
-text.addEventListener('input', () => { count(); draft(); say(form); }); for (const i of [from, to, code, hint]) i.addEventListener('input', () => { draft(); say(form); greet(); });
+text.addEventListener('input', () => { count(); draft(); say(form); }); for (const i of [from, to, code, hint]) i.addEventListener('input', () => { draft(); say(form); greet(); grow(); });
+const grow = () => { hint.style.height = 'auto'; hint.style.height = hint.scrollHeight + 'px'; }; hint.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
 const greet = () => { $('#hello').textContent = who === 'one' ? `${clean(to.value, MAX.name) || 'ta 的名字'}：` : '你好，陌生人：'; };
 function aim(w) {
-  who = w; form.querySelector('.tabs').dataset.on = w; form.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-checked', b.dataset.to === w)); form.querySelector('.only').hidden = w !== 'one';
-  form.querySelector('.rule').textContent = w === 'one' ? '不会挂到树上。ta来邮局写下这个名字，对上暗号才拆得开。' : '会挂到树上，来这里的人都有机会摘下来看。'; form.querySelector('[type=submit]').textContent = w === 'one' ? '封好，交给邮局' : '挂到树上'; greet(); say(form);
+  who = w; form.querySelector('.tabs').dataset.on = w; form.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-checked', b.dataset.to === w)); form.querySelector('.only').hidden = w !== 'one'; grow();
+  form.querySelector('.rule').textContent = w === 'one' ? '不会挂到树上。ta来邮局写下这个名字，对上暗号才拆得开。' : '会挂到树上，来这里的人都有机会摘下来看。'; form.querySelector('[type=submit]').textContent = w === 'one' ? '封好，交给邮局' : '挂到树上'; greet(); say(form); if (chosen === 'photo') choose('photo');
 }
 form.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { aim(b.dataset.to); draft(); sfx.tap(0.9); }; });
 let line = Math.floor(Math.random() * LINES.length), lent = '';
 $('#lend').onclick = () => { const l = LINES[line++ % LINES.length]; text.value = lent && text.value.endsWith(lent) ? text.value.slice(0, -lent.length) + l : text.value + l; lent = l; count(); draft(); text.focus(); };
 async function openWrite(w) {
-  if (busy || !form.hidden) return; const d = net.kept.get('draft', null); text.value = d?.t || ''; from.value = d?.f ?? name; to.value = d?.o || ''; code.value = hint.value = ''; choose(d?.c && COVERS.some((c) => c.id === d.c) ? d.c : COVERS[Math.floor(Math.random() * COVERS.length)].id); count(); aim(w || d?.w || 'all');
-  open(form, $('#bWrite')); choose(chosen); if (matchMedia('(pointer: fine)').matches) text.focus({ preventScroll: true });
+  if (busy || !form.hidden) return; const d = net.kept.get('draft', null); text.value = d?.t || ''; from.value = d?.f ?? name; to.value = d?.o || ''; code.value = hint.value = ''; shot.clear(); choose(d?.c && COVERS.some((c) => c.id === d.c) ? d.c : COVERS[Math.floor(Math.random() * COVERS.length)].id); count(); aim(w || d?.w || 'all');
+  open(form, $('#bWrite')); choose(chosen); grow(); if (matchMedia('(pointer: fine)').matches) text.focus({ preventScroll: true });
   const n = await net.count(); if (n?.got && !form.hidden) toast(`你挂在树上的信，已经有 ${n.got} 个人看过了`);
 }
 form.addEventListener('submit', async (e) => {
@@ -133,7 +139,7 @@ form.addEventListener('submit', async (e) => {
   if (one && !plain(to.value)) return no(to, '写下收信人的名字'); if (one && plain(code.value).length < 2) return no(code, '定一个暗号，至少两个字');
   if (n < 2) return no(text, '信里还没有内容，写几句再寄'); if (n > MAX.text) return no(text, `写长了，要留在 ${MAX.text} 个字以内`);
   busy = true; b.disabled = true; const was = b.textContent; b.textContent = '正在封信'; let c; const d = { cover: chosen, text: text.value, from: from.value };
-  try { c = one ? await net.seal({ ...d, to: to.value, code: code.value, hint: hint.value }) : await net.write(d); } catch (err) { say(form, err.message); busy = false; return; } finally { b.disabled = false; b.textContent = was; }
+  try { if (chosen === 'photo') d.photo = await shot.jpeg(); c = one ? await net.seal({ ...d, to: to.value, code: code.value, hint: hint.value }) : await net.write(d); } catch (err) { say(form, err.message); busy = false; return; } finally { b.disabled = false; b.textContent = was; }
   if (one) net.sealed.add({ id: c.id, to: c.to, at: c.at }); else net.mine.add(c);
   net.kept.set('draft', { t: '', f: from.value, c: chosen, w: who }); lent = ''; document.activeElement?.blur();
   form.hidden = true; body.remove('writing'); body.add('flying'); world.go('mailbox'); env.className = ''; env.querySelector('.to').textContent = one ? `${c.to} 亲启` : '给一位陌生人'; env.hidden = false; free(env); dim(false);
@@ -146,7 +152,7 @@ form.addEventListener('submit', async (e) => {
 // ---------- 弹出来的几张纸：从按钮的位置长出来（思路来自 motion-primitives 的 Morphing Dialog） ----------
 const dialogs = [form, mail, lock, sent, guide];
 function open(el, src) {
-  for (const d of dialogs) if (d !== el) d.hidden = true; body.add('writing'); dim(true); el.hidden = false; el.scrollTop = 0; if (calm) return;
+  for (const d of dialogs) if (d !== el) d.hidden = true; $('#toast').hidden = true; body.add('writing'); dim(true); el.hidden = false; el.scrollTop = 0; if (calm) return;
   const r = src?.getBoundingClientRect(), b = el.getBoundingClientRect(), x = r?.width ? r.left + r.width / 2 - b.left - b.width / 2 : 0, y = r?.width ? r.top + r.height / 2 - b.top - b.height / 2 : 60;
   el.animate([{ opacity: 0, transform: `translate(${x * 0.6}px,${y * 0.6}px) scale(.35)` }, { opacity: 1, offset: 0.45 }, { opacity: 1, transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,1.15,.35,1)' });
 }
@@ -201,7 +207,7 @@ if (!calm && matchMedia('(hover: hover)').matches) { const l = [...bar.querySele
 let url = null;
 async function save() {
   if (busy) return; busy = true; const box = $('#photo'); try {
-    const blob = await snapshot({ ...now, ink: cover(now.cover).ink, src: `img/cover-${cover(now.cover).id}.webp`, pic: `img/cover-${cover(now.cover).pic}.webp`, day: day(now.at) }); if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob);
+    const blob = await snapshot({ ...now, ink: art(now).ink, src: art(now).big, pic: art(now).back, day: day(now.at) }); if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob);
     box.querySelector('img').src = url; const touch = matchMedia('(pointer: coarse)').matches; box.querySelector('p').textContent = touch ? '长按图片，保存或发给朋友' : ''; const a = box.querySelector('a'); a.href = url; a.hidden = touch; box.hidden = false; box.querySelector('button').focus();
   } catch (e) { console.error(e); toast('图片没做出来，再试一次'); } busy = false;
 }
@@ -218,7 +224,18 @@ addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!$('#ph
 let world;
 try {
   world = new World($('#stage'), { card: (c) => idle() && take(cards.find((x) => x.id === c.id) || c), mailbox: () => idle() && openWrite(), gift: () => { if (!idle()) return null; const l = cards.filter((c) => !c.own); return l.find(unread) || l[Math.floor(Math.random() * l.length)] || null; } });
-  hangUp(); await Promise.all([world.load((k) => { $('#loadBar').style.transform = `scaleX(${k})`; }), Promise.race([document.fonts.load('60px "Card Brush"', '圣诞邮局').catch(() => {}), wait(2500)])]);
-  body.remove('loading'); world.go('home'); await wait(1500);
+  const L = $('#load'), line = $('#loadLine'), marks = [...L.querySelectorAll('[data-at]')], t0 = performance.now(), font = (f, s) => document.fonts.load(f, s).catch(() => {}); let shown = 0, real = 0;
+  const words = Promise.all([font('60px "Card Brush"', '圣诞邮局'), font('40px "Card Script"', 'Merry Christmas'), font('20px "Card Hand"', '正在加载请稍等写下名字收一封圣诞贺卡')]); words.then(() => L.classList.add('fonts'));
+  // 金线追着真实进度走，不倒退也不跳
+  const draw = () => { shown += Math.min(0.022, Math.max(0, (real - shown) * 0.14)); if (real === 1 && shown > 0.985) shown = 1; line.style.strokeDashoffset = 1 - shown; for (const m of marks) m.classList.toggle('on', shown >= +m.dataset.at); if (shown < 1) requestAnimationFrame(draw); }; draw();
+  const slow = setTimeout(() => { $('#loadText').textContent = '网络有点慢，还在加载'; }, 13000), most = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
+  await most(hangUp(), 5000);
+  await Promise.all([world.load((k) => { real = Math.max(real, k * 0.98); }), most(words, 9000), ...['paper', 'letter', 'quill', 'bauble', 'shelf', 'waxseal', 'foil-corner', 'emboss-flake'].map((n) => ready(`img/${n}.webp`)), wait(2600 - (performance.now() - t0))]);
+  real = 1; clearTimeout(slow); while (shown < 1) await new Promise((r) => setTimeout(r, 40));
+  if (calm) L.classList.add('look'); else {
+    await wait(520); L.classList.add('post'); await wait(1050); L.classList.add('look'); await wait(850);
+    const s = L.querySelector('.stamp'); L.style.setProperty('--zoom', (Math.max(innerWidth / s.offsetWidth, (innerHeight * 1.08) / s.offsetHeight) * 1.12).toFixed(2)); L.classList.add('zoom'); world.go('home'); await wait(1500);
+  }
+  body.remove('loading'); world.go('home'); await wait(700);
   name = net.kept.get('name', ''); if (linked) await arrive(linked); else if (name) { bar.hidden = false; toast(`${name}，欢迎回来`); home(); } else ask.hidden = false;
-} catch (e) { console.error(e); $('#loadText').textContent = '这个浏览器打不开，换一个试试'; $('#load i').hidden = true; }
+} catch (e) { console.error(e); $('#load').classList.add('fonts'); $('#loadText').textContent = '这个浏览器打不开，换一个试试'; }

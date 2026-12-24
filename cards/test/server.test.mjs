@@ -19,7 +19,7 @@ const start = () => new Promise((ok, no) => {
 const stop = () => new Promise((ok) => { child.removeAllListeners('exit'); child.on('exit', ok); child.kill('SIGTERM'); });
 const post = async (name, body, ip = '1.1.1.1', raw) => { const r = await fetch(`http://127.0.0.1:${PORT}/api/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip }, body: raw ?? JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
 const rawGet = (path) => new Promise((ok) => http.get({ host: '127.0.0.1', port: PORT, path }, (r) => { r.resume(); ok(r); }));
-const card = (text, more) => ({ cover: 'tree', text, from: '小雨', ...more });
+const card = (text, more) => ({ cover: 'redball', text, from: '小雨', ...more });
 const onTree = async (id) => { for (let i = 0; i < 5; i++) if ((await post('tree', {}, '9.9.9.9')).cards.some((c) => c.id === id)) return true; return false; };
 
 test.before(start);
@@ -61,7 +61,8 @@ test('收到人数每人只算一次', async () => {
 });
 test('坏请求和越权路径', async () => {
   for (const raw of ['', '{', '[]', 'null', '1']) assert.equal((await post('write', 0, '1.2.3.4', raw)).status, 400);
-  assert.equal((await post('write', 0, '1.2.3.4', 'x'.repeat(40000)).catch(() => ({ status: 413 }))).status, 413);
+  assert.equal((await post('knock', 0, '1.2.3.4', 'x'.repeat(40000)).catch(() => ({ status: 413 }))).status, 413);
+  assert.equal((await post('write', 0, '1.2.3.4', 'x'.repeat(800000)).catch(() => ({ status: 413 }))).status, 413);
   for (const n of ['constructor', '__proto__', 'nope']) assert.equal((await post(n, {}, '1.2.3.4')).status, 404);
   for (const p of ['/../server.mjs', '/%2e%2e/server.mjs', '/..%2fserver.mjs', '/%00', '/data/cards.json']) assert.ok([400, 404].includes((await rawGet(p)).statusCode), p);
   const h = await rawGet('/'); assert.equal(h.statusCode, 200); assert.match(h.headers['content-security-policy'], /script-src 'self' 'wasm-unsafe-eval'/);
@@ -94,4 +95,24 @@ test('专属信：填得不对会退回，管理码能拿掉', async () => {
   for (const b of [{ to: ' ' }, { code: 'a' }, { code: ' a ' }, { code: null }, { hint: '暗号是snow2026' }, { hint: 'http://a.cn/x' }, { cover: 'x' }, { text: '嗨' }]) assert.equal((await post('seal', seal(b), '20.0.3.1')).status, 400, JSON.stringify(b));
   const { letter: { id } } = await post('seal', seal({ to: '删掉' }), '20.0.3.2'); await post('remove', { id, code: 'test-code' }, '20.0.3.3');
   assert.equal((await post('knock', { name: '删掉' }, '20.0.3.4')).letters.length, 0); assert.equal((await post('unseal', { id, code: 'snow2026' }, '20.0.3.4')).status, 404); assert.equal((await post('unseal', { id: 'nope', code: 'xx' }, '20.0.3.4')).status, 404);
+});
+
+// 一张 1x1 的 JPEG，里面塞了拍摄信息（APP1）和注释
+const seg = (m, s) => { const b = Buffer.from(s, 'latin1'), h = Buffer.from([0xff, m, 0, 0]); h.writeUInt16BE(b.length + 2, 2); return Buffer.concat([h, b]); };
+const shot = (extra = '') => Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xe0, 'JFIF\0\x01\x01\0\0\x01\0\x01\0\0'), seg(0xe1, 'Exif\0\0GPS-secret'), seg(0xfe, 'note-secret'), seg(0xdb, '\0' + '\x01'.repeat(64)), seg(0xc0, '\x08\0\x01\0\x01\x01\x01\x11\0'), seg(0xda, '\x01\x01\0\0\x3f\0'), Buffer.from('ab'), Buffer.from([0xff, 0xd9]), Buffer.from(extra)]).toString('base64');
+test('自己的照片：能寄能看，拍摄信息和尾巴都去掉，拿掉后打不开', async () => {
+  const { card: c } = await post('write', card('这是我拍的照片', { cover: 'photo', photo: shot('tail-secret') }), '20.0.0.1');
+  assert.equal(c.photo, `photo/${c.id}.jpg`);
+  const r = await fetch(`http://127.0.0.1:${PORT}/${c.photo}`), b = Buffer.from(await r.arrayBuffer());
+  assert.equal(r.headers.get('content-type'), 'image/jpeg'); assert.ok(!b.includes('secret')); assert.deepEqual([...b.subarray(-2)], [0xff, 0xd9]);
+  await post('remove', { id: c.id, code: 'test-code' }, '20.0.0.1'); assert.equal((await rawGet('/' + c.photo)).statusCode, 404);
+});
+test('不是照片的不收', async () => {
+  for (const photo of [undefined, '', 'data:image/png;base64,AAAA', Buffer.from('<svg onload=alert(1)>').toString('base64'), 'A'.repeat(680e3), { a: 1 }]) assert.equal((await post('write', card('照片不对', { cover: 'photo', photo }), '20.0.0.2')).status, 400);
+  assert.equal((await post('write', card('旧封面不能再选', { cover: 'cabin' }), '20.0.0.2')).status, 400);
+});
+test('专属信里的照片：加密存，对上暗号才给', async () => {
+  const { letter } = await post('seal', card('只给你看的照片', { cover: 'photo', photo: shot(), to: '小雪', code: '老地方' }), '20.0.0.3');
+  assert.ok(!('cover' in letter)); assert.equal((await rawGet(`/photo/${letter.id}.jpg`)).statusCode, 404); assert.ok(!readFileSync(join(data, 'photos', letter.id + '.bin')).includes('JFIF'));
+  const { card: c } = await post('unseal', { id: letter.id, code: '老地方' }, '20.0.0.4'); assert.match(c.photo, /^data:image\/jpeg;base64,\/9j/);
 });

@@ -1,0 +1,17 @@
+照片来自 Unsplash（Unsplash License，可以免费使用），原图地址 https://images.unsplash.com/photo-<编号>：
+cover-porch.webp  1607262807149-dfd4c39320a6
+cover-lantern.webp  1482330454287-3cf6611d0bc9
+cover-present.webp  1513885535751-8b9238bd345a
+cover-street.webp  1477601263568-180e2c6d046e
+cover-hut.webp  1453306458620-5bbef13a5bca
+cover-blueball.webp  1479722842840-c0a823bd0cd6
+cover-crystal.webp  1457269449834-928af64c684d
+cover-sparkler.webp  1467810563316-b5476525c0f9
+cover-forest.webp  1491002052546-bf38f186af56
+cover-aurora.webp  1483347756197-71ef80e95f73
+cover-arcade.webp  1481437156560-3205f6a55735
+cover-whitetree.webp  1606830733744-0ad778449672
+cover-twigs.webp  1513297887119-d46091b24bfa
+cover-goldbow.webp  1607344645866-009c320b63e0
+cover-wrapped.webp  1608755728617-aefab37d2edd
+其余照片（redball glow sock berry hearth candy cookie frost）也来自 Unsplash。deer wreath stars village bouquet flake train baubles 是自己做的剪纸（tools/papercut.py）。

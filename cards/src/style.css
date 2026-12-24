@@ -1,9 +1,9 @@
 /* 圣诞邮局。颜色都从雪坡黄昏里取：葡萄紫的影子、奶白的雪和信纸、火漆红、松绿、灯的暖黄。
-   字：大标题用行草，英文用花体，其余全是手写的龙藏体。纸：带纹理的棉浆纸，冬青烫金，雪花压凸。 */
+   字：大标题用浪浪手写体，英文用花体，其余是清松手写体。纸：带纹理的棉浆纸，冬青烫金，雪花压凸。 */
 :root{
   --cream:#fdf3e0;--paper:#f9f5ec;--sheet:url(img/paper.webp) 0 0/360px;--foil:linear-gradient(105deg,#b98a3e,#f6dfa4 22%,#c99a4c 40%,#fff3cf 52%,#c08f42 64%,#f1d692 82%,#b58436);--paper-2:#efe0c2;--ink:#33241f;--ink-2:#7d6656;--rule:rgba(120,84,48,.2);
   --wax:#a31f22;--wax-2:#7c1418;--night:#2a1c48;--lamp:#ffd891;
-  --hand:"Card Latin","Card Punct","Card Hand","Hand Full","Hand Rare","Kaiti SC","STKaiti","KaiTi",cursive;--brush:"Card Brush","Zhi Mang Xing","Kaiti SC","STKaiti","KaiTi",cursive;--script:"Card Script","Snell Roundhand",cursive;
+  --hand:"Card Latin","Card Punct","Card Hand","Hand Full","Hand Rare","Kaiti SC","STKaiti","KaiTi",cursive;--brush:"Card Brush","Kaiti SC","STKaiti","KaiTi",cursive;--script:"Card Script","Snell Roundhand",cursive;
   --out:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.3,1.35,.4,1);
   --t:env(safe-area-inset-top,0px);--b:env(safe-area-inset-bottom,0px);color-scheme:light;
 }
@@ -20,24 +20,37 @@ h1,h2,p,fieldset{margin:0;padding:0;border:0;font-weight:400}
 
 /* ---------- 标题 ---------- */
 #title{position:fixed;z-index:2;left:0;right:0;top:calc(var(--t) + clamp(14px,3.4vh,34px));text-align:center;pointer-events:none;color:#fffaf0;text-shadow:0 2px 16px rgba(42,20,84,.65),0 1px 2px rgba(42,20,84,.5);transition:opacity .6s}
-#title h1{font:400 clamp(40px,6.4vh,62px)/1 var(--brush);letter-spacing:.06em;padding-left:.06em}
+#title h1{font:400 clamp(40px,6.4vh,62px)/1 var(--brush);letter-spacing:.06em;padding-left:.06em;-webkit-text-stroke:.7px}
 #title p{font:400 clamp(20px,3vh,28px)/1.2 var(--script);margin-top:4px}
 body:is(.loading,.reading,.writing,.flying) #title{opacity:0}
 
-/* ---------- 加载 ---------- */
-#load{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:14px;background:linear-gradient(#3b3380,#8a63b4 48%,#e39fb4 78%,#f6d3bd);transition:opacity 1s,visibility 0s 1s}
-body:not(.loading) #load{opacity:0;visibility:hidden}
-#load img{animation:bob 2.6s ease-in-out infinite;filter:drop-shadow(0 16px 18px rgba(42,20,84,.4))}
-#load p{letter-spacing:.12em}
-#load i{width:180px;height:3px;border-radius:3px;background:rgba(255,248,232,.3);overflow:hidden}
-#load b{display:block;height:100%;background:#fff3d6;transform:scaleX(0);transform-origin:0 50%;transition:transform .3s}
-@keyframes bob{50%{transform:translateY(-9px) rotate(-2deg)}}
+/* ---------- 加载：整个屏幕是一个信封，中间一枚邮票。金线画着圣诞树，画多少就是加载了多少；
+   画完盖上邮戳，邮票里的画化开，露出后面真的雪坡，镜头再从邮票里走进去 ---------- */
+#load{--sw:min(58vw,30vh,270px);--sh:calc(var(--sw)*1.24);--cy:-3vh;position:fixed;inset:0;z-index:20;color:var(--ink-2);transform-origin:50% calc(50% + var(--cy));overflow:hidden}
+#load .paper{--x0:calc(50% - var(--sw)/2);--x1:calc(50% + var(--sw)/2);--y0:calc(50% + var(--cy) - var(--sh)/2);--y1:calc(50% + var(--cy) + var(--sh)/2);position:absolute;inset:0;border:clamp(12px,2.6vw,20px) solid;border-image:repeating-linear-gradient(135deg,#a92a2c 0 18px,#f7f1e4 18px 32px,#33507e 32px 50px,#f7f1e4 50px 64px) 20;background:linear-gradient(160deg,rgba(255,255,255,.5),transparent 45%,rgba(120,84,48,.13)),var(--sheet),var(--paper);clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,var(--x0) var(--y0),var(--x0) var(--y1),var(--x1) var(--y1),var(--x1) var(--y0),var(--x0) var(--y0))}
+#load .stamp{position:absolute;left:50%;top:calc(50% + var(--cy));width:var(--sw);height:var(--sh);margin:calc(var(--sh)*-.5) 0 0 calc(var(--sw)*-.5)}
+#load .art{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);transition:opacity .9s ease-in-out}
+#load .frame{position:absolute;left:-10%;top:calc(var(--sh)*-.0807);width:120%;fill:#fffdf6;filter:drop-shadow(0 calc(var(--sw)*.012) calc(var(--sw)*.02) rgba(70,40,30,.42))}
+#load .art path.ghost,#loadLine{fill:none;stroke-linecap:round;stroke-linejoin:round}
+#load .ghost{stroke:rgba(255,240,214,.16);stroke-width:1.6}
+#loadLine{stroke:url(#gFoil);stroke-width:2.6;stroke-dasharray:1 1.1;stroke-dashoffset:1;filter:drop-shadow(0 0 3px rgba(255,214,140,.55))}
+#load [data-at]{transform-box:fill-box;transform-origin:50% 0;transform:scale(0);transition:transform .5s var(--spring)}#load [data-at].on{transform:none}
+#load .star{fill:#ffe6a4;transform-origin:50% 50%;filter:drop-shadow(0 0 5px rgba(255,220,140,.9))}#load .r{fill:#e0444a}#load .g{fill:#f3c25c}#load .w{fill:#fff6e6}
+#load .ink{position:absolute;right:-46%;bottom:-13%;width:96%;color:#8c2430;opacity:0;transform:rotate(-13deg) scale(1.7);mix-blend-mode:multiply}
+#load .ink svg{display:block;width:100%}#load .ink :is(b,small){position:absolute;left:0;width:50%;text-align:center;font-weight:400;line-height:1}#load .ink b{top:34%;font:400 calc(var(--sw)*.118)/1 var(--hand)}#load .ink small{top:56%;font:400 calc(var(--sw)*.074)/1 var(--brush)}
+#loadText{position:absolute;left:24px;right:24px;top:calc(50% + var(--cy) + var(--sh)*.5 + 13vh);text-align:center;font-size:20px;letter-spacing:.14em;opacity:0;transition:opacity .6s}
+#load.fonts #loadText{opacity:1}
+#load.post .ink{opacity:.82;transform:rotate(-13deg);transition:transform .22s cubic-bezier(.5,0,.9,.4),opacity .12s}#load.post .stamp{animation:thud .34s .2s}#load.post #loadText{opacity:0}
+#load.look .art{opacity:0}
+#load.zoom{will-change:transform;transform:scale(var(--zoom,6));transition:transform 1.55s cubic-bezier(.62,.02,.3,1);pointer-events:none}
+body:not(.loading) #load{display:none}
+@keyframes thud{30%{transform:translate(1px,3px) scale(.985)}}
 
 /* ---------- 写名字 ---------- */
 .slip{position:fixed;z-index:4;left:50%;bottom:calc(var(--b) + clamp(26px,7vh,72px));translate:-50% 0;width:min(430px,calc(100% - 32px));padding:20px 22px 22px;background:var(--sheet),var(--paper);color:var(--ink);border-radius:4px;box-shadow:0 24px 50px rgba(42,20,84,.45),0 2px 4px rgba(42,20,84,.25);animation:rise .9s var(--out) backwards}
 .slip::before{content:"";position:absolute;inset:7px;border:1px solid #c59a50;border-radius:1px;pointer-events:none}
 .slip label{display:block;text-align:center;font-size:22px;letter-spacing:.04em}
-.slip .row{position:relative;display:flex;gap:14px;align-items:end;margin-top:12px}
+.slip .row{position:relative;display:flex;gap:14px;align-items:end;margin-top:12px;padding:0;border:0}
 .slip input{flex:1;height:48px;padding:0 4px;border:0;border-bottom:1.5px solid var(--ink-2);border-radius:0;background:none;font-size:26px;letter-spacing:.04em;outline:0}
 .slip input:focus{border-color:var(--wax)}
 .slip input::placeholder,.sheet ::placeholder,.dlg ::placeholder,.only ::placeholder{color:#96836f;opacity:1}
@@ -143,25 +156,37 @@ body:is(.reading,.writing,.flying) #bar{opacity:0;transform:translateY(40px);poi
 .rule{text-align:center;color:var(--ink-2);font-size:17px;line-height:1.35}
 .only{display:grid;gap:2px;padding:4px 16px 8px;border-radius:4px;background:rgba(255,253,247,.75);box-shadow:inset 0 0 0 1px var(--rule);animation:rise .45s var(--out) backwards}
 .only label{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--rule)}.only label:last-child{border:0}
-.only span{flex:none;width:3.2em;color:var(--ink-2)}.only input{flex:1;height:44px;border:0;outline:0;background:none;font-size:20px}
+.only span{flex:none;width:3.2em;color:var(--ink-2)}.only :is(input,textarea){flex:1;height:44px;border:0;outline:0;background:none;font-size:20px;border-radius:0}
+.only textarea{display:block;height:auto;min-height:44px;padding:8px 0;line-height:28px;resize:none;overflow:hidden}.only label:has(textarea){align-items:flex-start}.only label:has(textarea) span{line-height:44px}
+.only p{color:var(--ink-2);font-size:16px;line-height:1.4;padding:2px 0 4px}
 :is(#write,.dlg) .x{position:absolute;right:8px;top:8px;width:44px;height:44px;display:grid;place-items:center;color:var(--ink-2)}
 :is(#write,.dlg) svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
-#covers{display:flex;gap:12px;margin:0 -22px;padding:10px 22px 14px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding:0 40%}
-#covers button{flex:none;width:104px;aspect-ratio:1/.84;scroll-snap-align:center;border:3px solid #fffaf0;border-radius:3px;background:center/cover #6f5aa6;box-shadow:0 2px 6px rgba(60,30,60,.35);transition:transform .3s var(--spring),box-shadow .2s}
-#covers button[aria-checked=true]{transform:translateY(-4px) scale(1.07);box-shadow:0 0 0 2.5px var(--wax),0 8px 14px rgba(60,30,60,.4)}
-.sheet{padding:14px 16px 12px;border-radius:4px;background:rgba(255,253,247,.75);box-shadow:inset 0 0 0 1px var(--rule)}
-.sheet label{color:var(--ink-2)}
-#text{display:block;width:100%;margin-top:4px;padding:0;border:0;outline:0;resize:none;font-size:21px;line-height:32px;height:192px;background:repeating-linear-gradient(transparent 0 31px,var(--rule) 31px 32px) local;border-radius:0}
-.under{display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:17px;color:var(--ink-2)}
+#write legend{padding:0;font-size:20px;color:var(--wax);margin-bottom:8px}
+.pickup{display:grid;grid-template-columns:46% 1fr;gap:16px;align-items:center}.pickup>div:last-child{display:grid;gap:7px;justify-items:start}
+#look{aspect-ratio:1/.84;border:5px solid #fffdf6;border-radius:3px;background:center/cover #6f5aa6;box-shadow:0 0 0 1px rgba(150,110,50,.35),0 6px 14px rgba(60,30,60,.35);transition:background-image .3s}
+#look.loose{cursor:grab;touch-action:none}#look.held{cursor:grabbing}
+#lookName{font-weight:400;font-size:21px;line-height:1.25}#lookTip{color:var(--ink-2);font-size:16px;line-height:1.4}
+#mine{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;font-size:17px;letter-spacing:.02em;white-space:nowrap;box-shadow:inset 0 0 0 1px #c59a50}#mine svg{width:20px;stroke:var(--wax)}
+#many{margin-top:12px;color:var(--ink-2);font-size:16px}
+#covers{display:flex;gap:11px;margin:0;padding:8px 5px 12px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding:0 40%;-webkit-mask:linear-gradient(90deg,transparent,#000 16px calc(100% - 26px),transparent);mask:linear-gradient(90deg,transparent,#000 16px calc(100% - 26px),transparent)}
+#covers button{flex:none;width:84px;aspect-ratio:1/.84;scroll-snap-align:center;border:3px solid #fffaf0;border-radius:3px;background:center/cover #6f5aa6;box-shadow:0 2px 6px rgba(60,30,60,.35);transition:transform .3s var(--spring),box-shadow .2s}
+#covers button[aria-checked=true]{transform:translateY(-3px) scale(1.05);box-shadow:0 0 0 2.5px var(--wax),0 6px 11px rgba(60,30,60,.4)}
+.sheet{position:relative;padding:24px 26px 18px;border-radius:2px;background:linear-gradient(100deg,rgba(255,255,255,.5),transparent 42%,rgba(120,90,50,.09)),var(--sheet),#fdfaf2;background-blend-mode:normal,multiply;box-shadow:inset 0 0 0 1px rgba(150,120,70,.22),0 1px 0 #fffdf6,0 2px 0 #d8ccb2,0 3px 0 #c4b594,0 14px 26px rgba(60,36,20,.28);margin-bottom:6px}
+.sheet::before,.sheet::after{content:"";position:absolute;pointer-events:none;width:96px;aspect-ratio:1;background:url(img/foil-corner.webp) 0 0/100%}
+.sheet::before{right:5px;top:5px;transform:rotate(90deg)}.sheet::after{left:5px;bottom:5px;transform:rotate(-90deg)}
+.sheet>*{position:relative;z-index:1}
+#hello{display:block;font-size:23px;line-height:1.3;color:var(--ink);padding-right:70px;overflow-wrap:anywhere}
+#text{display:block;width:100%;margin-top:6px;padding:0;border:0;outline:0;resize:none;font-size:20px;line-height:34px;height:204px;color:var(--ink);caret-color:var(--wax);border-radius:0;background:url(img/emboss-flake.webp) 50% 50%/min(190px,60%) no-repeat,repeating-linear-gradient(transparent 0 32px,rgba(185,138,62,.34) 32px 33px,transparent 33px 34px) local}
+.under{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:17px;color:var(--ink-2)}
 .under button{min-height:40px;padding:0 14px 0 0;color:var(--wax);font-size:18px;text-decoration:underline;text-underline-offset:4px;text-decoration-color:rgba(163,31,34,.35)}
 .under output.over{color:var(--wax)}
-.from{display:flex;align-items:center;gap:10px;border-top:1px solid var(--rule);padding-top:6px}
-.from label{flex:none}.from input{flex:1;height:40px;border:0;background:none;outline:0;text-align:right;font-size:20px}
-.sheet:focus-within{box-shadow:inset 0 0 0 1.5px rgba(163,31,34,.45)}
+.from{display:flex;align-items:baseline;justify-content:flex-end;gap:10px;padding-left:64px}
+.from label{flex:none;color:var(--ink-2);font-size:18px}.from input{flex:0 1 190px;height:42px;border:0;border-bottom:1px solid rgba(185,138,62,.5);border-radius:0;background:none;outline:0;text-align:right;font-size:22px;color:var(--ink)}
+.from input:focus{border-color:var(--wax)}
 .wax.big{height:52px;font-size:22px;border-radius:26px}
 :is(#write,.dlg) .err{margin:0}
-@media (min-width:640px){#write{width:640px}#covers{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:9px;margin:0;padding:4px 0 6px;overflow:visible}#covers button{width:auto}}
-@media (min-width:920px){#write{width:900px;grid-template-columns:1fr 1.25fr;grid-template-rows:auto auto auto auto 1fr auto auto;column-gap:24px;padding:28px 30px}#write>:is(h2,.tabs,.rule){grid-column:1/-1}#write .tabs{width:460px;justify-self:center}#write fieldset{grid-column:1;grid-row:4/8}#write>:is(.only,.sheet,.err,.big){grid-column:2}#covers{grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}}
+@media (min-width:640px){#write{width:640px}#many{display:none}#covers{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:9px;padding:14px 4px 6px;overflow:visible;-webkit-mask:none;mask:none}#covers button{width:auto}}
+@media (min-width:920px){#write{width:900px;grid-template-columns:1fr 1.25fr;grid-template-rows:auto auto auto auto 1fr auto auto;column-gap:24px;padding:28px 30px}#write>:is(h2,.tabs,.rule){grid-column:1/-1}#write .tabs{width:460px;justify-self:center}#write fieldset{grid-column:1;grid-row:4/8}#write>:is(.only,.sheet,.err,.big){grid-column:2}#covers{grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}}
 @media (max-height:640px){#write{padding:14px 16px 16px;gap:10px}#text{height:128px}#write h2{font-size:27px}}
 
 /* ---------- 存图、提示 ---------- */
@@ -172,6 +197,7 @@ body:is(.reading,.writing,.flying) #bar{opacity:0;transform:translateY(40px);poi
 @keyframes tin{from{opacity:0;transform:translateY(-16px)}}
 @media (prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important;transition-delay:0s!important}}
 body:has(#toast:not([hidden])) #title{opacity:0}
+body.writing #toast{top:auto;bottom:calc(var(--b) + 22px)}
 
 /* ---------- 弹出来的纸：我的信、对暗号、封好了、怎么玩 ---------- */
 #write,.dlg{border-radius:3px;box-shadow:inset 0 0 0 1px rgba(150,120,70,.2),0 1px 0 #fffdf6,0 2px 0 #d8ccb2,0 3px 0 #c4b594,0 30px 70px rgba(24,8,54,.6)}
@@ -186,7 +212,7 @@ body:has(#toast:not([hidden])) #title{opacity:0}
 #guide li img{flex:none;width:54px;height:54px;object-fit:contain;filter:drop-shadow(0 4px 4px rgba(80,30,20,.3))}
 #guide li p{color:var(--ink-2);font-size:18px;line-height:1.4}
 .rows{display:grid;gap:12px}
-.row{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--rule)}.row img{flex:none;width:44px;height:44px;object-fit:contain}.row>div{flex:1}.row p{color:var(--ink-2);font-size:17px;line-height:1.35;overflow-wrap:anywhere}
+.rows .row{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--rule)}.row img{flex:none;width:44px;height:44px;object-fit:contain}.row>div{flex:1}.row p{color:var(--ink-2);font-size:17px;line-height:1.35;overflow-wrap:anywhere}
 .row .btn{flex:none;min-height:44px;padding:0 15px;font-size:18px;box-shadow:inset 0 0 0 1px #c59a50}.swap{justify-self:center;min-height:44px;padding:0 12px;color:var(--ink-2);text-decoration:underline;text-underline-offset:4px;text-decoration-color:rgba(120,84,48,.4)}
 #bHelp{position:fixed;z-index:4;right:max(14px,env(safe-area-inset-right));top:calc(var(--t) + 14px);height:44px;padding:0 16px;border-radius:22px;font-size:19px;color:#fff6e2;background:rgba(58,32,98,.5);box-shadow:inset 0 0 0 1px rgba(255,236,200,.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:opacity .4s}
 @media (max-width:480px){#bHelp{top:calc(var(--t) + 70px);height:40px;padding:0 13px;font-size:18px}}
