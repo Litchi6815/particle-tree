@@ -103,7 +103,7 @@ const api = {
     let l = [...newest, ...rest].slice(0, HANG);
     if (all.length < FEW) l.push(...shuffle(HOUSE.filter((h) => !seen.has(h.id))));
     const left = l.length;
-    if (l.length < 10) l.push(...shuffle(old).slice(0, 10 - l.length));
+    if (l.length < 10) l.push(...shuffle(all.length < FEW ? [...old, ...HOUSE.filter((h) => seen.has(h.id))] : old).slice(0, 10 - l.length));      // 都看过了就挂看过的，树上不会空着
     return { cards: l.slice(0, HANG).map((c, i) => ({ ...show(c), seen: i >= left || undefined })), total: cards.filter((c) => !c.off).length };
   },
   async write(b, req) {
