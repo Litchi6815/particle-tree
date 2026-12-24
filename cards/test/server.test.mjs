@@ -37,7 +37,7 @@ test('拒收：太短、没有封面、网址、电话、重复；超长会截�
   assert.equal((await post('write', card('重复的话'), '3.3.3.3')).status, 200);
   assert.equal((await post('write', card('重复的话'), '3.3.3.3')).status, 400);
   const l = await post('write', card('长'.repeat(500), { from: '名'.repeat(50) }), '3.3.3.3');
-  assert.equal([...l.card.text].length, 300); assert.equal([...l.card.from].length, 12);
+  assert.equal([...l.card.text].length, 300); assert.equal([...l.card.from].length, 20);
 });
 test('同一个人写太快会被拦，伪造来源地址没用', async () => {
   const out = []; for (let i = 0; i < 8; i++) out.push((await post('write', card('第' + i + '张贺卡'), `8.8.8.${i}, 4.4.4.4`)).status);
