@@ -4,7 +4,7 @@
 #   sudo bash cards/deploy.sh          安装或更新（可以重复运行，卡片和管理码都会保留）
 #   sudo bash cards/deploy.sh route    只补网址规则（跑过 deploy/setup.sh 或 deploy/update.sh 之后，它会重写 Caddyfile）
 #   sudo bash cards/deploy.sh domain card.example.com
-#                                      更新并接上子域名（自动 https）。域名没解析好就什么都不改
+#                                      更新并接上子域名。先用 http 打开，证书申请下来后换成 https；域名没解析好就什么都不改
 #   sudo bash cards/deploy.sh icp 沪ICP备0000000000号-1
 #                                      更新并在页面底部放上备案号（也可以直接写在 domain 命令的末尾）
 #   sudo bash cards/deploy.sh remove   停掉并撤下网址（卡片数据留着）
@@ -47,7 +47,7 @@ caddy_apply() {
   [ $ok = 1 ] && [ -n "${CHECK:-}" ] && { $CHECK || ok=2; }
   after="$(page "$SITE/")"; [ "$before" = "$after" ] || ok=0
   if [ $ok != 1 ]; then cat "$bak" > "$CADDYFILE"; $UNDO; systemctl reload caddy || systemctl restart caddy; rm -f "$bak"
-    [ $ok = 2 ] && die "https 证书没有申请下来，域名先不接，已经恢复原样。http://$IP/card/ 照常能用。请把上面几行发给 Claude"
+    [ $ok = 2 ] && die "域名没有接好，已经恢复原样。http://$IP/card/ 照常能用。请把这句话发给 Claude"
     die "网址没有接好，已经恢复原样，记忆树不受影响"; fi
   rm -f "$bak"
 }
@@ -66,29 +66,43 @@ points_here() {
     }, (e) => { console.log("查不到域名解析（" + e.code + "），请过几分钟再运行一次"); process.exit(1); });' "$1" "$IP" "${CARDS_DNS:-223.5.5.5,119.29.29.29}"
 }
 icp_ok() { "$NODE" -e 'process.exit(/^\p{Script=Han}{1,2}ICP备\d{6,12}号(-\d+)?$/u.test(process.argv[1]) ? 0 : 1)' "$ICP" || die "备案号写得不对：$ICP"; }
+# 第 2 个参数：http 表示证书还没有，先用 http 打开，Caddy 在后台一直申请；https 表示证书有了，http 自动跳到 https
 write_domain() {
-  cat > "$DOMAINF" <<D
-# 圣诞邮局的子域名（由 cards/deploy.sh 生成）。这里只有贺卡，看不到记忆树
-$1 {
-${CARDS_TLS:+	tls $CARDS_TLS
-}	encode zstd gzip
+  local site="$1" rules; [ "$2" = https ] || site="https://$1"
+  rules="	encode zstd gzip
 	redir /card / 302
 	redir /card/ / 302
-	reverse_proxy 127.0.0.1:$(getv PORT)
-}
-D
+	reverse_proxy 127.0.0.1:$(getv PORT)"
+  {
+    echo "# 圣诞邮局的子域名（由 cards/deploy.sh 生成）。这里只有贺卡，看不到记忆树"
+    [ "$2" = https ] || printf 'http://%s {\n%s\n}\n' "$1" "$rules"
+    printf '%s {\n%s%s\n}\n' "$site" "${CARDS_TLS:+	tls $CARDS_TLS
+}" "$rules"
+  } > "$DOMAINF"
   chmod 644 "$DOMAINF"
 }
 undo_domain() { if [ -s "$DOMAINF.bak" ]; then mv "$DOMAINF.bak" "$DOMAINF"; else rm -f "$DOMAINF" "$DOMAINF.bak"; fi; }
-# 证书由 Caddy 在后台申请，一般十几秒，最多等三分钟
-https_ready() {
-  local since end; since="$(date '+%F %T')"; end=$((SECONDS + ${CARDS_WAIT:-180}))
-  echo "正在申请 https 证书，最多等三分钟"
-  while [ $SECONDS -lt $end ]; do
-    curl -fsS -m 8 --noproxy '*' ${CARDS_CA:+--cacert "$CARDS_CA"} --resolve "$NAME:443:127.0.0.1" "https://$NAME/api/health" >/dev/null 2>&1 && return 0; sleep 3
-  done
-  journalctl -u caddy --since "$since" --no-pager -o cat 2>/dev/null | grep '"level":"error"' | tail -n 2 | cut -c1-600 || true
-  return 1
+fetch() { curl -fsS -m 8 --noproxy '*' ${CARDS_CA:+--cacert "$CARDS_CA"} --resolve "$NAME:80:127.0.0.1" --resolve "$NAME:443:127.0.0.1" "$1://$NAME/api/health" 2>/dev/null | grep -q '"ok":1'; }
+http_ready() { local i; for i in $(seq 1 10); do fetch http && return 0; sleep 0.5; done; return 1; }
+https_ready() { local end=$((SECONDS + ${1:-10})); while :; do fetch https && return 0; [ $SECONDS -lt $end ] || return 1; sleep 3; done; }
+# 接域名：http 先通，再等证书。证书没下来也不撤，Caddy 会一直重试
+join_domain() {
+  local since had=no; since="$(date '+%F %T')"
+  [ -s "$DOMAINF" ] && [ "$(getv DOMAIN)" = "$NAME" ] && https_ready 0 && had=yes
+  rm -f "$DOMAINF.bak"; [ ! -s "$DOMAINF" ] || cp "$DOMAINF" "$DOMAINF.bak"
+  UNDO=undo_domain
+  if [ $had = no ]; then
+    write_domain "$NAME" http; CHECK=http_ready; caddy_apply yes
+    setv DOMAIN "$NAME"; setv SCHEME http; cp "$DOMAINF" "$DOMAINF.bak"
+    echo "http 已经接好，正在申请 https 证书，最多等一分半"
+    if ! https_ready "${CARDS_WAIT:-90}"; then
+      echo "https 证书还没下来，先用 http。服务器会在后台继续申请。目前的原因："
+      { journalctl -u caddy --since "$since" --no-pager -o cat 2>/dev/null | grep '"level":"\(error\|warn\)"' | grep -o '"error":"[^}]*' || true; } | tail -n 3 | cut -c1-500
+      rm -f "$DOMAINF.bak"; return 0
+    fi
+  fi
+  write_domain "$NAME" https; CHECK=https_ready; caddy_apply yes
+  setv DOMAIN "$NAME"; setv SCHEME https; rm -f "$DOMAINF.bak"
 }
 # 备案号填进页面
 stamp() {
@@ -175,11 +189,9 @@ echo "== 3/3 接上网址 =="
 write_route; caddy_apply yes
 if [ -n "$NAME" ]; then
   echo "== 接上域名 =="
-  rm -f "$DOMAINF.bak"; [ ! -s "$DOMAINF" ] || cp "$DOMAINF" "$DOMAINF.bak"
-  write_domain "$NAME"; UNDO=undo_domain; CHECK=https_ready; caddy_apply yes
-  rm -f "$DOMAINF.bak"; setv DOMAIN "$NAME"
+  join_domain
 fi
-NAME="$(getv DOMAIN)"; HOME_URL="http://$IP/card/"; [ -z "$NAME" ] || HOME_URL="https://$NAME/"
+NAME="$(getv DOMAIN)"; HOME_URL="http://$IP/card/"; SCHEME="$(getv SCHEME)"; [ -z "$NAME" ] || HOME_URL="${SCHEME:-https}://$NAME/"
 echo
 echo "上线成功，记忆树没有变化。"
 echo "发给朋友：    $HOME_URL"
