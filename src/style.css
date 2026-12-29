@@ -251,6 +251,7 @@ body:has(#stock:not([hidden])) #hint{opacity:0}
 /* ---------- 看照片 ---------- */
 #viewer{--lift:1;position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;overflow:hidden}
 #viewer.closing{pointer-events:none}
+#viewer.entering :is(button,a,input,textarea){pointer-events:none}
 #viewer > *:not(#viewerBg){z-index:1}
 #viewerBg{position:absolute;inset:0;background:#100d0b;overflow:hidden}
 #viewerBg canvas{position:absolute;inset:-6%;width:112%;height:112%;opacity:0;transition:opacity .5s}

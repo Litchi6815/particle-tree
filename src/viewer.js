@@ -200,7 +200,7 @@ export class Pager {
     this.list = list; this.i = (i + list.length) % list.length;
     this.halt(); this.closing?.();
     this.opened = true; this.root.hidden = false;
-    if (fresh) { this.measure(); this.pads.clear(); }
+    if (fresh) { this.measure(); this.pads.clear(); this.born = performance.now(); this.root.classList.add('entering'); setTimeout(() => this.root.classList.remove('entering'), 420); }
     this.x = 0; this.setZoom(1, 0, 0); this.moving = fresh && !reduce;
     this.slides.forEach((s, k) => this.put(s, this.at(k - 1)));
     this.place();
@@ -346,8 +346,9 @@ export class Pager {
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (!v) st.setPointerCapture(e.pointerId);
       if (pts.size === 1) {
+        const early = !!this.anim || performance.now() - this.born < 380;       // 照片还在飞过来，或刚打开
         const gliding = !!this.stop; this.stop?.(); if (this.anim) this.halt(); this.zstop?.();
-        g = { x: e.clientX, y: e.clientY, t: performance.now(), caught: gliding, x0: this.x, z: { ...this.zoom }, mode: gliding ? 'x' : '', v: !!v, on: !!e.target.closest('.vframe') }; trail = [{ x: e.clientX, y: e.clientY, t: g.t }];
+        g = { x: e.clientX, y: e.clientY, t: performance.now(), early, caught: gliding, x0: this.x, z: { ...this.zoom }, mode: gliding ? 'x' : '', v: !!v, on: !!e.target.closest('.vframe') }; trail = [{ x: e.clientX, y: e.clientY, t: g.t }];
         if (gliding) this.moving = true;
       } else if (pts.size === 2 && g && !this.cur.it?.type?.startsWith('video')) {
         if (g.mode === 'x') { this.x = 0; this.after(); } if (g.mode === 'y') this.lift(1);
@@ -404,6 +405,7 @@ export class Pager {
       } else if (!h.mode && up && performance.now() - h.t < 500 && Math.hypot(dx, dy) < 12) {
         const now = performance.now(), it = this.it;
         clearTimeout(tapT); this.settle();
+        if (h.early) return;                                                   // 习惯双击的人，第二下会落在这里：不收起照片，也不藏文字
         if (!h.on) { this.opt.onClose(); return; }                            // 点照片外面：收起来
         if (h.v) return;
         if (now - lastTap < 320) { lastTap = 0; this.zoom.s > 1.001 ? this.zoomTo({ s: 1, x: 0, y: 0 }) : this.zoomTo(this.zoomAt(2.6, e.clientX, e.clientY)); }
