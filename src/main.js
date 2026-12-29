@@ -20,7 +20,9 @@ import { stock } from './models.js';
 import { openStore, processFile, samplePhotos, PhotoLayer, Polaroids, treeMax, isVideoFile } from './photos.js';
 import { Film, pickForFilm } from './film.js';
 import { makeCard } from './postcard.js';
-import { initJournal, viewerClosing, viewerStep } from './journal.js';
+import { initJournal } from './journal.js';
+import { Pager } from './viewer.js';
+import { initBack } from './back.js';
 import { FRAMES, frameOf, defaultFrame, setDefaultFrame } from './frames.js';
 import { MOODS, moodOf, fmtDate, ago, onThisDay, groupByMonth, monthName, toInputDate, fromInputDate, pickForTree } from './memories.js';
 
@@ -213,7 +215,7 @@ photoPass.clearDepth = true;           // 照片层自己比较远近，近的�
 composer.addPass(photoPass);
 composer.addPass(new OutputPass());
 const DEBUG = new URLSearchParams(location.search).has('debug');
-if (DEBUG) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, sfx, useAudioContext, uniforms, get greeting() { return greeting; }, frame: () => frame(), get ceremony() { return ceremony; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
+if (DEBUG) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, sfx, useAudioContext, uniforms, get greeting() { return greeting; }, frame: () => frame(), get photos() { return photos; }, get pager() { return pager; }, get ceremony() { return ceremony; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
@@ -338,7 +340,7 @@ function updateCeremonyFx() {
 async function photoUrl(it) {
   if (it.sample) return it.draw(900).toDataURL('image/jpeg', 0.85);
   if (it.type === 'video' || it.type === 'gif') return thumbCache.url(it);
-  try { return (await store?.url(it)) || thumbCache.url(it); } catch { return thumbCache.url(it); }
+  try { return it.viewUrl || (await store?.url(it)) || thumbCache.url(it); } catch { return thumbCache.url(it); }
 }
 async function giftPhotos(d) {
   let list = (d.photos || []).map((id) => allItems.find((x) => x.id === id)).filter(Boolean);
@@ -558,7 +560,9 @@ function setScattered(v) {
   btnScatter.querySelector('.lbl').textContent = v ? '聚合' : '散开';
   btnScatter.setAttribute('aria-pressed', String(v));
   if (v && !hinted) { hinted = true; showHint('点开一张照片看看 · 两指可以拉近'); }
+  backSync?.();
 }
+let backSync = null;
 btnScatter.addEventListener('click', () => setScattered(!state.scattered));
 
 // ---------- 散开时分批看照片 ----------
@@ -577,7 +581,8 @@ $('batchNext').addEventListener('click', () => turnBatch(1));
 // ---------- 鼠标 / 触屏 ----------
 const el = renderer.domElement;
 const pointers = new Map();
-let down = null, pinchStart = 0, pinchMid = null;
+let down = null, pinchStart = 0, pinchMid = null, lastSpot = null;
+const spot = () => lastSpot && { left: lastSpot.x - 28, top: lastSpot.y - 28, right: lastSpot.x + 28, bottom: lastSpot.y + 28, width: 56, height: 56 };   // 刚才在画面上点的地方
 // 屋里视角最多转到多少（弧度）；0 = 不限（星空）
 const viewLimit = () => scenes.current?.userData.viewLimit || 0;
 // 点到的是不是树附近：屋里点空地不再把树散开，只有点树才散开
@@ -592,7 +597,7 @@ function nearTree(x, y) {
 }
 const zoomedIn = () => state.scattered && camDist < fitDistance() * 0.75;
 el.addEventListener('pointerdown', (e) => {
-  el.setPointerCapture(e.pointerId);
+  el.setPointerCapture(e.pointerId); lastSpot = { x: e.clientX, y: e.clientY };
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0, drag: false };
   if (pointers.size === 2) { pinchStart = pinchSpan(); pinchMid = pinchCenter(); down = null; }
@@ -603,7 +608,7 @@ const tapCtx = {
   scenes, burst: interact.burst, camera,
   // 礼物盒里升起来的那张：随机挑一张已经加载好的
   pickPhoto() { const l = scenes.photos.filter((p) => p.map?.image); if (!l.length) return allItems.length ? { map: null, open: () => tapCtx.openPhoto() } : null; const p = l[Math.floor(Math.random() * l.length)]; return { map: p.map, open: p.tap }; },
-  openPhoto() { if (allItems.length) openViewer(Math.floor(Math.random() * allItems.length), allItems); },
+  openPhoto() { if (allItems.length) openViewer(Math.floor(Math.random() * allItems.length), allItems, spot()); },
 };
 el.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'mouse' && !pointers.size) interact.hover(!state.scattered && state.prog < 0.05 ? scenes.current : null, e.clientX, e.clientY, camera, el);
@@ -644,7 +649,7 @@ const up = (e) => {
   if (wakeTap) { wakeTap = false; down = null; }          // 界面退场时点的第一下只是叫醒它
   if (down && pointers.size === 0 && !down.drag && e.timeStamp - down.t < 700) {
     const hit = photos.pick(e.clientX, e.clientY, camera);
-    if (hit >= 0) openViewer(hit, items);
+    if (hit >= 0) openViewer(hit, items, photos.rect(hit, camera));
     else if (!state.scattered && state.prog < 0.05 && interact.tap(scenes.current, e.clientX, e.clientY, camera, tapCtx, e.pointerType !== 'mouse')) state.lastInput = performance.now();
     else if (nearTree(e.clientX, e.clientY)) setScattered(!state.scattered);
   }
@@ -704,7 +709,7 @@ function fillScenePhotos() {
       });
       t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; sceneTex.set(it.id, t);
     }
-    return { map: sceneTex.get(it.id), tap: () => { const i = allItems.findIndex((x) => x.id === it.id); if (i >= 0) openViewer(i, allItems); } };
+    return { map: sceneTex.get(it.id), tap: () => { const i = allItems.findIndex((x) => x.id === it.id); if (i >= 0) openViewer(i, allItems, spot()); } };
   }));
 }
 
@@ -816,66 +821,35 @@ $('fileInput').addEventListener('change', async (e) => {
 });
 
 // ---------- 查看器：照片、动图、视频；缩放、全屏、幻灯片、收藏、下载、相框 ----------
-const viewer = $('viewer'), vImg = $('viewerImg'), vVid = $('viewerVideo'), vCap = $('viewerCaption'), vFrame = $('viewerFrame');
-let vIndex = -1, vList = [], vUrl = null, delArmed = 0, openSeq = 0;
-const zoom = { s: 1, x: 0, y: 0 };
-function applyZoom() {
-  vFrame.style.transform = zoom.s === 1 ? '' : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`;
-  viewer.classList.toggle('zoomed', zoom.s > 1);
-}
-// 照片尽量占满说明上面的空间；小图（比如动图）放大到合适大小
-function fitMedia(m) {
-  const nw = m.naturalWidth || m.videoWidth, nh = m.naturalHeight || m.videoHeight, st = $('viewerStage');
-  if (!nw || !nh || viewer.hidden || m.hidden) return;
-  const cs = getComputedStyle(vFrame), px = (...k) => k.reduce((a, x) => a + parseFloat(cs[x]), 0);
-  const maxW = st.clientWidth - (innerWidth < 600 ? 28 : 40) - px('paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth');
-  const maxH = st.clientHeight - 8 - px('paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth');
-  const k = Math.min(maxW / nw, maxH / nh, nw < 600 && nh < 600 ? 3 : 1.6);
-  m.style.width = `${Math.round(nw * k)}px`; m.style.height = `${Math.round(nh * k)}px`;
-}
-const refit = () => fitMedia(vVid.hidden ? vImg : vVid);
-vImg.addEventListener('load', refit);
-vVid.addEventListener('loadedmetadata', refit);
-new ResizeObserver(refit).observe($('viewerStage'));
-new MutationObserver(refit).observe(vFrame, { attributes: true, attributeFilter: ['class'] });
+const viewer = $('viewer'), vVid = $('viewerVideo'), vCap = $('viewerCaption');
+let vIndex = -1, vList = [], delArmed = 0, vFrom = null;
+const pager = new Pager(viewer, $('viewerStage'), $('viewerBg'), vVid, {
+  thumb: (it) => thumbCache.url(it),
+  full: async (it) => (it.sample ? URL.createObjectURL(await new Promise((r) => it.draw(900).toBlob(r, 'image/jpeg', 0.9))) : it.viewUrl || store.url(it)),
+  raw: (it) => it.viewUrl && it.fullUrl,
+  frameOf,
+  onShow: showInfo,
+  onClose: () => closeViewer(),
+  onTap: () => viewer.classList.toggle('bare'),
+  onVideo: (v) => { if (slideshow) v.play().catch(() => {}); },
+  onGone: () => { vFrom = null; veilThumb(null); crispSoon(); },
+});
 const growCaption = () => { if (CSS.supports('field-sizing', 'content')) return; vCap.style.height = 'auto'; vCap.style.height = `${vCap.scrollHeight}px`; };
 vCap.addEventListener('input', growCaption);
 vCap.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); vCap.blur(); } if (e.key === 'Escape') vCap.blur(); });
-function resetZoom() { zoom.s = 1; zoom.x = 0; zoom.y = 0; applyZoom(); }
-function zoomViewer(f, cx, cy) {
-  const r = vFrame.getBoundingClientRect();
-  const ox = r.left + r.width / 2 - zoom.x, oy = r.top + r.height / 2 - zoom.y;   // 没缩放时的中心
-  const s1 = THREE.MathUtils.clamp(zoom.s * f, 1, 6), k = s1 / zoom.s;
-  zoom.x = (cx - ox) - (cx - ox - zoom.x) * k; zoom.y = (cy - oy) - (cy - oy - zoom.y) * k;
-  zoom.s = s1;
-  if (s1 === 1) { zoom.x = 0; zoom.y = 0; }
-  applyZoom();
+// from：从哪张小图点开的（页面上的元素，或屏幕上的一块地方），照片就从那里长出来
+function openViewer(i, list, from = null) {
+  if (!list?.length) return;
+  const it = list[(i + list.length) % list.length];
+  vFrom = from && { id: it.id, at: from };
+  veilThumb(it);
+  pager.open(list, i, from);
 }
-
-async function openViewer(i, list) {
-  if (list) vList = list;
-  if (!vList.length) return;
-  vIndex = (i + vList.length) % vList.length;
-  const it = vList[vIndex], seq = ++openSeq;
-  if (vUrl && vUrl.startsWith('blob:')) URL.revokeObjectURL(vUrl);
-  vUrl = null;
-  resetZoom();
-  vVid.pause(); vVid.removeAttribute('src'); vVid.load();
+// 翻到哪一张，下面的说明、日期、心情就换成哪一张的
+function showInfo(it, i, d = 0) {
+  vIndex = i; vList = pager.list;
   const isVid = it.type === 'video';
-  vVid.hidden = !isVid; vImg.hidden = isVid;
-  vImg.style.width = vImg.style.height = vVid.style.width = vVid.style.height = '';
-  vFrame.className = `frame-${frameOf(it)}`;
-  viewer.hidden = false;
-  vImg.alt = it.caption || '照片';
-  if (it.sample) vImg.src = it.draw(900).toDataURL('image/jpeg', 0.85);
-  else {
-    const url = await store.url(it);
-    if (seq !== openSeq) { if (url && url.startsWith('blob:')) URL.revokeObjectURL(url); return; }
-    vUrl = url;
-    if (isVid) { vVid.poster = thumbCache.url(it); vVid.src = url; if (slideshow) vVid.play().catch(() => {}); }
-    else vImg.src = url;
-  }
-  $('viewerBg').style.backgroundImage = `url("${thumbCache.url(it)}")`;
+  if (d && !reduceMotion) viewer.querySelector('figcaption').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
   viewerMenu(false);
   vCap.value = it.caption || '';
   growCaption();
@@ -950,8 +924,8 @@ $('viewerFrameBtn').addEventListener('click', () => {
     box.append(b);
   };
   for (const f of FRAMES) add(f.name, cur === f.id, () => {
-    vFrame.className = `frame-${f.id}`;
     if (it.sample) it.frame = f.id; else saveField(it, { frame: f.id }, '相框没有保存');
+    pager.relook();
     photos.refreshFrames();
     box.hidden = true;
   }, `fr fr-${f.id}`);
@@ -961,7 +935,7 @@ $('viewerFrameBtn').addEventListener('click', () => {
   function clearFrames() {
     // 全局设置只影响没单独选过相框的照片；这张照片也跟着全局走
     if (it.frame) { if (it.sample) it.frame = ''; else saveField(it, { frame: '' }, '相框没有保存'); }
-    vFrame.className = `frame-${frameOf(it)}`;
+    pager.relook();
     photos.refreshFrames();
     box.hidden = true;
     toast(defaultFrame() === 'random' ? '没单独选过相框的照片会随机搭配相框' : '没单独选过相框的照片都会用这款相框', 2500);
@@ -1042,9 +1016,9 @@ $('cardSave').addEventListener('click', () => { const a = document.createElement
 $('viewerCard').addEventListener('click', async () => {
   const it = vList[vIndex];
   if (!it) return;
-  const im = new Image();
-  im.src = it.type === 'video' || it.type === 'gif' ? thumbCache.url(it) : vImg.src;
-  try { await im.decode(); } catch { return toast('照片还没加载好，等一下再试'); }
+  let im;
+  if (it.type === 'video' || it.type === 'gif') { im = new Image(); im.src = thumbCache.url(it); try { await im.decode(); } catch { return toast('照片还没加载好，等一下再试'); } }
+  else { toast('正在做明信片…', 0); im = await pager.best(); }
   const d = new Date(it.taken);
   showCard({ src: im, sw: im.naturalWidth, sh: im.naturalHeight, text: it.caption || '', title: '那一天', date: d, name: pickTheme(d).name }, `明信片-${toInputDate(d)}.jpg`);
 });
@@ -1079,18 +1053,42 @@ $('viewerPlay').addEventListener('click', () => setSlideshow(!slideshow));
 vVid.addEventListener('ended', () => { if (slideshow) stepViewer(1); });
 
 function closeViewer() {
-  if (vIndex >= 0) viewerClosing(thumbCache.url(vList[vIndex]));
-  viewer.hidden = true; vIndex = -1;
+  if (!pager.opened) return;
+  const it = pager.it, to = homeOf(it);
+  vIndex = -1;
   viewerMenu(false);
   setSlideshow(false);
-  vVid.pause();
   if (document.fullscreenElement) document.exitFullscreen?.();
+  pager.close(to);
 }
-function stepViewer(d) { if (vIndex >= 0) { viewerStep(d); openViewer(vIndex + d); } }
+// 照片从哪里来，就飞回哪里去：回忆册里对应的那张、树上散开的那张，或者刚才点开它的地方
+const bookCard = (it) => (book.hidden ? null : [...book.querySelectorAll('.ph')].find((b) => b.dataset.id === it.id));
+function homeOf(it) {
+  if (!book.hidden) {
+    const b = bookCard(it); if (!b) return null;
+    const r = b.getBoundingClientRect(), v = $('bookBody').getBoundingClientRect();
+    if (r.top < v.top || r.bottom > v.bottom) b.scrollIntoView({ block: 'center' });
+    veilThumb(it);
+    return b.querySelector('.pic');
+  }
+  const i = state.scattered ? items.indexOf(it) : -1;
+  if (i >= 0) { photos.goto(i); updateBatchNav(); photos.hide(i); once(); return photos.rect(i, camera); }
+  return vFrom?.id === it.id ? vFrom.at : null;
+}
+// 照片飞出来的时候，原来的位置空着；飞回去落稳了再显示
+function veilThumb(it) {
+  for (const b of document.querySelectorAll('.ph.out')) b.classList.remove('out');
+  const b = it && bookCard(it); b?.classList.add('out');
+  photos.hide(it && book.hidden && state.scattered ? items.indexOf(it) : -1);
+  if (it && book.hidden && state.scattered) once();
+}
+// 背后的树停着的时候补画一帧
+function once() { composer.render(); greeting.render(renderer); }
+function stepViewer(d) { if (pager.opened) pager.step(d, 0, slideshow ? 0.009 : undefined); }
 $('viewerClose').addEventListener('click', closeViewer);
 $('viewerPrev').addEventListener('click', () => stepViewer(-1));
 $('viewerNext').addEventListener('click', () => stepViewer(1));
-viewer.addEventListener('click', (e) => { if (e.target === viewer || e.target.id === 'viewerStage') closeViewer(); });
+viewer.addEventListener('click', (e) => { if (e.target === viewer) closeViewer(); });
 vCap.addEventListener('change', async () => {
   const it = vList[vIndex];
   if (!it || it.sample) return;
@@ -1105,46 +1103,6 @@ $('viewerDelete').addEventListener('click', async (e) => {
   await loadPhotos();
   toast('已删除');
 });
-// 缩放：滚轮、双指捏合、双击；放大后拖动平移；没放大时左右滑动切换
-{
-  const pts = new Map();
-  let sx = null, sy = 0, last = null, span0 = 0, lastTap = 0;
-  const stage = $('viewerStage');
-  stage.addEventListener('wheel', (e) => { if (vImg.hidden) return; e.preventDefault(); zoomViewer(Math.exp(-e.deltaY * 0.0022), e.clientX, e.clientY); }, { passive: false });
-  stage.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button,input,textarea,video')) return;
-    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    stage.setPointerCapture(e.pointerId);
-    if (pts.size === 1) { sx = e.clientX; sy = e.clientY; last = { x: e.clientX, y: e.clientY }; }
-    if (pts.size === 2) { const [a, b] = [...pts.values()]; span0 = Math.hypot(a.x - b.x, a.y - b.y); sx = null; }
-  });
-  stage.addEventListener('pointermove', (e) => {
-    if (!pts.has(e.pointerId)) return;
-    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.size === 2 && !vImg.hidden) {
-      const [a, b] = [...pts.values()], span = Math.hypot(a.x - b.x, a.y - b.y);
-      zoomViewer(span / Math.max(span0, 1), (a.x + b.x) / 2, (a.y + b.y) / 2); span0 = span;
-    } else if (pts.size === 1 && zoom.s > 1 && last) {
-      zoom.x += e.clientX - last.x; zoom.y += e.clientY - last.y; applyZoom();
-      last = { x: e.clientX, y: e.clientY };
-    }
-  });
-  const end = (e) => {
-    if (!pts.has(e.pointerId)) return;
-    pts.delete(e.pointerId);
-    if (pts.size) return;
-    const now = performance.now();
-    if (sx !== null && zoom.s === 1 && e.type === 'pointerup' && e.clientY - sy > 90 && e.clientY - sy > Math.abs(e.clientX - sx) * 1.5) closeViewer();   // 往下一划就关掉
-    else if (sx !== null && zoom.s === 1 && Math.abs(e.clientX - sx) > 60) stepViewer(e.clientX < sx ? 1 : -1);
-    else if (sx !== null && Math.abs(e.clientX - sx) < 8 && !vImg.hidden) {
-      if (now - lastTap < 300) { zoom.s > 1 ? resetZoom() : zoomViewer(2.5, e.clientX, e.clientY); lastTap = 0; } else lastTap = now;
-    }
-    sx = null; last = null;
-  };
-  stage.addEventListener('pointerup', end);
-  stage.addEventListener('pointercancel', end);
-}
-
 // ---------- 回忆：那年今天 ----------
 const OTD_KEY = 'tree-otd-dismissed';
 function showOnThisDay() {
@@ -1164,7 +1122,7 @@ function showOnThisDay() {
   }
   card.hidden = false;
 }
-$('otdOpen').addEventListener('click', () => openViewer(0, onThisDay(allItems)));
+$('otdOpen').addEventListener('click', () => openViewer(0, onThisDay(allItems), $('otdThumbs').lastElementChild));
 $('otdClose').addEventListener('click', () => {
   $('otd').hidden = true;
   try { localStorage.setItem(OTD_KEY, toInputDate(Date.now())); } catch {}
@@ -1180,7 +1138,20 @@ function bookList() {
   const kind = (KINDS.find((k) => k[0] === bookKind) || KINDS[0])[2];
   return allItems.filter((x) => kind(x) && (!bookAlbum || x.album === bookAlbum) && (!bookMood || x.mood === bookMood));
 }
-// 一张贴在纸上的照片。big / solo：大图，用原图，下面写说明
+// 放大的那几张：先用缩略图，停下来以后再一张一张换成清楚的，不和滚动、看大图抢网速
+const crisp = new Set();
+let crispOn = false, crispT = 0;
+const crispEyes = new IntersectionObserver((es) => { for (const e of es) e.isIntersecting ? crisp.add(e.target) : crisp.delete(e.target); crispSoon(); }, { root: $('bookBody'), rootMargin: '160px' });
+function crispSoon() { clearTimeout(crispT); crispT = setTimeout(crispNext, 240); }
+async function crispNext() {
+  if (crispOn || book.hidden || !viewer.hidden || !crisp.size) return;
+  const b = crisp.values().next().value, im = new Image();
+  crisp.delete(b); crispEyes.unobserve(b); crispOn = true;
+  im.alt = ''; im.src = b.dataset.full;
+  try { await im.decode(); if (b.isConnected) { b.querySelector('.pic img').after(im); if (!reduceMotion) im.animate([{ opacity: 0 }, { opacity: 1 }], 260); } } catch { /* 取不到就还用缩略图 */ }
+  crispOn = false; crispNext();
+}
+// 一张贴在纸上的照片。big / solo：放大的，下面写说明
 function bookPhoto(it, list, { size = '', year = false } = {}) {
   const b = document.createElement('button'), d = new Date(it.taken), m = moodOf(it.mood);
   b.type = 'button'; b.className = `ph ${size}`;
@@ -1189,14 +1160,16 @@ function bookPhoto(it, list, { size = '', year = false } = {}) {
   b.innerHTML = `<span class="pic"><img alt="" loading="lazy" decoding="async">${badge}${it.fav ? HEART : ''}</span>${size ? '<span class="cap"><span class="t"></span><span class="d"></span></span>' : ''}`;
   const img = b.querySelector('img'), thumb = thumbCache.url(it);
   if (size && it.fullUrl && (!it.type || it.type === 'image')) {
-    b.querySelector('.pic').style.background = `center/cover url("${thumb}")`;
-    img.src = it.fullUrl; img.onerror = () => { img.onerror = null; img.src = thumb; };
-  } else img.src = thumb;
+    b.dataset.full = it.viewUrl || it.fullUrl;
+    crispEyes.observe(b);
+  }
+  img.src = thumb;
   if (size) {
     b.querySelector('.t').textContent = it.caption || '';
     b.querySelector('.d').textContent = year ? d.getFullYear() : `${d.getMonth() + 1}.${d.getDate()}`;
   }
-  b.addEventListener('click', () => openViewer(list.indexOf(it), list));
+  b.dataset.id = it.id;
+  b.addEventListener('click', () => openViewer(list.indexOf(it), list, b.querySelector('.pic')));
   return b;
 }
 function renderBook() {
@@ -1260,6 +1233,7 @@ function renderBook() {
 
   const pages = $('bookPages'), body = $('bookBody'), rail = $('bookYears');
   pages.innerHTML = ''; rail.innerHTML = '';
+  for (const b of [...crisp]) if (!b.isConnected) { crisp.delete(b); crispEyes.unobserve(b); }
   $('bookFoot').hidden = !list.length;
   bookObserver?.disconnect();
   if (!list.length) { pages.innerHTML = '<p class="empty">没有符合条件的照片</p>'; return; }
@@ -1321,6 +1295,7 @@ function renderBook() {
 }
 let railT = 0;
 $('bookBody').addEventListener('scroll', () => {
+  crispSoon();
   bookJump?.();
   const rail = $('bookYears'); rail.classList.add('on'); clearTimeout(railT); railT = setTimeout(() => rail.classList.remove('on'), 1600);
 }, { passive: true });
@@ -1518,6 +1493,18 @@ addEventListener('resize', () => {
   scenes.resize();
   camDist = fitDistance(); pan.set(0, 0);
 });
+
+// ---------- 手机的返回键：一次收起一层 ----------
+backSync = initBack([
+  [() => state.scattered && !state.pending, () => setScattered(false)],
+  [() => !menu.hidden, closeMenu],
+  [() => ceremony.running, () => ceremony.abort?.abort()],
+  [() => !book.hidden, closeBook],
+  [() => film.open, () => film.close()],
+  [() => pager.opened, closeViewer],
+  [() => !$('postcard').hidden, closeCard],
+  ...['greet', 'memo', 'code'].map((k) => [() => !$(`${k}Dialog`).hidden, () => $(`${k}Cancel`).click()]),
+]);
 
 // ---------- 启动 ----------
 initJournal();

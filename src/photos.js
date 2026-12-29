@@ -68,7 +68,7 @@ async function remoteStore(askCode) {
     },
     async list() {
       const { photos } = await (await fetch('api/photos', { cache: 'no-cache' })).json();
-      return photos.map((p) => ({ ...p, thumbUrl: `photos/${p.id}-thumb.jpg`, fullUrl: `photos/${p.id}-full.${p.ext || 'jpg'}` }));
+      return photos.map((p) => ({ ...p, thumbUrl: `photos/${p.id}-thumb.jpg`, fullUrl: `photos/${p.id}-full.${p.ext || 'jpg'}`, viewUrl: !p.type || p.type === 'image' ? `photos/${p.id}-view.jpg` : '' }));
     },
     // 普通照片：说明、缩略图、压缩后的大图一次传完；视频和动图：先建记录，再把原文件直接传上去（能显示进度）
     async add(rec, onProgress) {
@@ -301,6 +301,7 @@ const cardVert = /* glsl */`
   attribute float aFrame;
   attribute float aKind;
   uniform float uProg, uSize, uMix;
+  uniform vec2 uHide;
   varying vec2 vUv;
   varying vec2 vCell;
   varying float vA;
@@ -316,7 +317,7 @@ const cardVert = /* glsl */`
     mv.xy += position.xy * uSize;
     gl_Position = projectionMatrix * mv;
     vUv = uv; vCell = aCell; vFrame = aFrame; vKind = aKind; vSeed = aSeed;
-    vA = smoothstep(0.86, 1.0, e) * smoothstep(0.85, 1.0, show);
+    vA = smoothstep(0.86, 1.0, e) * smoothstep(0.85, 1.0, show) * step(0.1, distance(aCell, uHide));
   }
 `;
 // 相框（顺序和 frames.js 的 FRAMES 一致）：0 素白 1 拍立得 2 胡桃木 3 鎏金 4 画廊 5 胶片 6 无框
@@ -402,6 +403,9 @@ const cardFrag = /* glsl */`
     gl_FragColor = vec4(col, vA);
   }
 `;
+
+// 每款相框里照片占的那一块（左、下、右、上），和上面着色器里的一致
+const INSET = [[0.045, 0.045, 0.955, 0.955], [0.06, 0.2, 0.94, 0.94], [0.1, 0.1, 0.9, 0.9], [0.09, 0.09, 0.91, 0.91], [0.15, 0.15, 0.85, 0.85], [0.03, 0.15, 0.97, 0.85], [0, 0, 1, 1]];
 
 const dotVert = /* glsl */`
   attribute vec3 aTree;
@@ -493,7 +497,7 @@ export class PhotoLayer {
     this.u = {
       uProg: uniforms.uProg, uTime: uniforms.uTime, uFocal: uniforms.uFocal,
       uSize: { value: small ? 1.62 : 1.25 }, uGrid: { value: 16 }, uOrb: { value: 0.17 }, uMix: { value: 1 }, uGlow: { value: 1.25 },
-      uAtlas: { value: this.tex }, uCells: { value: this.cells },
+      uAtlas: { value: this.tex }, uCells: { value: this.cells }, uHide: { value: new THREE.Vector2(-9, -9) },
     };
     // 卡片写深度：近处的照片一定挡住远处的，不会被后画的远处照片盖住
     this.cardMat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: cardVert, fragmentShader: cardFrag, transparent: true, depthWrite: true, depthTest: true });
@@ -568,32 +572,23 @@ export class PhotoLayer {
     const budget = this.small ? 22000 : 52000;
     const G = Math.max(6, Math.min(22, Math.floor(Math.sqrt(budget / n))));
     this.u.uGrid.value = G;
-    const m = n * G * G;
+    const m = G * G;
     this.G = G;
-    const aTree = new Float32Array(m * 3), aScat = new Float32Array(m * 3), aJit = new Float32Array(m * 3), aShow = new Float32Array(m);
-    const aGrid = new Float32Array(m * 2), aCell = new Float32Array(m * 2), aSeed = new Float32Array(m);
+    const aJit = new Float32Array(m * 3), aGrid = new Float32Array(m * 2);
     let o = 0;
-    for (let i = 0; i < n; i++) for (let gy = 0; gy < G; gy++) for (let gx = 0; gx < G; gx++, o++) {
-      aTree.set(tree.subarray(i * 3, i * 3 + 3), o * 3);
-      aScat.set(scat.subarray(i * 3, i * 3 + 3), o * 3);
-      aShow[o] = show[i];
+    for (let gy = 0; gy < G; gy++) for (let gx = 0; gx < G; gx++, o++) {
       const u = rand() * 2 - 1, ang = rand() * 6.283, sq = Math.sqrt(1 - u * u), rr = Math.cbrt(rand());
       aJit.set([Math.cos(ang) * sq * rr, u * rr, Math.sin(ang) * sq * rr], o * 3);
       aGrid.set([(gx + 0.5) / G, (gy + 0.5) / G], o * 2);
-      aCell.set(cell.subarray(i * 2, i * 2 + 2), o * 2);
-      aSeed[o] = seed[i];
     }
-    const dg = new THREE.BufferGeometry();
-    dg.setAttribute('position', new THREE.BufferAttribute(aTree, 3));
-    dg.setAttribute('aTree', new THREE.BufferAttribute(aTree, 3));
-    dg.setAttribute('aScatter', new THREE.BufferAttribute(aScat, 3));
-    dg.setAttribute('aScatPrev', new THREE.BufferAttribute(aScat.slice(), 3));
-    dg.setAttribute('aShow', new THREE.BufferAttribute(aShow, 1));
-    dg.setAttribute('aShowPrev', new THREE.BufferAttribute(aShow.slice(), 1));
+    // 位置、显不显示这些和照片卡片共用同一份数据，翻一批只要改这一份
+    const dg = new THREE.InstancedBufferGeometry(), cg = geo.attributes;
+    dg.setAttribute('position', new THREE.BufferAttribute(aJit, 3));
     dg.setAttribute('aJit', new THREE.BufferAttribute(aJit, 3));
     dg.setAttribute('aGrid', new THREE.BufferAttribute(aGrid, 2));
-    dg.setAttribute('aCell', new THREE.BufferAttribute(aCell, 2));
-    dg.setAttribute('aSeed', new THREE.BufferAttribute(aSeed, 1));
+    dg.setAttribute('aTree', new THREE.InstancedBufferAttribute(tree, 3));
+    for (const k of ['aScatter', 'aScatPrev', 'aShow', 'aShowPrev', 'aCell', 'aSeed']) dg.setAttribute(k, cg[k]);
+    dg.instanceCount = n;
     dg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 30);
     this.dots = new THREE.Points(dg, this.dotMat);
     dotParent.add(this.dots);
@@ -623,7 +618,7 @@ export class PhotoLayer {
     this.page = (this.page + d + this.pages) % this.pages;
     const { scat, show } = this.data;
     // 把当前（可能还在过渡中）的状态记成“上一个”，再过渡到新的排布
-    const cg = this.mesh.geometry.attributes, dg = this.dots.geometry.attributes, G2 = this.G * this.G;
+    const cg = this.mesh.geometry.attributes;
     const m = this.u.uMix.value, k = m * m * (3 - 2 * m);
     for (let i = 0; i < this.n; i++) {
       for (let a = 0; a < 3; a++) cg.aScatPrev.array[i * 3 + a] += (cg.aScatter.array[i * 3 + a] - cg.aScatPrev.array[i * 3 + a]) * k;
@@ -631,16 +626,26 @@ export class PhotoLayer {
     }
     this.layout(this.page, scat, show);
     cg.aScatter.array.set(scat); cg.aShow.array.set(show);
-    for (let i = 0; i < this.n; i++) for (let q = 0; q < G2; q++) {
-      const o = i * G2 + q;
-      dg.aScatPrev.array.set(cg.aScatPrev.array.subarray(i * 3, i * 3 + 3), o * 3);
-      dg.aShowPrev.array[o] = cg.aShowPrev.array[i];
-      dg.aScatter.array.set(scat.subarray(i * 3, i * 3 + 3), o * 3);
-      dg.aShow.array[o] = show[i];
-    }
-    for (const g of [cg, dg]) for (const name of ['aScatter', 'aScatPrev', 'aShow', 'aShowPrev']) g[name].needsUpdate = true;
+    for (const name of ['aScatter', 'aScatPrev', 'aShow', 'aShowPrev']) cg[name].needsUpdate = true;
     this.u.uMix.value = 0;
     return true;
+  }
+  // 直接翻到有第 i 张的那一批（查看器翻远了，合上之前先把它那一批摆出来）
+  goto(i) {
+    const d = Math.floor(i / this.batch) - this.page;
+    if (!d || !this.mesh) return;
+    this.turnPage(d); this.u.uMix.value = 1;
+  }
+  // 正在查看器里看的那张，这里先空着；i = -1 都显示
+  hide(i) { this.u.uHide.value.set(...(i >= 0 ? [i % this.cells, this.cells - 1 - Math.floor(i / this.cells)] : [-9, -9])); }
+  // 第 i 张照片的画面在屏幕上占哪一块（散开时）：查看器从这里展开，也收回到这里
+  rect(i, camera) {
+    if (!this.mesh || i < 0 || i >= this.n || this.u.uProg.value < 0.9 || !this.data.show[i]) return null;
+    const v = new THREE.Vector3().fromArray(this.data.scat, i * 3).applyMatrix4(this.mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse), h = innerHeight;
+    const S = this.u.uSize.value * h / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / -v.z;
+    v.applyMatrix4(camera.projectionMatrix);
+    const [x0, y0, x1, y1] = INSET[frameIndex(frameOf(this.items[i]))], left = (v.x + 1) / 2 * innerWidth + (x0 - 0.5) * S, top = (1 - v.y) / 2 * h + (0.5 - y1) * S, width = (x1 - x0) * S, height = (y1 - y0) * S;
+    return v.z > 1 ? null : { left, top, width, height, right: left + width, bottom: top + height };
   }
   // 相框改了以后刷新
   refreshFrames() {

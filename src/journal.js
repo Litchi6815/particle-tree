@@ -27,91 +27,6 @@ function sparks(x, y, n = 9) {
   }
 }
 
-// ---------- 照片飞出、飞回 ----------
-const viewer = $('viewer'), vImg = $('viewerImg'), vFrame = $('viewerFrame');
-const figure = viewer.querySelector('figure');
-let origin = null;          // { el, at }：刚点的缩略图（回忆册、那年今天）
-let point = null;           // { x, y, at }：刚在树上点的位置
-let pendingDir = 0;
-
-const recent = (o) => o && performance.now() - o.at < 1500;
-// 等查看器里换上新照片（openViewer 先显示再异步换图），超时就算了
-function nextLoad(ms) {
-  return new Promise((res) => {
-    let done = false;
-    const fin = (ok) => { if (done) return; done = true; vImg.removeEventListener('load', on); res(ok); };
-    const on = () => fin(true);
-    vImg.addEventListener('load', on);
-    setTimeout(() => fin(false), ms);
-  });
-}
-function flyImage(src, from, to, { duration = 520, fade = false, radius = 2 } = {}) {
-  const img = new Image();
-  img.className = 'fly';
-  img.src = src;
-  img.style.width = `${to.width}px`; img.style.height = `${to.height}px`; img.style.borderRadius = `${radius}px`;
-  document.body.append(img);
-  const t = (r) => `translate(${r.left}px,${r.top}px) scale(${r.width / to.width},${r.height / to.height})`;
-  const anim = img.animate([
-    { transform: t(from), opacity: 1 },
-    { transform: t(to), opacity: fade ? 0 : 1 },
-  ], { duration, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
-  return anim.finished.then(() => img).catch(() => img);
-}
-
-async function onViewerOpen() {
-  if (reduce) return;
-  const o = recent(origin) ? origin : null;
-  origin = null;
-  const thumb = o && o.el.querySelector('img');
-  viewer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
-  if (!thumb || !thumb.src || vImg.hidden) { restart(figure, 'land'); return; }
-  viewer.classList.add('flying');
-  const from = thumb.getBoundingClientRect();
-  const loaded = await nextLoad(900);
-  if (viewer.hidden) { viewer.classList.remove('flying'); return; }
-  if (!loaded) { viewer.classList.remove('flying'); restart(figure, 'land'); return; }
-  const target = vImg.getBoundingClientRect();
-  const fly = await flyImage(thumb.src, from, target);
-  viewer.classList.remove('flying');
-  figure.querySelector('figcaption')?.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'ease-out' });
-  fly.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160 }).finished.then(() => fly.remove());
-}
-
-// 关掉查看器之前调用（这时大图还在屏幕上，能量到位置）：飞回回忆册里对应的那张，找不到就轻轻缩小淡出
-export function viewerClosing(thumbUrl) {
-  if (reduce || viewer.hidden || vImg.hidden || !vImg.src) return;
-  const from = vImg.getBoundingClientRect();
-  if (!from.width) return;
-  let to = null;
-  const book = $('book');
-  if (!book.hidden && thumbUrl) {
-    const href = new URL(thumbUrl, location.href).href;
-    const card = [...book.querySelectorAll('.ph img')].find((i) => i.src === href || i.closest('.pic').style.background.includes(thumbUrl));
-    const r = card?.getBoundingClientRect();
-    if (r && r.bottom > 0 && r.top < innerHeight) to = r;
-  }
-  const src = vImg.src;
-  if (to) flyImage(src, from, to, { duration: 420 }).then((img) => img.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140 }).finished.then(() => img.remove()));
-  else {
-    const p = recent(point) ? point : { x: from.left + from.width / 2, y: from.top + from.height / 2 };
-    const w = from.width * 0.12, h = from.height * 0.12;
-    flyImage(src, from, { left: p.x - w / 2, top: p.y - h / 2, width: w, height: h }, { duration: 420, fade: true }).then((img) => img.remove());
-  }
-}
-
-// 左右翻照片：新照片从翻的方向滑进来
-export function viewerStep(d) {
-  if (reduce) return;
-  pendingDir = d;
-  nextLoad(500).then(() => {
-    if (!pendingDir) return;
-    figure.classList.remove('land');
-    restart(figure, pendingDir > 0 ? 'next' : 'prev');
-    pendingDir = 0;
-  });
-}
-
 export function initJournal() {
   loadKai();
 
@@ -137,9 +52,6 @@ export function initJournal() {
   addEventListener('pointerdown', (e) => {
     const b = e.target.closest('#btnScatter, #viewerFav');
     if (b) sparks(e.clientX, e.clientY, 12);
-    const g = e.target.closest('.ph, #otdOpen');
-    if (g) origin = { el: g, at: performance.now() };
-    if (e.target.closest('#stage')) point = { x: e.clientX, y: e.clientY, at: performance.now() };
   }, true);
 
   // 回忆册：新画出来的照片依次浮上来（只给前面几十张做动画，后面滚动加载的直接出现）
@@ -156,10 +68,4 @@ export function initJournal() {
     }
   }).observe(pages, { childList: true });
 
-  // 查看器打开
-  let wasHidden = viewer.hidden;
-  new MutationObserver(() => {
-    if (wasHidden && !viewer.hidden) onViewerOpen();
-    wasHidden = viewer.hidden;
-  }).observe(viewer, { attributes: true, attributeFilter: ['hidden'] });
 }

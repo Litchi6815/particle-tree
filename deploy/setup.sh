@@ -88,7 +88,7 @@ rm -rf "$APP/public.new" && mkdir -p "$APP/public.new"
 cp "$SRC/index.html" "$APP/public.new/"
 cp -r "$SRC/vendor" "$APP/public.new/vendor"
 rm -rf "$APP/public" && mv "$APP/public.new" "$APP/public"
-cp "$SRC/server/server.mjs" "$APP/server/server.mjs"
+cp -r "$SRC/server/." "$APP/server/"
 chown -R particle-tree:particle-tree "$DATA"
 
 # 设置文件：第一次自动生成邀请码和管理码，以后保留
