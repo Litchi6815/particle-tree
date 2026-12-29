@@ -604,10 +604,15 @@ el.addEventListener('pointerdown', (e) => {
   if (!menu.hidden) closeMenu();
 });
 // 点小屋里的东西时能用到的：金光、随机打开一张照片
+let lastGift = null;
 const tapCtx = {
   scenes, burst: interact.burst, camera,
-  // 礼物盒里升起来的那张：随机挑一张已经加载好的
-  pickPhoto() { const l = scenes.photos.filter((p) => p.map?.image); if (!l.length) return allItems.length ? { map: null, open: () => tapCtx.openPhoto() } : null; const p = l[Math.floor(Math.random() * l.length)]; return { map: p.map, open: p.tap }; },
+  // 礼物盒里升起来的那张：从所有照片里抽一张，不和上次一样。show(贴图) 在图到了以后调；open(画面上的位置) 从那里放大，收起时飞回点过的盒子
+  pickPhoto(show) {
+    const n = allItems.length; if (!n) return null; let i = Math.floor(Math.random() * n); if (n > 1 && allItems[i].id === lastGift) i = (i + 1) % n; lastGift = allItems[i].id; const home = spot();
+    const t = new THREE.TextureLoader().load(thumbCache.url(allItems[i]), () => { square(t); show(t); }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return { open: (r) => openViewer(i, allItems, r || home, home), done: () => t.dispose() };
+  },
   openPhoto() { if (allItems.length) openViewer(Math.floor(Math.random() * allItems.length), allItems, spot()); },
 };
 el.addEventListener('pointermove', (e) => {
@@ -699,14 +704,13 @@ async function loadPhotos() {
 
 // 场景里的相框和拍立得：优先放收藏的、写了字的，点一下打开那张照片
 const sceneTex = new Map();
+const square = (t) => { const a = t.image.width / t.image.height; if (a > 1) { t.repeat.x = 1 / a; t.offset.x = (1 - 1 / a) / 2; } else { t.repeat.y = a; t.offset.y = (1 - a) / 2; } };      // 裁成正方形
 function fillScenePhotos() {
   const pick = [...allItems].sort((a, b) => (b.fav ? 2 : 0) + (b.caption ? 1 : 0) - (a.fav ? 2 : 0) - (a.caption ? 1 : 0)).slice(0, 9);
   for (const [id, t] of sceneTex) if (!pick.some((p) => p.id === id)) { t.dispose(); sceneTex.delete(id); }
   scenes.setPhotos(pick.map((it) => {
     if (!sceneTex.has(it.id)) {
-      const t = new THREE.TextureLoader().load(thumbCache.url(it), () => {          // 裁成正方形
-        const a = t.image.width / t.image.height; if (a > 1) { t.repeat.x = 1 / a; t.offset.x = (1 - 1 / a) / 2; } else { t.repeat.y = a; t.offset.y = (1 - a) / 2; }
-      });
+      const t = new THREE.TextureLoader().load(thumbCache.url(it), () => { square(t); scenes.setPhotos(scenes.photos); });
       t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; sceneTex.set(it.id, t);
     }
     return { map: sceneTex.get(it.id), tap: () => { const i = allItems.findIndex((x) => x.id === it.id); if (i >= 0) openViewer(i, allItems, spot()); } };
@@ -838,10 +842,10 @@ const growCaption = () => { if (CSS.supports('field-sizing', 'content')) return;
 vCap.addEventListener('input', growCaption);
 vCap.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); vCap.blur(); } if (e.key === 'Escape') vCap.blur(); });
 // from：从哪张小图点开的（页面上的元素，或屏幕上的一块地方），照片就从那里长出来
-function openViewer(i, list, from = null) {
+function openViewer(i, list, from = null, home = from) {
   if (!list?.length) return;
   const it = list[(i + list.length) % list.length];
-  vFrom = from && { id: it.id, at: from };
+  vFrom = home && { id: it.id, at: home };
   veilThumb(it);
   pager.open(list, i, from);
 }

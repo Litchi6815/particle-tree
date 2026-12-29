@@ -67,7 +67,8 @@ export class SceneSet {
   setPhotos(list) {
     this.photos = list;
     (this.current?.userData.slots || []).forEach(({ o, pic, spare }, i) => {
-      const p = list[i], m = pic.material; m.map = m.emissiveMap = p ? p.map : spare; m.needsUpdate = true;
+      const p = list[i], m = pic.material, t = p?.map?.image ? p.map : spare;      // 图还没到先留着小涂鸦，不然会黑一下；到了以后 main.js 会再叫一次
+      if (m.map !== t) { m.map = m.emissiveMap = t; m.needsUpdate = true; }
       o.userData.tap = p ? p.tap : () => wiggle(o, 0.12);
     });
   }

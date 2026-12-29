@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { tween, ease, sfx } from './interact.js';
 import { asset } from './models.js';
 import { firBranch, lerp } from './world.js';
-import { C, bulb, std, glow, roundBox, cyl, sphere, picture, canvasTex } from './scenekit.js';
+import { C, bulb, std, glow, roundBox, mergeStatic, cyl, sphere, picture, canvasTex } from './scenekit.js';
 
 const rand = Math.random;
 const FONT = '"Tree Serif","Noto Serif SC","Songti SC","SimSun",serif';
@@ -77,17 +77,17 @@ export function gift(w, h, d, paper, ribbon, pattern = 0, bow = true) {
   const g = new THREE.Group(), rm = std(ribbon, { roughness: 0.32, metalness: 0.12 }), pm = std('#ffffff', { map: tex, roughness: 0.42 }), rw = Math.min(0.17, w * 0.17);
   // 盒身 + 单独的盖子（点了会弹开）
   const bh = h * 0.84, lh = h * 0.2;
-  const b = roundBox(w, bh, d, 0.03, pm); b.position.y = bh / 2; g.add(b);
-  g.add(roundBox(w + 0.02, bh, rw, 0.008, rm).translateY(bh / 2));
-  g.add(roundBox(rw, bh, d + 0.02, 0.008, rm).translateY(bh / 2));
+  const b = roundBox(w, bh, d, 0.03, pm), band = new THREE.Group(); b.position.y = bh / 2; g.add(b);
+  band.add(roundBox(w + 0.02, bh, rw, 0.008, rm).translateY(bh / 2), roundBox(rw, bh, d + 0.02, 0.008, rm).translateY(bh / 2)); g.add(mergeStatic(band));
   const lid = new THREE.Group(); lid.position.set(0, h - lh, -d / 2 - 0.03);   // 绕后边沿翻开
   const lb = roundBox(w + 0.06, lh, d + 0.06, 0.03, pm); lb.position.set(0, lh / 2, d / 2 + 0.03); lid.add(lb);
-  for (const [a, b] of [[w + 0.08, rw], [rw, d + 0.08]]) { const q = roundBox(a, lh + 0.016, b, 0.008, rm); q.position.set(0, lh / 2, d / 2 + 0.03); lid.add(q); }
+  for (const [a, b] of [[w + 0.08, rw], [rw, d + 0.08]]) { const q = roundBox(a, lh + 0.016, b, 0.008, rm); q.position.set(0, lh / 2, d / 2 + 0.03); lid.add(q); } mergeStatic(lid);
   // 蝴蝶结：大盒子用层层叠叠的花球结，小盒子用带飘带的双圈结
   const pom = w > 0.72, bs = pom ? Math.min(1, w * 0.78) : Math.min(0.8, w * 0.95);
   const bw = asset('chalet', pom ? 'bowB' : 'bowA', { pos: [0, lh - 0.01, d / 2 + 0.03], scale: bs, rotY: w * 7 % 0.8 - 0.2, tint: { ribbon }, tap: false }); if (bow) lid.add(bw);
   g.add(lid);
   // 点一下：盒子一抖，盖子翻开，光从里面透出来，一张照片升到眼前，停一停再放大
+  g.userData.keep = true;      // 盒子和盖子不能并进场景里不动的东西，不然点了只有蝴蝶结飞起来，盖子打不开
   g.userData.easy = true;      // 盒子小，手指点在边上也算
   g.userData.tap = (ctx) => {
     if (g.userData.busy) return;
@@ -97,15 +97,18 @@ export function gift(w, h, d, paper, ribbon, pattern = 0, bow = true) {
     tween(0.28, (t) => { const k = Math.sin(t * Math.PI * 3) * (1 - t); g.scale.set(s0.x * (1 + k * 0.05), s0.y * (1 - k * 0.09), s0.z * (1 + k * 0.05)); }, () => {
       g.scale.copy(s0); inner.visible = true; ctx.burst.emit(g.localToWorld(top.clone()), 130, '#ffd27a', 2.6, 2.4);
       tween(0.5, (t) => { lid.rotation.x = -1.95 * ease.out(t); lid.position.y = h - lh + ease.hop(t) * 0.3; });
-      const pic = ctx.pickPhoto?.(); if (!pic) { setTimeout(() => { inner.visible = false; shut(); }, 3500); return; }
-      const card = new THREE.Group(), m = new THREE.MeshBasicMaterial({ color: '#c4c4c4', map: pic.map, depthTest: false, transparent: true, fog: false, toneMapped: false }), q = new THREE.Quaternion(), from = new THREE.Vector3(), to = new THREE.Vector3(), root = ctx.scenes.group;
+      let m; const pic = ctx.pickPhoto?.((t) => { m.map = t; m.color.set('#c4c4c4'); m.needsUpdate = true; }); if (!pic) { setTimeout(() => { inner.visible = false; shut(); }, 3500); return; }
+      m = new THREE.MeshBasicMaterial({ color: '#d8d2c6', depthTest: false, transparent: true, fog: false, toneMapped: false }); const card = new THREE.Group(), q = new THREE.Quaternion(), from = new THREE.Vector3(), to = new THREE.Vector3(), root = ctx.scenes.group;
       const back = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 1.34), new THREE.MeshBasicMaterial({ color: '#b4ada1', depthTest: false, transparent: true, fog: false, toneMapped: false })), face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); back.position.y = -0.1; back.renderOrder = 60; face.renderOrder = 61; card.add(back, face); card.userData.noTap = true; card.visible = false; root.add(card);
       const cam = ctx.camera;
       tween(1.0, (t) => {
         card.visible = true; const e = ease.inOut(t); g.localToWorld(from.set(0, h * 0.8, 0)); root.worldToLocal(from);
         cam.updateMatrixWorld(); to.set(0, -0.1, -7.5).applyMatrix4(cam.matrixWorld); root.worldToLocal(to); card.position.lerpVectors(from, to, e); card.position.y += Math.sin(Math.PI * e) * 0.7;
         root.getWorldQuaternion(q).invert(); card.quaternion.copy(q).multiply(cam.quaternion); card.rotateY((1 - e) * 5); card.scale.setScalar(lerp(Math.min(w, d) * 0.6, innerWidth < innerHeight ? 1.7 : 2.6, e));
-      }, () => setTimeout(() => { pic.open(); setTimeout(() => { root.remove(card); card.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map = null; o.material.dispose(); } }); }, 420); setTimeout(() => { inner.visible = false; g.remove(inner); shut(); }, 1400); }, 420));
+      }, () => setTimeout(() => {
+        // 照片从画面上这张拍立得的位置接着放大
+        cam.updateMatrixWorld(); const px = (x, y) => { const v = to.set(x, y, 0).applyMatrix4(card.matrixWorld).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }; card.updateMatrixWorld(true); const [left, top] = px(-0.5, 0.5), [right, bottom] = px(0.5, -0.5); pic.open({ left, top, right, bottom, width: right - left, height: bottom - top });
+        setTimeout(() => { root.remove(card); card.traverse((o) => { o.geometry?.dispose(); if (o.material) { o.material.map = null; o.material.dispose(); } }); pic.done(); }, 420); setTimeout(() => { inner.visible = false; g.remove(inner); shut(); }, 1400); }, 420));
     });
   };
   return g;
