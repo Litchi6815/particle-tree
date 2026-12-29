@@ -6,6 +6,8 @@ const rung = () => history.state?.over || 0;
 
 // layers：从最底下到最上面，每一层是 [开着吗, 怎么收]。返回一个函数：有东西打开、收起时叫它一声
 export function initBack(layers) {
+  const mark = () => { if (!bare && !history.state) try { history.replaceState({ over: 0 }, ''); } catch {} };
+  mark();
   let last = rung();
   const open = () => layers.filter(([on]) => on());
   const sync = () => {
@@ -15,8 +17,10 @@ export function initBack(layers) {
     last = rung();
   };
   addEventListener('popstate', () => {
-    const to = rung(), ahead = to > last; last = to;
-    if (bare || ahead) return;
+    if (bare) return;
+    if (!history.state) { mark(); last = 0; return; }      // 网址里 # 后面换了场景，是新的一格，不是返回
+    const to = rung(), back = to < last; last = to;
+    if (!back) return;
     const now = open();
     if (now.length > to) now[now.length - 1][1](); else history.back();      // 这一格对应的东西早就用按钮关掉了，接着往回退
   });

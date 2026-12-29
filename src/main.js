@@ -539,7 +539,7 @@ menu.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-theme]');
   if (!b) return;
   manual = b.dataset.theme || null;
-  try { history.replaceState(null, '', manual ? '#' + manual : location.pathname + location.search); } catch {}
+  try { history.replaceState(history.state, '', manual ? '#' + manual : location.pathname + location.search); } catch {}
   switchTheme(manual ? themeById(manual) : pickTheme());
   renderThemeMenu();
 });
