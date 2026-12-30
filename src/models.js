@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { FLOOR } from './scenekit.js';
 import { makeTappable } from './interact.js';
+import { TONE } from './anime.js';
 
 const BASE = './vendor/room/';
 export const ONLINE = location.protocol === 'http:' || location.protocol === 'https:';
@@ -35,10 +36,11 @@ async function fetchModel(name) {
   const buf = MODEL.endsWith('.json') ? toGlb(await res.json()) : await res.arrayBuffer();
   return loader.parseAsync(buf, BASE);
 }
+export const wanted = (f) => count(tries(() => inLine(f)));   // 别处的下载也算进进度
 let leaves;      // 树叶贴图没到之前先不放树，不然叶子会是一块块方片
 const leafReady = () => leaves ||= count(tries(() => inLine(() => new THREE.ImageLoader().loadAsync(BASE + 'leaves.webp')))).catch((e) => { leaves = null; throw e; });
 
-function loadGLB(name) {
+export function loadGLB(name) {
   if (!ONLINE) return Promise.reject(new Error('offline'));
   if (!cache.has(name)) cache.set(name, count(tries(() => Promise.all([inLine(() => fetchModel(name)), name.startsWith('flora/') && leafReady()]).then(([g]) => { g.scene.updateMatrixWorld(true); return g.scene; }))).catch((e) => { cache.delete(name); throw e; }));
   return cache.get(name);
@@ -88,14 +90,48 @@ const glassy = (m) => { m.transparent = true; m.opacity = 0.32; m.depthWrite = f
 const FACE = { brickface: ['brick.jpg', 'brick_bump.jpg', 0.3], stoneface: ['stone.jpg', null, 0.28], citybrick: ['brick.jpg', 'brick_bump.jpg', 0.36] };
 const faced = (m) => { const [a, b, k] = FACE[m.name]; m.map = photoTex(a, [k, k]); if (b) { m.bumpMap = photoTex(b, [k, k], { srgb: false }); m.bumpScale = 2; }
   if (m.name === 'citybrick') { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = vColor.rgb * diffuse * (0.42 + 1.1 * dot(texture2D(map, vMapUv).rgb, vec3(0.3, 0.5, 0.2)));').replace('#include <color_fragment>', ''); }; m.customProgramCacheKey = () => 'citybrick'; } };
-const packMats = new Map(), meshesOf = (src, name) => { const l = []; src.getObjectByName(name).traverse((o) => { if (o.isMesh) l.push(o); }); return l; };
+// 树冠里露出来的细枝染上一点叶子的颜色，不会在花丛里显成一道道黑线
+const TWIG = { cherry: '#c890b4', willow: '#93ad4c', maple: '#a8522c', broad: '#6f8c40' };
+const twigs = (m, col) => { m.onBeforeCompile = (s) => { s.uniforms.uTwig = { value: new THREE.Color(col) }; s.vertexShader = 'varying float vWY;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vWY = (modelMatrix * vec4(position, 1.0)).y;'); s.fragmentShader = 'uniform vec3 uTwig;\nvarying float vWY;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, uTwig, smoothstep(-0.8, 1.6, vWY) * 0.85);'); }; m.customProgramCacheKey = () => 'twig'; };
+// xmas 包：雪用渐变的雪面画法；窗户按顶点颜色发光（中间亮、边上暖）
+export const vcGlow = (m) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= diffuseColor.rgb;'); }; m.customProgramCacheKey = () => 'lampvc'; return m; };
+// 冰：里面有一层层的白絮，转动时会错开；边上透光发亮。玻璃：正面看几乎透明，斜着看映出天光
+const VIEW = 'vec3 iN = normalize(normal), iV = normalize(vViewPosition); float iF = 1.0 - abs(dot(iN, iV));';
+export const iceMat = (m) => { m.onBeforeCompile = (s) => { s.uniforms.tTurn = TONE.tTurn; s.fragmentShader = 'uniform vec2 tTurn;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `{ ${VIEW} vec3 d = inverseTransformDirection(refract(-iV, iN, 0.76), viewMatrix); d.xz = vec2(tTurn.x * d.x - tTurn.y * d.z, tTurn.y * d.x + tTurn.x * d.z); vec3 p = vAP * 2.1; float a = 0.0, w = 0.5; for (int i = 0; i < 3; i++) { p += d * 0.42; a += w * smoothstep(0.52, 0.86, vnA(p * vec3(1.0, 2.2, 1.0))); w *= 0.62; }
+      vec3 deep = vec3(0.010, 0.155, 0.330), lite = vec3(0.52, 0.93, 1.0); outgoingLight = mix(outgoingLight * vec3(0.62, 0.86, 0.96), deep, 0.34 * (1.0 - iF)) + lite * (a * 0.34 + pow(iF, 2.4) * 0.42); outgoingLight = min(outgoingLight, vec3(1.0)); }\n#include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'ice3'; return m; };
+const paneMat = (m) => { m.transparent = true; m.depthWrite = false; m.side = THREE.DoubleSide; m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ ${VIEW} vec3 r = inverseTransformDirection(reflect(-iV, iN), viewMatrix); float up = smoothstep(-0.1, 0.9, r.y); outgoingLight = mix(vec3(0.42, 0.86, 0.88), vec3(0.10, 0.34, 0.62), up) * 0.85 + vec3(0.75) * smoothstep(0.93, 0.985, dot(r, normalize(vec3(-0.45, 0.62, 0.52)))); diffuseColor.a = 0.10 + 0.56 * pow(iF, 1.7) + 0.45 * smoothstep(0.93, 0.985, dot(r, normalize(vec3(-0.45, 0.62, 0.52)))); }\n#include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'pane'; return m; };
+// 点着灯的雪球：越靠里、顶点颜色越暖的地方越亮
+const litSnow = (m) => { m.defines = { ...m.defines, SNOWY: 1 }; m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(1.0, 0.36, 0.07) * smoothstep(0.02, 0.62, vColor.r - vColor.b) * 1.5;'); }; m.customProgramCacheKey = () => 'snowlit'; };
+// 楼上的窗玻璃：屋里的颜色在顶点上，外面映着天色，对着太阳的那几扇会亮一下
+const glazeMat = (m) => { m.onBeforeCompile = (s) => { Object.assign(s.uniforms, TONE); s.fragmentShader = 'uniform vec3 tHor, tMid;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `{ ${VIEW} vec3 r = reflect(-iV, iN), rw = inverseTransformDirection(r, viewMatrix); vec3 sky = mix(tHor, tMid, smoothstep(-0.05, 0.55, rw.y)); outgoingLight = mix(outgoingLight, sky, 0.26 + 0.52 * pow(iF, 1.6)); outgoingLight = mix(outgoingLight, aLit * vec3(1.0, 0.94, 0.72), 0.85 * smoothstep(0.90, 0.985, dot(r, aSunDir))); }\n#include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'glaze'; return m; };
+// 玻璃幕墙的高楼：一层层楼板、一格格窗棂是在着色器里按真实位置画的，远了自动糊成一片，不会闪
+const curtainMat = (m) => { m.onBeforeCompile = (s) => { Object.assign(s.uniforms, TONE); s.vertexShader = 'varying vec3 vON, vOP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vON = objectNormal; vOP = position;');
+  s.fragmentShader = 'uniform vec3 tHor, tMid; varying vec3 vON, vOP;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `{ ${VIEW} vec3 on = normalize(vON), r = reflect(-iV, iN), rw = inverseTransformDirection(r, viewMatrix); vec2 q = vec2(dot(vOP.xz, vec2(-on.z, on.x)) / 0.62, vOP.y / 0.52), w = max(fwidth(q), 0.0001), g = abs(fract(q) - 0.5); float up = step(0.6, abs(on.y)), kx = smoothstep(0.75, 0.25, w.x), ky = smoothstep(0.75, 0.25, w.y);
+    float bar = max((1.0 - smoothstep(0.5 - 0.09 - w.y, 0.5 - 0.02, 1.0 - g.y - 0.5 + 0.0 * g.y)) * 0.0, smoothstep(0.5 - 0.14 - w.y * 0.7, 0.5 - 0.06, g.y)) * ky, mul = smoothstep(0.5 - 0.08 - w.x * 0.7, 0.5 - 0.02, g.x) * kx; vec3 sky = mix(tHor, tMid, smoothstep(-0.05, 0.60, rw.y + 0.05 * vnA(vec3(floor(q) * 1.7, 3.0)))), c = mix(outgoingLight, sky, 0.30 + 0.45 * pow(iF, 1.4));
+    c = mix(c, outgoingLight * 1.12 + 0.02, max(bar * 0.62, mul * 0.36)); float h = hA(vec3(floor(q) + 0.5, floor(on.x * 2.0 + on.z * 5.0))); c = mix(c, vec3(1.0, 0.72, 0.34), smoothstep(0.90, 0.93, h) * 0.55 * kx * ky * (1.0 - max(bar, mul))); c = mix(c, aLit * vec3(1.0, 0.92, 0.66), 0.8 * smoothstep(0.90, 0.99, dot(r, aSunDir)));
+    outgoingLight = mix(c, outgoingLight, up); }\n#include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'curtain'; return m; };
+// 一片片立体的叶子和花瓣：反面也按朝外受光；太阳在背后时叶子透着光；风里整丛轻轻摆，叶尖再抖一点
+export const leafy = (m) => { m.side = THREE.DoubleSide; m.onBeforeCompile = (s) => { s.uniforms.uWind = wind; s.vertexShader = 'uniform float uWind;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  { vec3 o = vec3(0.0);
+  #ifdef USE_INSTANCING
+    o = instanceMatrix[3].xyz;
+  #endif
+    float a = uWind * 0.9 + (o.x + o.z) * 0.35, h = clamp(position.y, 0.0, 7.0), g = 0.6 + 0.4 * sin(uWind * 0.23 + o.x * 0.05); transformed += vec3(sin(a), 0.0, cos(a * 0.83 + 1.0)) * g * (h < 2.2 ? 0.030 * h * h / (0.6 + h) : 0.012 * h * smoothstep(0.6, 3.0, h)); transformed += sin(uWind * vec3(2.3, 2.9, 2.6) + dot(position, vec3(5.1, 3.7, 6.3))) * 0.008 * smoothstep(0.05, 0.6, h); }`);
+  s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')).replace('#include <opaque_fragment>', `{ float t = max(dot(normalize(vViewPosition), -aSunDir), 0.0); outgoingLight += diffuseColor.rgb * aLit * (t * t * t) * 0.34; }\n#include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'leafy'; return m; };
+// 新做的几包模型共用的材质规矩（按材质名）
+const FRESH = new Set(['xmas', 'frost', 'bund', 'plant', 'shan', 'su', 'feng', 'cun', 'hai', 'jiang', 'xing', 'qiu', 'yue', 'guo', 'yun', 'dong']);
+export const dress = (m, mn, pack = 'xmas') => { if (mn === 'snow') { m.defines = { ...m.defines, SNOWY: 1 }; m.customProgramCacheKey = () => 'snowy'; } if (mn === 'paper') { m.emissiveIntensity = 0.62; vcGlow(m); } if (mn === 'needles') m.side = THREE.DoubleSide; if (mn === 'leafy' || mn === 'petalleaf') leafy(m); if (mn === 'leafcard') { m.map = photoTex('clumps.webp'); m.map.flipY = false; m.map.anisotropy = 4; m.alphaTest = 0.36; m.alphaToCoverage = true; leafy(m); } if (mn === 'ice') iceMat(m); if (mn === 'snowlit') litSnow(m); if (mn === 'glassy' && pack !== 'xmas') paneMat(m); if (mn === 'glaze') glazeMat(m); if (mn === 'curtainwall') curtainMat(m); };
+const packMats = new Map(), inv = new THREE.Matrix4();
+// 一件模型由几块拼成（树干、树叶……）。aOO 记下整件的原点在这一块里的位置，挡到镜头前时几块一起淡出，不会只剩树冠浮着。整块共用一个值，所以用“每一百万件才换下一个”的实例属性
+export const meshesOf = (src, name) => { const l = []; src.getObjectByName(name).traverse((o) => { if (o.isMesh) { if (!o.geometry.attributes.aOO) o.geometry.setAttribute('aOO', new THREE.InstancedBufferAttribute(new Float32Array(new THREE.Vector3().applyMatrix4(inv.copy(o.matrixWorld).invert()).toArray()), 3, false, 1e6)); l.push(o); } }); return l; };
+const whole = (m) => { m.defines = { ...m.defines, OWNPOS: 1 }; };
 export function asset(pack, name, { pos = [0, 0, 0], rotY = 0, scale = 1, tint = {}, tap = true, shadow = true, onLoad } = {}) {
   const g = new THREE.Group(); g.position.set(...pos); g.rotation.y = rotY; g.scale.setScalar(scale); g.name = pack + '/' + name; g.userData.keep = true; late.set(g, []);
   loadGLB(pack + '/' + name).then((src) => {
     const list = meshesOf(src, name);
     for (const o of list) {
-      const mn = o.material.name, col = tint[mn], key = pack + mn + (col || '');
-      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (mn.startsWith('leaf_')) leafMat(m); if (mn === 'glassy') glassy(m); if (mn === 'card') papery(m); if (name === 'snowman' && mn === 'snow') papery(m, 0.8); if (FACE[mn]) faced(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
+      const mn = o.material.name, col = tint[mn], twig = pack === 'flora' && mn === 'bark' && !col && TWIG[name], key = pack + mn + (col || '') + (twig || '');
+      if (!packMats.has(key)) { const m = o.material.clone(); m.name = mn; m.vertexColors = true; whole(m); if (col) m.color.set(col); if (mn === 'glow') m.emissiveIntensity = 0.9; if (twig) twigs(m, twig); if (mn.startsWith('leaf_')) leafMat(m); if (mn === 'glassy') glassy(m); if (FRESH.has(pack)) dress(m, mn, pack); if (mn === 'card') papery(m); if (name === 'snowman' && mn === 'snow') papery(m, 0.8); if (FACE[mn]) faced(m); if (SOFT[mn]) { const [k, b] = SOFT[mn]; if (b) { m.normalMap = photoTex('boucle_n.jpg', [1.6, 1.6], { srgb: false }); m.normalScale.set(b, b); } fuzzy(m, k); } packMats.set(key, m); }
       if ((SOFT[mn]?.[1] || FACE[mn]) && !o.geometry.attributes.uv) boxUV(o);
       const m = new THREE.Mesh(o.geometry, packMats.get(key)); m.userData.shared = true; o.matrixWorld.decompose(m.position, m.quaternion, m.scale);
       m.castShadow = shadow; m.receiveShadow = true; g.add(m);
@@ -128,7 +164,7 @@ export function scatter(pack, name, n, fn, { tint = {}, shadow = false, mat: twe
   const g = new THREE.Group(), M = new THREE.Matrix4(), W = new THREE.Matrix4(), c = new THREE.Color(); g.name = pack + '/' + name; g.userData.keep = true; g.userData.noTap = true; late.set(g, []);
   loadGLB(pack + '/' + name).then((src) => {
     const list = meshesOf(src, name).map((o) => {
-      const m = o.material.clone(); m.vertexColors = true; if (tint[o.material.name]) m.color.set(tint[o.material.name]); if (o.material.name.startsWith('leaf_')) leafMat(m); if (o.material.name === 'glassy') glassy(m); m.name = o.material.name; if (FACE[m.name]) faced(m); if (/grass|petal|paper$/.test(m.name)) m.side = THREE.DoubleSide; const plain = tweak?.(m, o.material.name) === 'plain'; if ((m.map || m.emissiveMap) && !o.geometry.attributes.uv) boxUV(o);
+      const m = o.material.clone(); m.vertexColors = true; whole(m); if (tint[o.material.name]) m.color.set(tint[o.material.name]); if (o.material.name.startsWith('leaf_')) leafMat(m); if (o.material.name === 'glassy') glassy(m); m.name = o.material.name; if (FACE[m.name]) faced(m); if (/grass|petal|paper$/.test(m.name)) m.side = THREE.DoubleSide; if (FRESH.has(pack)) dress(m, m.name, pack); const plain = tweak?.(m, o.material.name) === 'plain'; if ((m.map || m.emissiveMap) && !o.geometry.attributes.uv) boxUV(o);
       const im = new THREE.InstancedMesh(o.geometry, m, n); im.frustumCulled = false; im.castShadow = shadow; im.receiveShadow = true; im.userData.keep = true; im.userData.base = o.matrixWorld.clone(); im.userData.plain = plain; g.add(im); return im;
     });
     g.userData.each = (f = fn, colors = false) => { for (let i = 0; i < n; i++) { M.identity(); c.set('#ffffff'); f(i, M, c); for (const im of list) { im.setMatrixAt(i, W.multiplyMatrices(M, im.userData.base)); if (colors && !im.userData.plain) im.setColorAt(i, c); } } for (const im of list) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; } };

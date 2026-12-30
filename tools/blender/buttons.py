@@ -149,6 +149,44 @@ def shelf():
     return P, 0.0
 
 
+def wax(R=0.15, z=0.0, y=0.5, x=0.0):
+    """火漆印：边缘不齐的一团红蜡，中间压着一颗星"""
+    W = fancy('wax', '#9c1a1e', 0.3, bump=0.12, bscale=9, coat=0.35); wob = lambda a, yy: 1 + 0.05 * math.sin(a * 3 + 1) + 0.035 * math.sin(a * 7 + 2) + 0.02 * math.sin(a * 11)
+    P = [lathe([(0, 0), (R * 0.98, 0), (R * 1.04, R * 0.10), (R * 0.98, R * 0.24), (R * 0.84, R * 0.27), (R * 0.76, R * 0.15), (0, R * 0.14)], W, 96, (x, y, z), (math.pi / 2, 0, 0), wob=wob)]
+    P.append(plate(star(R * 0.56), R * 0.12, W, r=R * 0.05, seg=3, pos=(x, y, z + R * 0.18))); return P
+
+
+def waxseal():
+    return wax(0.5, 0, 0.5), 0.0
+
+
+def letter():
+    """一封信：米白信封，翻盖压着火漆印，信纸露出一角"""
+    E = fancy('envelope', '#f1e2c4', 0.72, bump=0.18, bscale=70); F = fancy('envflap', '#e6d0a6', 0.72, bump=0.18, bscale=70); N = fancy('envin', '#234f43', 0.6); w, h = 1.16, 0.80; P = []
+    P += [box(w, h, 0.035, E, (0, h / 2, 0), r=0.02, seg=3), box(w * 0.88, h * 0.5, 0.012, paper(), (0.03, h * 0.86, -0.03), (0, 0, -0.045), r=0.006), box(w * 0.88, h * 0.5, 0.012, N, (-0.03, h * 0.80, -0.045), (0, 0, 0.05), r=0.006)]
+    for k in (-1, 1): P.append(plate([(k * w / 2 * 0.985, 0.02), (k * w / 2 * 0.985, h - 0.02), (k * 0.03, h * 0.44)][::k], 0.012, F, r=0.004, pos=(0, 0, 0.022)))
+    P.append(plate([(-w / 2 * 0.985, 0.012), (w / 2 * 0.985, 0.012), (0.05, h * 0.50), (-0.05, h * 0.50)], 0.014, E, r=0.005, pos=(0, 0, 0.032)))
+    P.append(plate([(-w / 2 * 0.99, h - 0.008), (-0.06, h * 0.36), (0.06, h * 0.36), (w / 2 * 0.99, h - 0.008)], 0.016, F, r=0.006, pos=(0, 0, 0.046)))
+    P += wax(0.155, 0.055, h * 0.43); return P, -0.30
+
+
+def quill():
+    """写贺卡：墨水瓶里插着羽毛笔，旁边斜立一张卡片"""
+    G = gold(); I = fancy('ink', '#16294a', 0.08, coat=0.8); P = []
+    P.append(lathe([(0, 0), (0.24, 0), (0.27, 0.03), (0.27, 0.20), (0.22, 0.27), (0.12, 0.31), (0.12, 0.37), (0.15, 0.38), (0.15, 0.42), (0.09, 0.42), (0.09, 0.3), (0, 0.3)], I, 64, (-0.12, 0, 0.12)))
+    P.append(tube([(-0.12 + math.cos(i / 48 * math.tau) * 0.125, 0.335, 0.12 + math.sin(i / 48 * math.tau) * 0.125) for i in range(48)], 0.016, G, 10, closed=True))
+    C_ = fancy('cardgreen', '#1f5a48', 0.55, bump=0.1); P += [box(0.62, 0.80, 0.02, paper(), (0.24, 0.42, -0.16), (-0.16, -0.12, -0.10), r=0.008), box(0.54, 0.72, 0.022, C_, (0.24, 0.42, -0.153), (-0.16, -0.12, -0.10), r=0.006)]
+    P.append(move(plate(star(0.17), 0.02, G, r=0.008), (0.25, 0.46, -0.13), (-0.16, -0.12, -0.10)))
+    V_ = fancy('feather', '#fbf4e6', 0.75); A = [Vector((-0.10, 0.30, 0.12)), Vector((-0.17, 0.62, 0.12)), Vector((-0.30, 0.92, 0.10)), Vector((-0.50, 1.14, 0.06))]
+    P.append(tube([tuple(a) for a in A], lambda t: 0.014 * (1 - 0.7 * t), fancy('shaft', '#e8c98a', 0.4), 10, 40))
+    S = spline([tuple(a) for a in A], 60)
+    for s_ in (-1, 1):      # 羽片：一根根细羽枝，边上有两个豁口
+        for i in range(16, 60):
+            t = (i - 16) / 43; p = S[i]; d = (S[min(i + 1, 59)] - S[i - 1]).normalized(); n = Vector((-d.y, d.x, 0)) * s_; L = 0.155 * math.sin(min(1, t * 1.25 + 0.12) * math.pi * 0.62) * (0.62 if i in (30, 31, 44) else 1) * (1 - 0.55 * max(0, t - 0.75) * 4)
+            q = p + n * L + d * L * 0.85; P.append(ribbon([tuple(p), tuple(p + n * L * 0.55 + d * L * 0.30 + Vector((0, 0, 0.012))), tuple(q)], 0.020, V_, 8, 0.004, side=tuple(d), wfn=lambda u: 1 - 0.6 * u))
+    return P, 0.0
+
+
 # ---------- 影棚：左上暖主光，右侧冷轮廓光，大柔光板给金属和玻璃留高光 ----------
 def light(pos, size, power, color, to=(0, 0.4, 0)):
     d = bpy.data.lights.new('a', 'AREA'); d.size = size; d.energy = power; d.color = lin(color); o = bpy.data.objects.new('a', d); s.collection.objects.link(o)
@@ -172,7 +210,7 @@ def shoot(name, w, h, cx, cy, span):
     s.render.filepath = f'{out}/{name}.png'; bpy.ops.render.render(write_still=True)
 
 
-SET = {'album': (320, 320, 0, 0.5, 1.3), 'projector': (320, 320, 0, 0.5, 1.3), 'camera': (320, 320, 0, 0.5, 1.3), 'globe': (320, 320, 0, 0.5, 1.3), 'bauble': (400, 440, 0, 0.56, 1.14), 'seal': (400, 440, 0, 0.56, 1.14), 'shelf': (1600, 200, 0, -0.21, 7.8)}
+SET = {'letter': (400, 400, 0, 0.47, 1.36), 'quill': (400, 400, -0.02, 0.56, 1.30), 'waxseal': (300, 300, 0, 0.5, 1.16), 'album': (320, 320, 0, 0.5, 1.3), 'projector': (320, 320, 0, 0.5, 1.3), 'camera': (320, 320, 0, 0.5, 1.3), 'globe': (320, 320, 0, 0.5, 1.3), 'bauble': (400, 440, 0, 0.56, 1.14), 'seal': (400, 440, 0, 0.56, 1.14), 'shelf': (1600, 200, 0, -0.21, 7.8)}
 os.makedirs(out, exist_ok=True)
 for n, a in SET.items():
     if only and n not in only: continue

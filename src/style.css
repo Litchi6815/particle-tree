@@ -42,6 +42,9 @@ svg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-l
 #stage canvas{display:block;width:100%;height:100%}
 #vignette{position:fixed;inset:0;pointer-events:none;
   background:linear-gradient(0deg,rgba(6,6,10,.4),transparent 24%),radial-gradient(120% 90% at 50% 45%,transparent 66%,rgba(0,0,0,.28) 100%)}
+/* 这两处的天空靠近地平线很淡，像给镜头加一片渐变滤镜，标题才看得清 */
+body:is([data-scene=autumn],[data-scene=chongyang]) #vignette::before{content:"";position:absolute;inset:0 0 auto;height:32%;background:linear-gradient(180deg,rgba(34,92,116,.55),rgba(40,96,116,.46) 42%,transparent)}
+body[data-scene=autumn] #vignette::before{height:27%;background:linear-gradient(180deg,rgba(44,104,124,.4),rgba(48,108,124,.4) 50%,transparent)}
 
 /* ---------- 加载：一笔画出一棵树 ---------- */
 #loading{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:22px;background:radial-gradient(90% 60% at 50% 46%,#7a5136,#4a3029 48%,#2a1f26);
@@ -126,17 +129,19 @@ body[data-scene=shengdan] #btnScatter::after{background-image:url(vendor/ui/bar/
 @keyframes barIn{from{opacity:0;transform:translateY(70px)}}
 
 #hint{position:fixed;left:0;right:0;bottom:calc(var(--b) + clamp(18px,3vh,32px) + 116px);text-align:center;font-size:14px;letter-spacing:.14em;color:var(--cream-2);text-shadow:0 1px 8px #000;pointer-events:none}
-body.scattered #hint{bottom:calc(var(--b) + clamp(18px,3vh,32px) + 158px)}
+body.scattered #hint{bottom:calc(var(--b) + clamp(18px,3vh,32px) + 150px)}
 #hint.fade{opacity:0}
 /* 放着不动一会儿：界面自己退场，只留下树 */
 body.calm #bar,body.calm #otd,body.calm #hint,body.calm #countdown{opacity:0;pointer-events:none}
 body.calm #bar{translate:-50% 24px}
 body.calm #vignette{opacity:.6}
 
-#batchNav{position:fixed;z-index:3;left:50%;translate:-50% 0;bottom:calc(var(--b) + clamp(18px,3vh,32px) + 112px);display:flex;align-items:center;color:var(--cream);text-shadow:0 1px 6px #000;animation:fadeUp .6s .5s backwards}
+#batchNav{position:fixed;z-index:3;left:50%;translate:-50% 0;bottom:calc(var(--b) + clamp(14px,2.4vh,28px) + 108px);display:flex;align-items:center;color:var(--cream);text-shadow:0 1px 6px #000;animation:fadeUp .6s .5s backwards}
 #batchNav button{display:flex;align-items:center;gap:4px;min-width:44px;height:44px;padding:0 10px;font-size:15px;letter-spacing:.12em}
 #batchNav svg{width:16px;height:16px}
-#batchLabel{font:italic 500 19px/1 var(--latin);color:var(--cream-2);font-variant-numeric:lining-nums}
+#batchLabel{min-width:8.2em;text-align:center;white-space:nowrap;font:500 17px/1 var(--latin),var(--kai);font-family:var(--latin),var(--kai);letter-spacing:.06em;color:var(--cream);font-variant-numeric:lining-nums}
+body.scattered #title,body.scattered #countdown{opacity:0;translate:0 -14px;pointer-events:none}
+body.scattered #titleMain{pointer-events:none!important}
 
 .spark{position:fixed;z-index:20;left:0;top:0;width:5px;height:5px;margin:-2.5px 0 0 -2.5px;border-radius:50%;pointer-events:none;
   background:var(--c);box-shadow:0 0 8px 2px var(--c);animation:spark .7s cubic-bezier(.15,.7,.3,1) forwards}
@@ -445,3 +450,9 @@ body:has(#stock:not([hidden])) #hint{opacity:0}
   *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}
   .spark{display:none}
 }
+
+/* 动漫版的天空有几处很亮：给顶上的字垫一点深色的影子 */
+#title h1{text-shadow:0 0 28px color-mix(in srgb,var(--accent) 45%,transparent),0 2px 3px rgba(30,26,70,.55),0 3px 16px rgba(30,26,70,.6)}
+#title p,#otd{text-shadow:0 1px 2px rgba(30,26,70,.75),0 1px 10px rgba(30,26,70,.75)}
+#title p{color:#fff6e4}
+#countdown{color:#fff1d6;opacity:1;filter:drop-shadow(0 1px 2px rgba(30,26,70,.7)) drop-shadow(0 0 7px rgba(30,26,70,.5))}
