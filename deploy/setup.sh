@@ -88,7 +88,7 @@ rm -rf "$APP/public.new" && mkdir -p "$APP/public.new"
 cp "$SRC/index.html" "$APP/public.new/"
 cp -r "$SRC/vendor" "$APP/public.new/vendor"
 rm -rf "$APP/public" && mv "$APP/public.new" "$APP/public"
-cp "$SRC/server/server.mjs" "$APP/server/server.mjs"
+cp -r "$SRC/server/." "$APP/server/"
 chown -R particle-tree:particle-tree "$DATA"
 
 # 设置文件：第一次自动生成邀请码和管理码，以后保留
@@ -127,7 +127,19 @@ WantedBy=multi-user.target
 UNIT
 
 step "5/5 启动"
-SITE='	encode zstd gzip
+SITE='	# 默认只压缩文字类文件，这里把 3D 模型也加进来，模型的下载量少四成左右
+	encode {
+		zstd
+		gzip
+		match {
+			header Content-Type text/*
+			header Content-Type application/json*
+			header Content-Type application/javascript*
+			header Content-Type application/wasm*
+			header Content-Type image/svg+xml*
+			header Content-Type model/*
+		}
+	}
 	request_body {
 		max_size 600MB
 	}

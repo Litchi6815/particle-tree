@@ -240,5 +240,5 @@ def bake_ao(objs, dist=0.6, samples=48, ground=True, floor=0.0, k=0.85, warm=(1.
 def export(path, objs):
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs: o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=False, export_vertex_color='ACTIVE', export_texcoords=False, export_animations=False, export_apply=False)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=False, export_vertex_color='ACTIVE', export_texcoords=any('UV' in o.data.uv_layers for o in objs), export_animations=False, export_apply=False)
     for o in objs: print(f'{o.name:12s} {sum(len(p.vertices) - 2 for p in o.data.polygons):6d} 面')

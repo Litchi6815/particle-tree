@@ -2,35 +2,38 @@
 // 场景跟着主题走：换到哪个节日，就换到那个节日最有代表性的场景。第一次用到时才搭，离开后释放掉。
 import * as THREE from 'three';
 import { C } from './scenekit.js';
-import { buildChalet } from './chalet.js';
 import * as P from './places.js';
+import { dongzhi } from './dongzhi.js';
+import { winter } from './winter.js';
+import { yuandan } from './yuandan.js';
+import { chunjie } from './chunjie.js';
+import { yuanxiao } from './yuanxiao.js';
+import { duanwu } from './duanwu.js';
+import { qixi } from './qixi.js';
+import { zhongqiu } from './zhongqiu.js';
+import { guoqing } from './guoqing.js';
+import { chongyang } from './chongyang.js';
+import { autumn } from './autumn.js';
+import { summer } from './summer.js';
+import { qingming } from './qingming.js';
+import { spring } from './spring.js';
 import { wiggle } from './interact.js';
+import { setLook, look, pics, TONE, nearBand } from './anime.js';
 
 // 主题 → [名字, 怎么搭]
 const PLACES = {
-  shengdan: ['雪山小屋', buildChalet], yuandan: ['江边天台', P.yuandan], chunjie: ['古镇雪夜', P.chunjie], yuanxiao: ['水乡灯会', P.yuanxiao],
-  qingming: ['江南烟雨', P.qingming], duanwu: ['青山龙舟', P.duanwu], qixi: ['银河鹊桥', P.qixi], zhongqiu: ['湖心赏月', P.zhongqiu],
-  guoqing: ['秋山长城', P.guoqing], chongyang: ['登高云海', P.chongyang], dongzhi: ['雪天农家', P.dongzhi],
-  spring: ['樱花谷', P.spring], summer: ['海边夏夜', P.summer], autumn: ['金色林湖', P.autumn], winter: ['雪谷木屋', P.winter],
+  shengdan: ['雪坡黄昏', P.shengdan], yuandan: ['外滩日出', yuandan], chunjie: ['雪夜山城', chunjie], yuanxiao: ['姑苏灯夜', yuanxiao],
+  qingming: ['雨后梯田', qingming], duanwu: ['青江龙影', duanwu], qixi: ['星海小站', qixi], zhongqiu: ['一桥满月', zhongqiu],
+  guoqing: ['长城金秋', guoqing], chongyang: ['云海孤峰', chongyang], dongzhi: ['雪落四合院', dongzhi],
+  spring: ['风车花坡', spring], summer: ['海边道口', summer], autumn: ['枫林光影', autumn], winter: ['极光冰湖', winter],
 };
 export const placeName = (id) => (PLACES[id] || PLACES.shengdan)[0];
-
-// 白天黑夜：跟着看的人本地的钟点走（网址加 ?hour=14 可以指定钟点，方便预览）
-// 返回 [白天程度 0~1, 黄昏/清晨程度 0~1]
-const HOUR = parseFloat(new URLSearchParams(location.search).get('hour'));
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export function dayPhase(h = isNaN(HOUR) ? new Date().getHours() + new Date().getMinutes() / 60 : HOUR) {
-  const day = smooth(6.6, 8.2, h) * (1 - smooth(16.4, 18.0, h));
-  const dusk = Math.max(Math.exp(-Math.pow((h - 17.2) / 0.75, 2)), 0.7 * Math.exp(-Math.pow((h - 7.2) / 0.6, 2)));
-  return [day, dusk];
-}
 
 export class SceneSet {
   constructor(uniforms, small) {
     this.small = small;
-    const [day, dusk] = dayPhase();
-    this.u = Object.assign({}, uniforms, { uFade: { value: 0 }, uFireFade: { value: 1 }, uFallCol: { value: C('#eaf4ff') }, uDay: { value: day }, uDusk: { value: dusk } });
-    this.target = { day, dusk, light: C('#ffe2b8') };
+    this.u = Object.assign({}, uniforms, { uFade: { value: 0 }, uFireFade: { value: 1 }, uFallCol: { value: C('#eaf4ff') }, uDay: { value: 0 }, uDusk: { value: 0 } });
+    this.target = { light: C('#ffe2b8') };
     this.group = new THREE.Group();
     this.id = null; this.current = null; this.photos = [];
     this.portrait = innerWidth / innerHeight < 0.8;
@@ -45,8 +48,9 @@ export class SceneSet {
   build() {
     if (this.current) this.dispose(this.current);
     const [, make] = PLACES[this.id] || PLACES.shengdan;
+    pics.start(); setLook(this.id); this.u.uDay.value = look().day; this.u.uDusk.value = look().dusk;
     this.current = make(this.u, this.small, this.portrait, this.id);
-    this.group.add(this.current);
+    this.group.add(this.current); pics.drop();
     this.fireOverride = null; this.trainOn = true;
     this.u.uFade.value = this.opened ? 0.35 : 1; this.opened = true; this.shadowT = 0;   // 第一次打开灯就是亮的；换景时从半亮渐入
     this.setPhotos(this.photos);
@@ -54,20 +58,28 @@ export class SceneSet {
   // 有素材没下载成：重新搭一遍，只会再下载缺的那几件
   retry() { this.build(); this.u.uFade.value = 1; }
   dispose(g) {
-    this.group.remove(g);
+    this.group.remove(g); const M = this.oldM ||= new Set(), G = this.oldG ||= new Set(); this.sweepAt = this.t + 6;
     g.traverse((o) => {
-      if (o.userData.shared) return;
-      if (o.isInstancedMesh) o.dispose();
+      for (const m of [].concat(o.material || [], o.customDepthMaterial || [])) M.add(m);
+      if (o.userData.shared) { if (o.geometry) G.add(o.geometry); return; }
+      if (o.isInstancedMesh) o.dispose(); else if (o.isMesh) o.dispatchEvent({ type: 'dispose' });   // 水面倒影、极光自己的画布听这个消息
       if (o.isLight) { o.shadow?.map?.dispose(); o.dispose?.(); }
-      for (const m of [].concat(o.material || [])) { if (m.isShaderMaterial) m.dispose(); for (const k of ['map', 'emissiveMap', 'bumpMap', 'normalMap']) m[k]?.dispose(); }   // 贴图只放掉显存里的那份，下次用到会自动再传
+      for (const m of [].concat(o.material || [])) for (const k of ['map', 'emissiveMap', 'bumpMap', 'normalMap']) m[k]?.dispose();   // 贴图只放掉显存里的那份，下次用到会自动再传
       if (o.geometry && !o.userData.sculpt) o.geometry.dispose();
     });
+  }
+  // 新场景画起来几秒以后，再清上一处用过的材质和公用模型：两处共用的着色程序就不用重新编译
+  sweep() {
+    let r = this.group; while (r.parent) r = r.parent; const m = new Set(), g = new Set();
+    r.traverse((o) => { for (const x of [].concat(o.material || [], o.customDepthMaterial || [])) m.add(x); if (o.geometry) g.add(o.geometry); });
+    for (const x of this.oldM) if (!m.has(x)) x.dispose(); for (const x of this.oldG) if (!g.has(x)) x.dispose(); this.oldM = this.oldG = null;
   }
   // 场景里的照片位置（拍立得、明信片、相册、墙上的小相框）：填上真的照片，不够的格子画小涂鸦。list = [{ map, tap }]
   setPhotos(list) {
     this.photos = list;
     (this.current?.userData.slots || []).forEach(({ o, pic, spare }, i) => {
-      const p = list[i], m = pic.material; m.map = m.emissiveMap = p ? p.map : spare; m.needsUpdate = true;
+      const p = list[i], m = pic.material, t = p?.map?.image ? p.map : spare;      // 图还没到先留着小涂鸦，不然会黑一下；到了以后 main.js 会再叫一次
+      if (m.map !== t) { m.map = m.emissiveMap = t; m.needsUpdate = true; }
       o.userData.tap = p ? p.tap : () => wiggle(o, 0.12);
     });
   }
@@ -81,13 +93,10 @@ export class SceneSet {
     this.portrait = p;
     if (this.current) { this.build(); this.u.uFade.value = 1; }
   }
-  update(dt, viewRot, tilt) {
+  update(dt, viewRot, tilt, camera) {
     const u = this.u, tg = this.target, k = Math.min(1, dt * 1.5), g = this.current;
     this.t += dt;
-    if ((this.dayT = (this.dayT || 0) - dt) <= 0) {   // 每半分钟看一次钟，慢慢过渡
-      this.dayT = 30; [tg.day, tg.dusk] = dayPhase();
-    }
-    u.uDay.value += (tg.day - u.uDay.value) * k * 0.3; u.uDusk.value += (tg.dusk - u.uDusk.value) * k * 0.3;
+    if (this.oldM && this.t > this.sweepAt) this.sweep();
     if (!g) return;
     const { lights = {}, fog, train, fire = 0 } = g.userData;
     u.uFireFade.value += ((this.fireOverride ?? fire) - u.uFireFade.value) * k;
@@ -101,7 +110,8 @@ export class SceneSet {
     });
     if (fog) { this.fog.density = fog[1]; this.fog.color.copy(fog[0]); }
     const rx = tilt * 0.6, moved = Math.abs(g.rotation.y - viewRot) + Math.abs(g.rotation.x - rx) > 1e-4;
-    g.rotation.set(rx, viewRot, 0);
+    { const far = camera ? camera.position.length() : 0; nearBand((Math.abs(g.rotation.y - viewRot) * 9 + Math.abs(g.rotation.x - rx) * 6 + Math.abs(far - (this.far0 ?? far))) / Math.max(dt, 0.004), Math.min(dt, 0.1)); this.far0 = far; }
+    g.rotation.set(rx, viewRot, 0); TONE.tTurn.value.set(Math.cos(viewRot), Math.sin(viewRot));
     // 散开看照片时场景暗下来；炉火忽明忽暗
     const dimK = (1 - u.uProg.value * 0.55) * u.uFade.value, t = this.t;
     const flick = 0.84 + 0.08 * Math.sin(t * 7.3) + 0.05 * Math.sin(t * 13.1 + 1.3) + 0.04 * Math.sin(t * 3.7);

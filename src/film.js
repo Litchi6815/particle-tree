@@ -3,6 +3,7 @@
 // 点左边三分之一回到上一张，点右边三分之一跳到下一张，点中间暂停。
 import { MusicBox } from './ceremony.js';
 import { fmtDate } from './memories.js';
+import { hazeOf } from './viewer.js';
 
 const $ = (id) => document.getElementById(id);
 const CN = '〇一二三四五六七八九';
@@ -145,7 +146,7 @@ export class Film {
     const shot = document.createElement('div');
     shot.className = 'shot';
     shot.innerHTML = '<div class="bg"></div><div class="im"></div>';
-    shot.firstChild.style.backgroundImage = `url("${this.thumbOf(it)}")`;
+    hazeOf(this.thumbOf(it)).then((h) => h && shot.firstChild.append(h.dark));
     let url = null;
     try { url = await this.urlOf(it); } catch { /* 取不到大图就用缩略图 */ }
     let m;

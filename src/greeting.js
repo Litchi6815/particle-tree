@@ -12,7 +12,7 @@ const QUICK = { at: 0.15, span: 0.2 };    // 倒数的数字和零点那一句�
 
 // 自己写的祝福里可能有内嵌精简字体没有的字：加载按需分片的完整行草
 let brushCss = null;
-const loadBrush = () => brushCss ||= new Promise((r) => {
+export const loadBrush = () => brushCss ||= new Promise((r) => {
   const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'vendor/fonts/brush/brush.css';
   l.onload = l.onerror = r; document.head.append(l);
 });
@@ -286,6 +286,9 @@ export class Greeting {
   }
 
   stop() { this.on = false; this.points.visible = false; this.word.visible = false; this.u.uT.value = -1; this.turn++; }
+
+  // 树要散开、照片要飞出来了：不等停留的时间，马上化成光点让开
+  leave() { const t = this.u.uT.value; if (!this.on || t >= this.u.uHold.value) return; this.u.uHold.value = Math.max(t, 0.1); this.end = this.u.uHold.value + FALL; }
 
   // 整个画面处理完之后调用
   render(renderer) {

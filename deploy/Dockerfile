@@ -1,6 +1,6 @@
 FROM node:22-alpine
 WORKDIR /app
-COPY server/server.mjs server/server.mjs
+COPY server server
 COPY index.html public/index.html
 COPY vendor public/vendor
 RUN mkdir -p /data && chown node:node /data

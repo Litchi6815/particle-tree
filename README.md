@@ -2,11 +2,11 @@
 
 一棵由 1.4 万到 2.6 万个发光粒子组成的 3D 树，会跟着日期自己换装，也是一本能挂照片的相册。
 
-- **四季**：春天粉白樱花、花瓣飘落；夏天浓绿、萤火虫；秋天金红、落叶；冬天蓝白雪松、下雪。按节气（立春、立夏、立秋、立冬）切换。
+- **四季**：春天粉白樱花、花瓣飘落；夏天浓绿、晴空大云；秋天金红、落叶；冬天蓝白雪松、下雪。按节气（立春、立夏、立秋、立冬）切换。
 - **节日**：元旦、春节、元宵、清明、端午、七夕、中秋、国庆、重阳、冬至、圣诞，各有自己的配色、树顶装饰（福字、灯笼、月亮、爱心…）、飘落粒子和背景（烟花、圆月、银河、孔明灯）。农历日期在 `src/calendar.js` 里，覆盖 2025–2040 年。
 - **照片**：点底栏的「添加」上传。聚合时，每张照片拆成几百个像素粒子，在树上团成一颗用照片颜色组成的光球；散开时，粒子飞出去在空中拼成这张照片，然后清晰的照片淡入。点一下照片就能看大图、写一句话、左右翻页。
 - 点「换景」可以手动预览任何一个季节或节日，也可以在网址后面加 `#chunjie`、`#zhongqiu` 这样的名字直接打开。
-- **场景**：每个节日、每个季节都有自己的一处地方，跟着日子自动换，「换景」里也能随时去看：圣诞是雪山脚下有壁炉和大拱窗的客厅，元旦是看跨年烟花的江边天台，春节是挂满红灯笼的古镇雪夜，元宵是水乡灯会，清明是江南烟雨，端午是青山绿水赛龙舟，七夕是云海仙岛和鹊桥，中秋是湖心亭赏月，国庆是秋山长城，重阳是登高看云海，冬至是煮着饺子的雪天农家，四季是樱花谷、海边夏夜、金色林湖和雪谷木屋。白天、傍晚、夜里跟着本地时间变；照片也会放在那个地方本来就该有照片的地方（元旦的拍立得相机、元宵和海边的明信片架、七夕的心形灯牌、秋天的老皮箱、冬天的信箱、春天的单车筐、圣诞客厅的照片墙等），都是几张歪着放的小照片，点一下就能看。礼盒、壁炉、钢琴、大鼓、鞭炮、走马灯等都能点。代码：`src/scenes.js`（调度）、`src/chalet.js`（圣诞客厅）、`src/memo.js`（放照片的小物件）、`src/places.js`（其余 14 处）、`src/world.js`（天空、山、水、树、雪）、`src/cn.js`（中式建筑和灯笼）、`src/props.js`、`src/furniture.js`（小物和家具）。
+- **场景**：每个节日、每个季节都有自己的一处地方，跟着日子自动换，「换景」里也能随时去看：圣诞是黄昏雪坡上的木屋、松林和坡下的小镇（可以整圈转、俯看、走近），元旦是外滩屋顶露台上的日出，春节是满山灯火的雪夜山城，元宵是鱼灯游过水面的夜晚，清明是雨后挂着彩虹的梯田，端午是青江上的水龙和龙舟，七夕是列车从银河开来的星海小站，中秋是湖上的月亮桥和望月亭，国庆是金秋长城上空的热气球，重阳是云海里的孤峰，冬至是刚下过雪的四合院，四季是蓝花山坡、海边电车道口、枫林光影和极光下的冰湖。画面是动漫风，每处固定在最好看的时刻；照片也会放在那个地方本来就该有照片的地方（元旦的拍立得相机、元宵的明信片架、七夕的旅行箱、夏天的单车筐、秋天的大树干、冬天的信箱、春天的心形灯牌、圣诞的信箱等），都是几张歪着放的小照片，点一下就能看。礼盒、大鼓、鞭炮、走马灯等都能点。代码：`src/scenes.js`（调度）、`src/anime.js`（动漫画法：分层着色、天空、调色）、`src/topper.js`（树顶装饰）、`src/chalet.js`（雪谷和木料）、`src/memo.js`（放照片的小物件）、`src/places.js`（圣诞）、`src/boughs.js`（用建模的枝叶拼圣诞树和松林）、`src/vistas.js`（其余 14 处场景）、`src/stage.js`（搭台子的零件）、`src/toys.js`（电车、列车、花田、热气球等大件）、`src/world.js`（天空、山、水、树、雪）、`src/cn.js`（中式建筑和灯笼）、`src/props.js`、`src/furniture.js`（小物和家具）。
 
 ## 怎么玩
 
@@ -64,7 +64,7 @@
 | 改邀请码 | 编辑 `/etc/particle-tree.env` 后运行 `sudo systemctl restart particle-tree` |
 | 看运行日志 | `journalctl -u particle-tree -n 50` |
 
-照片存在 `/var/lib/particle-tree`，程序装在 `/opt/particle-tree`，网站和 Caddy 都由 systemd 管理，服务器重启后会自动运行。服务端代码在 `server/server.mjs`，只用 Node.js 自带的模块，不依赖任何第三方包。
+照片存在 `/var/lib/particle-tree`，程序装在 `/opt/particle-tree`，网站和 Caddy 都由 systemd 管理，服务器重启后会自动运行。服务端代码在 `server/server.mjs`，只用 Node.js 自带的模块，不用另外安装依赖（缩小照片用的 MozJPEG 已经放在 `server/mozjpeg/`）。手机上看照片用的是服务器另外存的一份长边 1600 的小图，放在 `/var/lib/particle-tree/view`，原图不动；这个文件夹删掉会自动重做。
 
 海外服务器也可以用 Docker：`cd deploy && cp .env.example .env`（填好域名和两个码）后运行 `docker compose up -d --build`。
 
@@ -72,7 +72,7 @@
 
 - **支持照片、动图（GIF）、视频（MP4、MOV、WebM）**。照片会压缩到 2048 像素；动图和视频保存原文件，视频单个最大 500 MB（服务器上可用 `MAX_UPLOAD_MB` 调整）。上传时自动截封面，视频在树上和回忆册里带播放标记和时长。
 - **相册分组**：上传时可以填相册名（比如旅行、家人），看照片时也能改；回忆册里按相册筛选。
-- **查看器**：滚轮、双指或双击放大，放大后拖动查看细节；左右滑动换张，往下一划关闭；幻灯片自动播放（照片停 5 秒，视频播完再换）；收藏；相框；明信片；「更多」里有改日期、全屏、下载原图、删除。
+- **查看器**：从点开的那张小图长出来，关掉再飞回原位；左右滑跟着手指走，前后几张提前备好，翻过去不用等；往下拉或两指捏小收起，点一下照片只留照片、收起文字；滚轮、双指或双击放大（放大后自动换成原图），拖动看细节；手机的返回键一次收起一层；幻灯片自动播放（照片停 5 秒，视频播完再换）；收藏；相框；明信片；「更多」里有改日期、全屏、下载原图、删除。
 - **回忆放映**：底栏「放映」把照片按时间放成一段配乐短片（最多 16 张，收藏的、写过说明的优先）；回忆册里的「放映这些」只放当前筛选出来的。点屏幕左右两边换张，点中间暂停。代码在 `src/film.js`。
 - **明信片**：看照片时点「明信片」，或在「换景」面板里「给树拍张明信片」，会排成一张可以保存、转发的图片。代码在 `src/postcard.js`。
 - **安静模式**：放着不动半分钟，界面会自己退场，只留下树；碰一下就回来。
@@ -106,13 +106,13 @@
 
 - **第三方库都放在 `vendor/` 里**（Three.js），不依赖国外 CDN，国内也能打开。更新这些库的版本时运行 `node tools/vendor.mjs`。
 - 纯前端。`index.html` 是由 `src/` 合成的单文件，改代码请改 `src/` 里的文件，然后运行 `npm install`（只要第一次）和 `node tools/build.mjs` 重新生成。生成时用 esbuild 把页面脚本和用到的 Three.js 打包压缩进 `index.html`：打开网页只下载这一个文件（压缩传输约 0.47 MB），双击打开也不用联网。没装 esbuild 时会退回不压缩的老办法（Three.js 另外从 `vendor/` 或 jsDelivr 加载，大约多 0.3 MB）。
-- 加载速度：服务器上的 Caddy 会压缩网页和脚本（gzip/zstd）；静态文件带 ETag，再次打开时没变的文件只回 304 不重新下载。模型一件一个文件，每个场景只下载自己用到的（大多约 1 MB，圣诞客厅约 3 MB），在树出来以后才在后台加载，不影响进入。用到 [Three.js 0.187.0](https://threejs.org/)（MIT），许可证见 `vendor/three/LICENSE`。
+- 加载速度：服务器上的 Caddy 会压缩网页和脚本（gzip/zstd）；静态文件带 ETag，再次打开时没变的文件只回 304 不重新下载。模型一件一个文件，每个场景只下载自己用到的（大多约 1 到 2 MB，含一张天空图），在树出来以后才在后台加载，不影响进入。用到 [Three.js 0.187.0](https://threejs.org/)（MIT），许可证见 `vendor/three/LICENSE`。
 - `src/main.js`：场景、辉光、交互、动画循环、主题切换（先散开、换颜色和形状、再聚合）。
 - `src/themes.js`：所有季节和节日的配置，以及“今天该显示哪个主题”的规则。想加节日，在这里加一份配置即可。
 - `src/style.css`：界面样式；`src/ceremony.css`：拆礼物仪式的样式；`src/journal.js`：界面动效。
 - `src/fonts.css`、`src/fonts/`：精简后的字体文件。
-- `src/world.js`：天空（白天、傍晚、夜里）、远山、水面倒影、树林、雪和花瓣、极光、月亮、烟花，场景共用。
-- `src/scenes.js`：每个主题对应哪个场景；`src/chalet.js` 是圣诞客厅，`src/places.js` 是其余 14 处，`src/cn.js` 是古建筑。
+- `src/world.js`：天空（图由 `tools/sky/make.py` 画好，存 `vendor/sky/`）、远山、水面倒影、树林、雪和花瓣、极光、月亮、烟花，场景共用。
+- `src/scenes.js`：每个主题对应哪个场景。每处场景一个文件（`src/winter.js`、`src/yuandan.js`……圣诞在 `src/places.js`），共用的零件在 `src/realm.js`、`src/stage.js`、`src/pool.js`。`chalet.js`、`furniture.js`、`cn.js`、`toys.js` 大部分是旧场景留下的，模型已经删了，要找看 git 历史。
 - `src/models.js`：加载 Blender 模型，单件、成批、成片树林三种摆法。
 - `src/frames.js`：相框列表和随机搭配规则（3D 相框画在 `photos.js` 的着色器里，大图相框在 `style.css`）。
 - `src/memories.js`：心情列表、拍摄日期读取（EXIF）、那年今天和回忆册的分组。
@@ -136,13 +136,11 @@ MIT，见 [LICENSE](LICENSE)。
 ```
 pip install bpy shapely
 npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer
-# 每个脚本一包模型：chalet cozy home（圣诞客厅）、city（元旦）、cn（古建筑、灯笼）、duanwu（端午）、qixi（七夕）、
-# flora（树木）、treats（桌子、点心、花灯、花）、outdoor（农舍、小屋、长城、灯塔、沙滩、草地）、
-# fest（石峰、摊棚、花篮、旗幡、遮阳伞、石头、花丛等公共布景）、memo（相框、椅凳）、
-# parlor（壁炉、拱窗、窗帘、窗边卧榻）、extra（春节大门、仙岛、喜鹊）、
-# snap（放照片的小物件：拍立得相机、明信片架、心形灯牌、月亮、皮箱、相册、信箱、单车、金橘、油画框、水晶球等）
-python3 tools/blender/treats.py /tmp/treats.glb && node tools/pack.mjs /tmp/treats.glb   # 拆成一件一个文件，存进 vendor/room/treats/
+# 每个脚本一包模型：frost（冬）、xmas（圣诞）、bund pudong terrace（元旦，都存进 bund）、shan nian（春节，存进 shan）、
+# su deng（元宵，存进 su）、cun（清明）、hai（夏）、jiang（端午）、xing（七夕）、feng（春）、qiu（秋）、yue（中秋）、
+# guo（国庆）、yun（重阳）、dong（冬至）、plants（花草树木，存进 plant，近中远三档）、
+# snap memo cozy home chalet outdoor treats（拍立得、信箱、长椅、相框、雪人、猫、蝴蝶结、雪橇、桌子这些小物件）
+python3 tools/blender/dong.py /tmp/dong.glb && node tools/pack.mjs --into dong /tmp/dong.glb   # 拆成一件一个文件，存进 vendor/room/dong/
 python3 tools/blender/leaves.py /tmp/leaves.png  # 树叶贴图，压缩后存成 vendor/room/leaves.webp
-python3 tools/blender/fir.py /tmp/fir.png        # 冷杉枝贴图，缩小后存成 vendor/room/fir.webp
 python3 tools/blender/buttons.py /tmp/buttons    # 操作栏图片，缩小后存进 vendor/ui/bar/
 ```

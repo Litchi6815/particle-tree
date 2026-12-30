@@ -16,12 +16,14 @@ import { pipeline } from 'node:stream/promises';
 import { join, extname, resolve, sep } from 'node:path';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 
 const PORT = Number(process.env.PORT || 8080);
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const WEB = resolve(process.env.WEB_DIR || join(ROOT, 'public'));
 const DATA = resolve(process.env.DATA_DIR || join(ROOT, 'data'));
 const PHOTOS = join(DATA, 'photos');
+const VIEW = join(DATA, 'view');            // 另外存一份手机上看的大小，可以随时删掉重做
 const DB = join(DATA, 'photos.json');
 const INVITE = process.env.INVITE_CODE || '';
 const ADMIN = process.env.ADMIN_CODE || '';
@@ -36,6 +38,7 @@ if (!INVITE || !ADMIN || INVITE === ADMIN) {
 }
 
 await fs.mkdir(PHOTOS, { recursive: true });
+await fs.mkdir(VIEW, { recursive: true });
 let photos = [];
 try { photos = JSON.parse(await fs.readFile(DB, 'utf8')); } catch { photos = []; }
 // 节日祝福语：{ 节日id: { l1, l2 } }，管理码才能改，看树的人都能读
@@ -62,7 +65,7 @@ async function freeBytes() {
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
-  '.webp': 'image/webp',
+  '.webp': 'image/webp', '.glb': 'model/gltf-binary',
   '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.task': 'application/octet-stream',
   '.gif': 'image/gif', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.woff2': 'font/woff2',
 };
@@ -226,6 +229,7 @@ async function api(req, res, url) {
     photos.sort((a, b) => a.taken - b.taken);
     touch();
     await save();
+    if (full && slim(rec)) makeView(rec.id);
     return send(res, 201, publicInfo(rec));
   }
 
@@ -296,7 +300,7 @@ async function api(req, res, url) {
 
 async function removeFiles(id) {
   const names = ['thumb.jpg', 'full.jpg', 'full.gif', 'full.mp4', 'full.mov', 'full.webm'].map((n) => `${id}-${n}`).concat(`${id}.upload`);
-  await Promise.all(names.map((n) => fs.rm(join(PHOTOS, n), { force: true })));
+  await Promise.all([...names.map((n) => join(PHOTOS, n)), join(VIEW, `${id}.jpg`)].map((p) => fs.rm(p, { force: true })));
 }
 // 上传到一半就放弃的记录，一小时后清掉
 setInterval(async () => {
@@ -308,6 +312,49 @@ setInterval(async () => {
   await save();
   for (const p of dead) await removeFiles(p.id);
 }, 600e3).unref();
+
+// ---------- 手机上看的大小 ----------
+// 原图一张近 1 MB，手机上翻照片要干等。这里另外做一份长边 1600 的，只有原图的几分之一；原图一点不动，放大和下载时还用原图。
+// 一次只做一张，正有人等着看的排在最前面；闲一分钟就把线程关掉，把内存还回去。
+const line = [], waiting = new Map(), bad = new Set();
+let hand = null, busyId = null, restT = 0;
+const viewOf = (id) => join(VIEW, `${id}.jpg`);
+const slim = (rec) => rec.type === 'image' && (rec.ext || 'jpg') === 'jpg' && !(Math.max(rec.w, rec.h) <= 1600 && rec.w && rec.size && rec.size < 300e3);      // 本来就小的不用做
+function makeView(id, now = false) {
+  if (bad.has(id)) return Promise.resolve(false);
+  let w = waiting.get(id);
+  if (!w) { w = {}; w.done = new Promise((r) => { w.ok = r; }); waiting.set(id, w); now ? line.unshift(id) : line.push(id); }
+  else if (now && line.includes(id)) { line.splice(line.indexOf(id), 1); line.unshift(id); }
+  nextView();
+  return w.done;
+}
+function viewDone(id, ok, why) {
+  if (!ok) { bad.add(id); console.error('照片缩不了，改用原图：', id, why || ''); }
+  waiting.get(id)?.ok(ok); waiting.delete(id); if (busyId === id) busyId = null;
+  nextView();
+}
+function nextView() {
+  if (busyId || !line.length) { if (!busyId && hand) { clearTimeout(restT); restT = setTimeout(() => { if (!busyId && !line.length) { hand?.terminate(); hand = null; } }, 60e3); restT.unref(); } return; }
+  const id = busyId = line.shift();
+  if (!hand) {
+    const w = hand = new Worker(new URL('./shrink.mjs', import.meta.url));
+    w.unref();
+    w.on('message', (m) => viewDone(m.id, m.ok, m.why));
+    const gone = (e) => { if (hand !== w) return; hand = null; if (busyId) viewDone(busyId, false, e?.message || '线程停了'); };
+    w.on('error', gone); w.on('exit', () => gone());
+  }
+  hand.postMessage({ id, src: join(PHOTOS, `${id}-full.jpg`), out: viewOf(id) });
+}
+// 以前传的照片：开机后慢慢补，一张做完歇一下再做下一张，不和看网页的人抢
+setTimeout(async () => {
+  for (const { id } of [...photos].reverse()) {
+    const rec = photos.find((p) => p.id === id);
+    if (!rec || rec.pending || !slim(rec) || await freeBytes() < MIN_FREE) continue;
+    if (await fs.access(viewOf(id)).then(() => true, () => false)) continue;
+    await makeView(id);
+    await new Promise((r) => setTimeout(r, 400).unref());
+  }
+}, 20e3).unref();
 
 // ---------- 静态文件（支持 Range，视频可以拖进度条） ----------
 async function file(req, res, path, cache) {
@@ -342,11 +389,18 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-    const pm = url.pathname.match(/^\/photos\/([\w-]{8,64})-(full|thumb)\.(jpg|gif|mp4|mov|webm)$/);
+    const pm = url.pathname.match(/^\/photos\/([\w-]{8,64})-(full|thumb|view)\.(jpg|gif|mp4|mov|webm)$/);
     if (pm) {
       const rec = photos.find((p) => p.id === pm[1]);
       const ext = pm[2] === 'thumb' ? 'jpg' : rec && (rec.ext || 'jpg');
       if (!rec || rec.pending || pm[3] !== ext) return send(res, 404, 'not found');
+      if (pm[2] === 'view') {
+        const has = () => fs.access(viewOf(rec.id)).then(() => true, () => false);
+        // 还没有就现做，最多等 5 秒；做不出来就给原图（不让浏览器长期记住，下次还能换成小的）
+        if (slim(rec) && !await has()) await Promise.race([makeView(rec.id, true), new Promise((r) => setTimeout(r, 5000))]);
+        if (slim(rec) && await has()) return file(req, res, viewOf(rec.id), 'public, max-age=31536000, immutable');
+        return file(req, res, join(PHOTOS, `${rec.id}-full.jpg`), slim(rec) ? 'public, max-age=600' : 'public, max-age=31536000, immutable');
+      }
       return file(req, res, join(PHOTOS, `${pm[1]}-${pm[2]}.${ext}`), 'public, max-age=31536000, immutable');
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed');

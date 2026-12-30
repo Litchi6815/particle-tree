@@ -9,6 +9,8 @@ const rand = Math.random;
 const C = (hex) => new THREE.Color(hex);
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 
+// 建模枝叶最外沿的半径（和 boughs.js 的 layout 对应）：照片、光球挂在这外面，不会被叶子盖住
+export const rim = (t) => 3.15 * Math.max(0, ((7.236 - 7.2 * t) / 6.936 - 0.045) / 0.9) + 0.1;
 export function envelope(t) {
   // t: 0 底部 → 1 顶部。分层让树像一层层的枝叶
   const tier = Math.min(TIERS - 1, Math.floor(t * TIERS));

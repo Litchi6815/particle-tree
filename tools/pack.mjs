@@ -12,9 +12,11 @@ import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 
 await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
-for (const src of process.argv.slice(2)) {
-  const pack = basename(src, '.glb'), dir = join(dirname(fileURLToPath(import.meta.url)), '../vendor/room', pack);
-  rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
+// --into 包名 a.glb b.glb：分几次导出的合进同一个包，只换掉重名的，别的不动
+const args = process.argv.slice(2), into = args[0] === '--into' ? args.splice(0, 2)[1] : null;
+for (const src of args) {
+  const pack = into || basename(src, '.glb'), dir = join(dirname(fileURLToPath(import.meta.url)), '../vendor/room', pack);
+  if (!into) rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
   const doc = await io.read(src), names = doc.getRoot().getDefaultScene().listChildren().map((n) => n.getName());
   let sum = 0;
   for (const name of names) {

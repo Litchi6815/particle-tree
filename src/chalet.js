@@ -3,9 +3,9 @@
 // 两侧靠墙是书柜和钢琴。墙是方正的，左右转动时画面不会变形。
 import * as THREE from 'three';
 import { FLOOR, C, PB, envUniforms, TEX, std, glow, box, roundBox, cyl, sphere, canvasTex, mergeStatic, picture } from './scenekit.js';
-import { photoTex, asset, woods as makeWoods, ONLINE } from './models.js';
+import { photoTex, asset, ONLINE } from './models.js';
 import { tween, ease, sfx, hop, makeTappable } from './interact.js';
-import { atmosphere, terrain, forest, pineGeo, ridged, fbm, noise, sstep, lerp, level, mixC, seeded, drift, glows, flames, aurora, moonDisc, vcMat, mergeGeos } from './world.js';
+import { atmosphere, pines, terrain, forest, pineGeo, ridged, fbm, noise, sstep, lerp, level, mixC, seeded, drift, glows, flames, aurora, moonDisc, vcMat, mergeGeos } from './world.js';
 import { bookshelf, lampShade, floorLamp, train, bookStack, floorLantern, blob, edge } from './furniture.js';
 import { wallFrame } from './memo.js';
 import { gift, garland, catenary, stringLights, carousel, mug, steam } from './props.js';
@@ -44,14 +44,14 @@ export function snowValley(g, u, small, { base = FLOOR - 1.2, near = 13, arc = 1
   } });
   land.renderOrder = -10; g.add(land);
   // 松林：近处几棵大的，往远处越来越密
-  const r = seeded(21), pines = [], big = [];
-  for (let i = 0; pines.length < (small ? 260 : 460) && i < 4000; i++) {
+  const r = seeded(21), firs = [], big = [];
+  for (let i = 0; firs.length < (small ? 260 : 460) && i < 4000; i++) {
     const a = (r() * 2 - 1) * arc * 0.95, d = lerp(near + 7, 78, Math.pow(r(), 0.8)), x = Math.sin(a) * d, z = -Math.cos(a) * d;
     if (lake(x, z) > 0.02 || noise(x * 0.09 + 3, z * 0.09) < 0.46 || Math.abs(a - 0.14) < 0.035 || homes?.some(([hx, hz, hr]) => Math.hypot(x - hx, z - hz) < hr + 1.6)) continue;
-    pines.push([x, H(a, d, x, z) - 0.15, z, lerp(3.2, 5.6, r()), lerp(0.85, 1.15, r())]);
+    firs.push([x, H(a, d, x, z) - 0.15, z, lerp(3.2, 5.6, r()), lerp(0.85, 1.15, r())]);
   }
   for (const [x, z, h] of [[-8.6, -15.5, 8.6], [-5.6, -19.5, 7.2], [8.4, -16.5, 9.4], [6.2, -21, 7.0], [11.5, -21, 8.2], [-12.5, -20, 9.2], [15.5, -17.5, 9.6], [-17, -17, 8.8], [19, -13, 8.6], [-20, -12.5, 9]]) { const d = Math.hypot(x, z); big.push([x, H(Math.atan2(x, -z), d, x, z) - 0.2, z, h, 1.05]); }
-  const woods = [forest([pineGeo(1, 1), pineGeo(2, 0.9), pineGeo(3, 1.05)], pines), makeWoods(['snowfir'], big)]; for (const w of woods) { w.traverse((o) => { o.renderOrder = -9; }); g.add(w); }
+  const woods = [forest([pineGeo(1, 1), pineGeo(2, 0.9), pineGeo(3, 1.05)], firs), pines(big, { col: '#4a90a8' })]; for (const w of woods) { w.traverse((o) => { o.renderOrder = -9; }); g.add(w); }
   if (homes) return land;   // 冬天的山谷由 places.js 放 Blender 做的木屋
   // 窗外远处的小村子
   const lights = [], houses = [], snow = '#f1f6fc';

@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { install as installAnime, gradePass, look, sunDir } from './anime.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Interact, sfx, useAudioContext } from './interact.js';
 import { THEMES, SEASON_IDS, FESTIVAL_IDS, pickTheme, themeById, nextFestival, festivalDate } from './themes.js';
 import { buildTreeData, scatterPoint, envelope, BASE, H as TREE_H, R as TREE_R } from './tree.js';
@@ -15,12 +15,16 @@ import { Greeting, setBuiltinText } from './greeting.js';
 import { Ceremony } from './ceremony.js';
 import { CALENDAR } from './calendar.js';
 import { treeCore } from './world.js';
+import { buildTopper } from './topper.js';
 import { SceneSet, placeName } from './scenes.js';
 import { stock } from './models.js';
-import { openStore, processFile, samplePhotos, PhotoLayer, Polaroids, treeMax, isVideoFile } from './photos.js';
+import { openStore, processFile, samplePhotos, Polaroids, treeMax, isVideoFile } from './photos.js';
+import { Wall, Backdrop } from './wall.js';
 import { Film, pickForFilm } from './film.js';
 import { makeCard } from './postcard.js';
-import { initJournal, viewerClosing, viewerStep } from './journal.js';
+import { initJournal } from './journal.js';
+import { Pager } from './viewer.js';
+import { initBack } from './back.js';
 import { FRAMES, frameOf, defaultFrame, setDefaultFrame } from './frames.js';
 import { MOODS, moodOf, fmtDate, ago, onThisDay, groupByMonth, monthName, toInputDate, fromInputDate, pickForTree } from './memories.js';
 
@@ -28,6 +32,8 @@ const $ = (id) => document.getElementById(id);
 const isSmall = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const N = isSmall ? 14000 : 26000;
+
+installAnime();   // 要在任何材质编译之前
 
 // ---------- 渲染器 / 场景 ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -46,8 +52,10 @@ let camDist = fitDistance(), camZ = camDist;
 camera.position.set(0, 0.6, camDist);
 // 散开时可以拉近看照片：pan 是镜头对准的位置（缩放时让鼠标/手指下的照片保持不动）
 const pan = new THREE.Vector2(), panCur = new THREE.Vector2();
-const CARD_Z = 1.5;
-const minDist = () => (state.scattered ? 3 : 8);
+const cardZ = () => (state.scattered ? photos.Zf : 1.5);      // 照片在哪个深度上：缩放和平移按这个深度跟手
+// 能自由看的场景（userData.free）：镜头绕着树整圈转、能俯看仰看、能走近
+const free = () => !!scenes?.current?.userData.free;
+const minDist = () => (state.scattered ? photos.Zf + (fitDistance() - photos.Zf) * 0.3 : free() ? 4.6 : 8);
 const maxDist = () => { const k = scenes?.current?.userData.maxZoom; return k ? fitDistance() * k : Math.max(30, fitDistance() * 1.3); };
 const tiltMin = () => scenes?.current?.userData.tiltMin ?? -0.5;
 function panLimit(d) { return THREE.MathUtils.clamp((fitDistance() - d) / (fitDistance() - 3), 0, 1) * 7; }
@@ -56,7 +64,7 @@ function zoomAt(factor, sx, sy) {
   if (d1 === d0) return;
   const k = Math.tan(THREE.MathUtils.degToRad(22.5)), a = innerWidth / innerHeight;
   const nx = sx / innerWidth * 2 - 1, ny = 1 - sy / innerHeight * 2;
-  const h0 = Math.max(d0 - CARD_Z, 0.5) * k, h1 = Math.max(d1 - CARD_Z, 0.5) * k;
+  const h0 = Math.max(d0 - cardZ(), 0.5) * k, h1 = Math.max(d1 - cardZ(), 0.5) * k;
   const px = pan.x + nx * h0 * a, py = pan.y + ny * h0;
   pan.set(px - nx * h1 * a, py - ny * h1);
   camDist = d1;
@@ -64,7 +72,7 @@ function zoomAt(factor, sx, sy) {
 }
 function clampPan() { const L = panLimit(camDist); if (pan.length() > L) pan.setLength(L); }
 function panBy(dx, dy) {
-  const s = 2 * Math.max(camDist - CARD_Z, 0.5) * Math.tan(THREE.MathUtils.degToRad(22.5)) / innerHeight;
+  const s = 2 * Math.max(camDist - cardZ(), 0.5) * Math.tan(THREE.MathUtils.degToRad(22.5)) / innerHeight;
   pan.x -= dx * s; pan.y += dy * s;
   clampPan();
 }
@@ -112,7 +120,7 @@ const particleVert = /* glsl */`
     float blink = 0.5 + 0.5 * sin(uTime * (1.5 + aSeed * 3.0) + aSeed * 80.0);
     gl_PointSize = aSize * uScale / -mv.z * (1.0 + 0.25 * e);
     vColor = aColor * mix(1.0, 0.3 + 0.9 * blink, aTwinkle);
-    vAlpha = 1.0 - 0.35 * e;
+    vAlpha = (1.0 - 0.35 * e) * (aFace > 0.5 ? smoothstep(0.02, 0.3, e) : 1.0);   // 树顶的图案聚拢时由实物装饰代替
     // 拆礼物时树从下到上一盏盏亮起：uReveal 从 0 走到 1（平时是 9，全亮）
     float th = (aTree.y + 3.6) / 7.2 * 0.92 + aSeed * 0.08, since = uReveal - th;
     float lit = smoothstep(0.0, 0.03, since);
@@ -157,8 +165,9 @@ const treeBody = new THREE.Points(treeGeo, new THREE.ShaderMaterial({
 treeBody.visible = false;
 treeBody.renderOrder = -1;
 tree.add(treeBody);
-const core = treeCore(envelope, TREE_H, BASE);
-tree.add(core);
+const core = treeCore(envelope, TREE_H, BASE); core.userData.mirror = tree.userData.holdsTree = true;      // 水面要映出树时用（pool.js）
+tree.add(core); core.traverse((o) => { if (o.material) o.material.defines = { ...o.material.defines, VANISH: 1 }; });      // 散开时一片片化掉（anime.js 的 VANISH）
+const topper = new THREE.Group(); topper.position.y = BASE + TREE_H + 0.5; tree.add(topper);   // 树顶的装饰，换主题时重做
 treePoints = new THREE.Points(treeGeo, treeMat);
 tree.add(treePoints);
 // 树在地板/冰面上的倒影：同一份粒子上下翻转，画得很淡（只在小屋里出现）
@@ -177,19 +186,14 @@ tree.add(reflection);
 const scenes = new SceneSet(uniforms, isSmall);
 scene.add(scenes.group);
 scene.fog = scenes.fog;
-// 环境反光 + 电影感色调，让木头、石头、金属有质感
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = THREE.NoToneMapping;   // 颜色就是画出来的颜色，不再套电影感的色调
 polaroids.setLit(true);
 let lastSceneG = null;
 
 // ---------- 照片 ----------
-// 照片单独放一个场景，在辉光之后再画，这样照片不会被辉光冲淡
-const photoScene = new THREE.Scene();
-const photoGroup = new THREE.Group();
-photoGroup.matrixAutoUpdate = false;
-photoScene.add(photoGroup);
-const photos = new PhotoLayer(uniforms, isSmall);
+// 照片单独放一个场景，最后画在画面上，不会被辉光冲淡；背后的风景换成柔化过的一张
+const photos = new Wall(isSmall, renderer), backdrop = new Backdrop(isSmall);
+let photosOn = true;
 let store = null, items = [], allItems = [];
 
 // ---------- 辉光后期 ----------
@@ -207,18 +211,18 @@ composer.addPass(bloom);
     texel = clamp(texel, 0.0, 12.0); ${line}`);
   else console.warn('辉光的着色器变了，去掉无效像素的保险没有装上');
 }
-const photoPass = new RenderPass(photoScene, camera);
-photoPass.clear = false;
-photoPass.clearDepth = true;           // 照片层自己比较远近，近的挡住远的
-composer.addPass(photoPass);
+const grade = gradePass(); composer.addPass(grade);
 composer.addPass(new OutputPass());
 const DEBUG = new URLSearchParams(location.search).has('debug');
-if (DEBUG) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, sfx, useAudioContext, uniforms, get greeting() { return greeting; }, frame: () => frame(), get ceremony() { return ceremony; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
+if (DEBUG) window.__t = { scene, renderer, bloom, scenes, THREE, camera, interact, sfx, useAudioContext, uniforms, get greeting() { return greeting; }, frame: () => frame(), get photos() { return photos; }, get pager() { return pager; }, get ceremony() { return ceremony; }, party: () => { partyUntil = uniforms.uTime.value + 40; }, get state() { return state; }, maxDist, setDist: (d) => { camDist = d; } };
 if (isSmall) bloom.resolution.set(innerWidth / 2, innerHeight / 2);
 
 // ---------- 主题 ----------
 const state = { scattered: false, prog: 0, rotY: 0, targetRotY: 0, viewRot: 0, targetViewRot: 0, tilt: 0, targetTilt: 0, spin: 0, lastInput: 0, theme: null, pending: null };
 
+const SNOWY = new Set(['shengdan', 'chunjie', 'dongzhi', 'winter']);
+const TREE_COL = { shengdan: '#3f9a86', yuandan: '#3a8c94', chunjie: '#3f8f74', yuanxiao: '#3f8f80', qingming: '#6fae84', duanwu: '#4aa86a', qixi: '#6a86c0', zhongqiu: '#3f8a88', guoqing: '#4f9e62', chongyang: '#6a9a62', dongzhi: '#4a9490', spring: '#7ab87c', summer: '#3f9c7c', autumn: '#7a9850', winter: '#3f94a0' };
+const BALLS = { yuandan: ['#f4c85a', '#e85a8a', '#6a8af4', '#f8ecd8'], chunjie: ['#e8303a', '#f4b63c', '#e8303a', '#ffd87a'], yuanxiao: ['#ff8a4a', '#f4c04a', '#e8404a', '#f8e4c0'], qingming: ['#f8d0dc', '#eaf4e0', '#b8e0b0', '#fff4d8'], duanwu: ['#e84a4a', '#f4c63c', '#4aa0e8', '#f4f4ec', '#8a5ad0'], qixi: ['#ff8ac8', '#ffd0ec', '#a8a0ff', '#ffe08a'], zhongqiu: ['#f4c85a', '#fff0c8', '#e8963c', '#8ab0e8'], guoqing: ['#e8303a', '#f8c83a', '#e8303a', '#ffe08a'], chongyang: ['#f4b63c', '#e8703a', '#c87ad0', '#ffe4a0'], spring: ['#ff9ac0', '#ffd0e0', '#fff4e8', '#ffb0a0', '#f8e08a'], summer: ['#ff7a5a', '#3ab0b8', '#ffd05a', '#fff0dc'], autumn: ['#e8702c', '#f0b83c', '#c8482a', '#f4dca0'], winter: ['#a8d0ff', '#f0f8ff', '#5a90e8', '#ffd88a'] };
 function applyTheme(t) {
   const d = buildTreeData(t, N), a = treeGeo.attributes;
   a.aTree.array.set(d.tree); a.aColor.array.set(d.color); a.aSize.array.set(d.size);
@@ -226,10 +230,13 @@ function applyTheme(t) {
   for (const k of ['aTree', 'aColor', 'aSize', 'aSeed', 'aTwinkle', 'aFace']) a[k].needsUpdate = true;
 
   scenes.setTheme(t);
-  if (core.children[0].material.map) core.children[0].material.color.set('#6c9474').lerp(new THREE.Color(t.leaf[0]), ({ spring: 0.2, qixi: 0.2 })[t.id] || 0.12);
-  core.material.color.set('#0f2c1c').lerp(new THREE.Color(t.leaf[0]).multiplyScalar(0.16), ({ spring: 0.75, qixi: 0.45 })[t.id] || 0.14);   // 真枝叶：以深松绿打底，带一点主题色
+  // 针叶：偏青的松绿打底，带一点主题色；下雪的场景枝头有积雪；彩球用主题的灯色
+  const [leafM, cap, balls] = core.children; leafM.material.color.set(TREE_COL[t.id] || '#3f9a86'); cap.visible = SNOWY.has(t.id);
+  { const cs = [...(BALLS[t.id] || ['#e8364a', '#f4b63c', '#4f7df0', '#f6e6d2', '#e8364a', '#f08a5a'])].map((c) => new THREE.Color(c)); for (let i = 0; i < balls.count; i++) balls.setColorAt(i, cs[i % cs.length]); balls.instanceColor.needsUpdate = true; }
+  core.material.color.copy(leafM.material.color).multiplyScalar(0.16);
   { const b = scenes.current.userData.body; if (b) { bodyUni.uBodyK.value.set(...b[0]); bodyUni.uBodyA.value = b[1]; } }
-  bloom.strength = t.calm ? 0.5 : 0.7;
+  topper.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); topper.clear(); topper.add(buildTopper(t));
+  bloom.strength = 0.22;
 
   document.documentElement.style.setProperty('--accent', t.topper?.kind === 'none' ? t.leaf[2] : (t.topper?.color || t.lights[0]));
   $('titleMain').textContent = t.title;
@@ -331,14 +338,14 @@ function updateCeremonyFx() {
   if (revealTw.on) {
     const r = Math.min(1, (nowS() - revealTw.t0) / revealTw.dur);
     uniforms.uReveal.value = -0.05 + 1.2 * r;
-    if (r >= 1) { revealTw.on = false; uniforms.uReveal.value = 9; photoPass.enabled = true; polaroids.hold = false; hideOrnaments(false); }
+    if (r >= 1) { revealTw.on = false; uniforms.uReveal.value = 9; photosOn = true; polaroids.hold = false; hideOrnaments(false); }
   }
 }
 // 照片的大图地址：服务器上的直接用，本机存的转成临时地址，示例照片现画一张
 async function photoUrl(it) {
   if (it.sample) return it.draw(900).toDataURL('image/jpeg', 0.85);
   if (it.type === 'video' || it.type === 'gif') return thumbCache.url(it);
-  try { return (await store?.url(it)) || thumbCache.url(it); } catch { return thumbCache.url(it); }
+  try { return it.viewUrl || (await store?.url(it)) || thumbCache.url(it); } catch { return thumbCache.url(it); }
 }
 async function giftPhotos(d) {
   let list = (d.photos || []).map((id) => allItems.find((x) => x.id === id)).filter(Boolean);
@@ -363,7 +370,7 @@ async function startCeremony(t, d) {
   await ceremony.run(d, t, pics, {
     dim: (v, ms) => setVeil(v, ms),
     reveal: (ms, sig) => new Promise((res, rej) => {
-      raiseTree(true); photoPass.enabled = false; polaroids.hold = true; hideOrnaments(true);
+      raiseTree(true); photosOn = false; polaroids.hold = true; hideOrnaments(true);
       uniforms.uReveal.value = -0.05; revealTw.on = true; revealTw.t0 = nowS(); revealTw.dur = ms / 1000;
       const tm = setTimeout(res, ms);
       sig.addEventListener('abort', () => { clearTimeout(tm); rej(new DOMException('skip', 'AbortError')); }, { once: true });
@@ -379,7 +386,7 @@ async function startCeremony(t, d) {
       }
     },
     end: () => {
-      revealTw.on = false; uniforms.uReveal.value = 9; photoPass.enabled = true; polaroids.hold = false; hideOrnaments(false);
+      revealTw.on = false; uniforms.uReveal.value = 9; photosOn = true; polaroids.hold = false; hideOrnaments(false);
       setVeil(0, 1400); greeting.stop(); celebrating = false;
       setTimeout(() => { if (!ceremony.running) raiseTree(false); }, 1500);
       offerGift();
@@ -537,7 +544,7 @@ menu.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-theme]');
   if (!b) return;
   manual = b.dataset.theme || null;
-  try { history.replaceState(null, '', manual ? '#' + manual : location.pathname + location.search); } catch {}
+  try { history.replaceState(history.state, '', manual ? '#' + manual : location.pathname + location.search); } catch {}
   switchTheme(manual ? themeById(manual) : pickTheme());
   renderThemeMenu();
 });
@@ -551,33 +558,36 @@ addEventListener('hashchange', () => {
 const btnScatter = $('btnScatter');
 let hinted = false;
 function setScattered(v) {
+  if (v && !state.scattered) { camDist = fitDistance(); pan.set(0, 0); fitWall(); if (!celebrating) greeting.leave(); }
   state.scattered = v;
   document.body.classList.toggle('scattered', v);
   if (!v) { camDist = Math.max(camDist, fitDistance()); pan.set(0, 0); }   // 聚合时镜头回到原位
   updateBatchNav();
   btnScatter.querySelector('.lbl').textContent = v ? '聚合' : '散开';
   btnScatter.setAttribute('aria-pressed', String(v));
-  if (v && !hinted) { hinted = true; showHint('点开一张照片看看 · 两指可以拉近'); }
+  if (v && !hinted) { hinted = true; showHint(photos.canTurn ? '左右拨一拨，看更多照片 · 点开看大图' : '点开一张，看大图'); }
+  backSync?.();
 }
+let backSync = null;
 btnScatter.addEventListener('click', () => setScattered(!state.scattered));
 
-// ---------- 散开时分批看照片 ----------
+// ---------- 散开时一圈照片：中间写着正看到哪年哪月，两边的箭头和左右键也能转 ----------
+let navText = '';
 function updateBatchNav() {
-  const nav = $('batchNav');
-  if (!nav) return;
-  nav.hidden = !state.scattered || photos.pages < 2;
-  $('batchLabel').textContent = `${photos.page + 1} / ${photos.pages || 1}`;
+  const nav = $('batchNav'), it = state.scattered ? items[photos.near()] : null; nav.hidden = !it || !photos.canTurn;
+  const d = it && new Date(it.taken || 0), t = d && it.taken ? `${d.getFullYear()} 年 ${d.getMonth() + 1} 月` : ''; if (t !== navText) $('batchLabel').textContent = navText = t;
 }
-function turnBatch(d) {
-  if (photos.turnPage(d)) { updateBatchNav(); state.lastInput = performance.now(); }
-}
+function turnBatch(d) { photos.turn(d); state.lastInput = performance.now(); }
 $('batchPrev').addEventListener('click', () => turnBatch(-1));
 $('batchNext').addEventListener('click', () => turnBatch(1));
+// 上面留一条边，下面让开底栏和日期
+function fitWall() { photos.fit(camera.aspect, fitDistance(), camera.aspect < 0.8 ? 0.035 : 0.05, 1 - Math.max(0.55, ($('bar').offsetTop - (camera.aspect < 0.8 ? 44 : 40)) / innerHeight)); }
 
 // ---------- 鼠标 / 触屏 ----------
 const el = renderer.domElement;
 const pointers = new Map();
-let down = null, pinchStart = 0, pinchMid = null;
+let down = null, pinchStart = 0, pinchMid = null, lastSpot = null;
+const spot = () => lastSpot && { left: lastSpot.x - 28, top: lastSpot.y - 28, right: lastSpot.x + 28, bottom: lastSpot.y + 28, width: 56, height: 56 };   // 刚才在画面上点的地方
 // 屋里视角最多转到多少（弧度）；0 = 不限（星空）
 const viewLimit = () => scenes.current?.userData.viewLimit || 0;
 // 点到的是不是树附近：屋里点空地不再把树散开，只有点树才散开
@@ -592,21 +602,27 @@ function nearTree(x, y) {
 }
 const zoomedIn = () => state.scattered && camDist < fitDistance() * 0.75;
 el.addEventListener('pointerdown', (e) => {
-  el.setPointerCapture(e.pointerId);
+  el.setPointerCapture(e.pointerId); lastSpot = { x: e.clientX, y: e.clientY };
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 1) down = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0, drag: false };
   if (pointers.size === 2) { pinchStart = pinchSpan(); pinchMid = pinchCenter(); down = null; }
   if (!menu.hidden) closeMenu();
 });
 // 点小屋里的东西时能用到的：金光、随机打开一张照片
+let lastGift = null;
 const tapCtx = {
   scenes, burst: interact.burst, camera,
-  // 礼物盒里升起来的那张：随机挑一张已经加载好的
-  pickPhoto() { const l = scenes.photos.filter((p) => p.map?.image); if (!l.length) return allItems.length ? { map: null, open: () => tapCtx.openPhoto() } : null; const p = l[Math.floor(Math.random() * l.length)]; return { map: p.map, open: p.tap }; },
-  openPhoto() { if (allItems.length) openViewer(Math.floor(Math.random() * allItems.length), allItems); },
+  // 礼物盒里升起来的那张：从所有照片里抽一张，不和上次一样。show(贴图) 在图到了以后调；open(画面上的位置) 从那里放大，收起时飞回点过的盒子
+  pickPhoto(show) {
+    const n = allItems.length; if (!n) return null; let i = Math.floor(Math.random() * n); if (n > 1 && allItems[i].id === lastGift) i = (i + 1) % n; lastGift = allItems[i].id; const home = spot();
+    const t = new THREE.TextureLoader().load(thumbCache.url(allItems[i]), () => { square(t); show(t); }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return { open: (r) => openViewer(i, allItems, r || home, home), done: () => t.dispose() };
+  },
+  openPhoto() { if (allItems.length) openViewer(Math.floor(Math.random() * allItems.length), allItems, spot()); },
 };
 el.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'mouse' && !pointers.size) interact.hover(!state.scattered && state.prog < 0.05 ? scenes.current : null, e.clientX, e.clientY, camera, el);
+  if (e.pointerType === 'mouse' && !pointers.size && state.scattered) { photos.hot = photos.pick(e.clientX, e.clientY, camera); el.style.cursor = photos.hot >= 0 ? 'pointer' : ''; }
+  else if (e.pointerType === 'mouse' && !pointers.size) interact.hover(!state.scattered && state.prog < 0.05 ? scenes.current : null, e.clientX, e.clientY, camera, el);
   const p = pointers.get(e.pointerId);
   if (!p) return;
   const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -615,7 +631,7 @@ el.addEventListener('pointermove', (e) => {
     // 双指：捏合缩放（以两指中点为中心），同时两指一起移动可以平移
     const span = Math.max(pinchSpan(), 1), mid = pinchCenter();
     zoomAt(pinchStart / span, mid.x, mid.y);
-    if (state.scattered) panBy(mid.x - pinchMid.x, mid.y - pinchMid.y);
+    if (state.scattered || free()) panBy(mid.x - pinchMid.x, mid.y - pinchMid.y);
     pinchStart = span; pinchMid = mid;
     state.lastInput = performance.now();
   } else if (down) {
@@ -626,25 +642,30 @@ el.addEventListener('pointermove', (e) => {
       down.drag = true;
       return;
     }
-    if (zoomedIn()) panBy(dx, dy);                 // 拉近以后，拖动是平移，方便看旁边的照片
+    if (state.scattered) { const n = performance.now(); photos.drag(dx, Math.min(0.1, (n - state.lastInput) / 1000)); if (zoomedIn()) panBy(0, dy); }
+    else if (free() && (e.shiftKey || e.buttons === 2)) panBy(dx, dy);                 // 拉近以后，拖动是平移，方便看旁边的照片
     else {
       // 屋里：拖动=整个视角绕着树转（房间和树一起转），转到墙角附近停住；星空里照旧整圈转
       const lim = viewLimit();
-      const v0 = state.targetViewRot, d = lim ? dx * 2.2 / Math.max(320, el.clientWidth) : dx * 0.008;   // 屋里：划过整个屏幕宽转约 2.2 弧度（墙角到墙角）
+      const v0 = state.targetViewRot, d = lim ? dx * 2.2 / Math.max(320, el.clientWidth) : dx * (free() ? 3.4 / Math.max(420, el.clientWidth * 0.75) : 0.008);   // 屋里：划过整个屏幕宽转约 2.2 弧度（墙角到墙角）
       const v1 = lim ? THREE.MathUtils.clamp(v0 + d, -lim, lim) : v0 + d;
+      if (!e.shiftKey) spinV = spinV * 0.6 + (v1 - v0) * 0.4;
       state.targetRotY += v1 - v0;
       state.targetViewRot = v1;
-      state.targetTilt = THREE.MathUtils.clamp(state.targetTilt + dy * 0.004, tiltMin(), 0.5);
+      state.targetTilt = THREE.MathUtils.clamp(state.targetTilt + dy * 0.004, tiltMin(), free() ? 0.86 : 0.5);
     }
     state.lastInput = performance.now();
   }
 });
+let wheelT = 0, spinV = 0;      // 松手时还带着的转速：顺着惯性再滑一小段
+el.addEventListener('contextmenu', (e) => e.preventDefault());
 const up = (e) => {
-  pointers.delete(e.pointerId);
+  pointers.delete(e.pointerId); if (state.scattered) photos.release(zoomedIn());
+  if (!state.scattered && free() && down?.drag && performance.now() - state.lastInput < 60 && !reduceMotion) { const v = THREE.MathUtils.clamp(spinV * 7, -0.9, 0.9); state.targetViewRot += v; state.targetRotY += v; } spinV = 0;
   if (wakeTap) { wakeTap = false; down = null; }          // 界面退场时点的第一下只是叫醒它
   if (down && pointers.size === 0 && !down.drag && e.timeStamp - down.t < 700) {
     const hit = photos.pick(e.clientX, e.clientY, camera);
-    if (hit >= 0) openViewer(hit, items);
+    if (hit >= 0) { photos.hot = -1; openViewer(hit, items, photos.rect(hit, camera)); }
     else if (!state.scattered && state.prog < 0.05 && interact.tap(scenes.current, e.clientX, e.clientY, camera, tapCtx, e.pointerType !== 'mouse')) state.lastInput = performance.now();
     else if (nearTree(e.clientX, e.clientY)) setScattered(!state.scattered);
   }
@@ -655,6 +676,7 @@ el.addEventListener('pointercancel', up);
 el.addEventListener('wheel', (e) => {
   e.preventDefault();
   const dy = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
+  if (state.scattered && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { photos.drag(-e.deltaX, 0.016); clearTimeout(wheelT); wheelT = setTimeout(() => photos.release(zoomedIn()), 90); state.lastInput = performance.now(); return; }
   zoomAt(Math.exp(THREE.MathUtils.clamp(dy, -200, 200) * 0.0018), e.clientX, e.clientY);
   state.lastInput = performance.now();
 }, { passive: false });
@@ -683,7 +705,7 @@ async function loadPhotos() {
   const real = store ? await store.list() : [];
   allItems = real.length ? real : samplePhotos();
   items = pickForTree(allItems, treeMax(isSmall));
-  await photos.setPhotos(items, photoGroup, tree);
+  await photos.setPhotos(items); fitWall();
   polaroids.set(photos);
   fillScenePhotos();
   updateBatchNav();
@@ -694,17 +716,16 @@ async function loadPhotos() {
 
 // 场景里的相框和拍立得：优先放收藏的、写了字的，点一下打开那张照片
 const sceneTex = new Map();
+const square = (t) => { const a = t.image.width / t.image.height; if (a > 1) { t.repeat.x = 1 / a; t.offset.x = (1 - 1 / a) / 2; } else { t.repeat.y = a; t.offset.y = (1 - a) / 2; } };      // 裁成正方形
 function fillScenePhotos() {
   const pick = [...allItems].sort((a, b) => (b.fav ? 2 : 0) + (b.caption ? 1 : 0) - (a.fav ? 2 : 0) - (a.caption ? 1 : 0)).slice(0, 9);
   for (const [id, t] of sceneTex) if (!pick.some((p) => p.id === id)) { t.dispose(); sceneTex.delete(id); }
   scenes.setPhotos(pick.map((it) => {
     if (!sceneTex.has(it.id)) {
-      const t = new THREE.TextureLoader().load(thumbCache.url(it), () => {          // 裁成正方形
-        const a = t.image.width / t.image.height; if (a > 1) { t.repeat.x = 1 / a; t.offset.x = (1 - 1 / a) / 2; } else { t.repeat.y = a; t.offset.y = (1 - a) / 2; }
-      });
+      const t = new THREE.TextureLoader().load(thumbCache.url(it), () => { square(t); scenes.setPhotos(scenes.photos); });
       t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; sceneTex.set(it.id, t);
     }
-    return { map: sceneTex.get(it.id), tap: () => { const i = allItems.findIndex((x) => x.id === it.id); if (i >= 0) openViewer(i, allItems); } };
+    return { map: sceneTex.get(it.id), tap: () => { const i = allItems.findIndex((x) => x.id === it.id); if (i >= 0) openViewer(i, allItems, spot()); } };
   }));
 }
 
@@ -809,73 +830,40 @@ $('fileInput').addEventListener('change', async (e) => {
   toast(ok ? `已添加 ${ok} 个${note}。散开就能看到，也可以在“回忆”里翻看。${failMsg ? `另有 ${recs.length - ok} 个没传上：${failMsg}` : ''}` : failMsg === '已取消' ? '已取消上传' : (failMsg || '上传失败，请稍后再试。'));
   if (ok) {                                             // 散开，并翻到刚传的那一批
     const at = items.reduce((b, x, i) => ((x.added || 0) > (items[b].added || 0) ? i : b), 0);
-    const d = Math.floor(at / photos.batch) - photos.page;
-    if (d) turnBatch(d);
-    setScattered(true);
+    setScattered(true); photos.goto(at); photos.moved = true; updateBatchNav();
   }
 });
 
 // ---------- 查看器：照片、动图、视频；缩放、全屏、幻灯片、收藏、下载、相框 ----------
-const viewer = $('viewer'), vImg = $('viewerImg'), vVid = $('viewerVideo'), vCap = $('viewerCaption'), vFrame = $('viewerFrame');
-let vIndex = -1, vList = [], vUrl = null, delArmed = 0, openSeq = 0;
-const zoom = { s: 1, x: 0, y: 0 };
-function applyZoom() {
-  vFrame.style.transform = zoom.s === 1 ? '' : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`;
-  viewer.classList.toggle('zoomed', zoom.s > 1);
-}
-// 照片尽量占满说明上面的空间；小图（比如动图）放大到合适大小
-function fitMedia(m) {
-  const nw = m.naturalWidth || m.videoWidth, nh = m.naturalHeight || m.videoHeight, st = $('viewerStage');
-  if (!nw || !nh || viewer.hidden || m.hidden) return;
-  const cs = getComputedStyle(vFrame), px = (...k) => k.reduce((a, x) => a + parseFloat(cs[x]), 0);
-  const maxW = st.clientWidth - (innerWidth < 600 ? 28 : 40) - px('paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth');
-  const maxH = st.clientHeight - 8 - px('paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth');
-  const k = Math.min(maxW / nw, maxH / nh, nw < 600 && nh < 600 ? 3 : 1.6);
-  m.style.width = `${Math.round(nw * k)}px`; m.style.height = `${Math.round(nh * k)}px`;
-}
-const refit = () => fitMedia(vVid.hidden ? vImg : vVid);
-vImg.addEventListener('load', refit);
-vVid.addEventListener('loadedmetadata', refit);
-new ResizeObserver(refit).observe($('viewerStage'));
-new MutationObserver(refit).observe(vFrame, { attributes: true, attributeFilter: ['class'] });
+const viewer = $('viewer'), vVid = $('viewerVideo'), vCap = $('viewerCaption');
+let vIndex = -1, vList = [], delArmed = 0, vFrom = null;
+const pager = new Pager(viewer, $('viewerStage'), $('viewerBg'), vVid, {
+  thumb: (it) => thumbCache.url(it),
+  full: async (it) => (it.sample ? URL.createObjectURL(await new Promise((r) => it.draw(900).toBlob(r, 'image/jpeg', 0.9))) : it.viewUrl || store.url(it)),
+  raw: (it) => it.viewUrl && it.fullUrl,
+  frameOf,
+  onShow: showInfo,
+  onClose: () => closeViewer(),
+  onTap: () => viewer.classList.toggle('bare'),
+  onVideo: (v) => { if (slideshow) v.play().catch(() => {}); },
+  onGone: () => { vFrom = null; veilThumb(null); crispSoon(); },
+});
 const growCaption = () => { if (CSS.supports('field-sizing', 'content')) return; vCap.style.height = 'auto'; vCap.style.height = `${vCap.scrollHeight}px`; };
 vCap.addEventListener('input', growCaption);
 vCap.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); vCap.blur(); } if (e.key === 'Escape') vCap.blur(); });
-function resetZoom() { zoom.s = 1; zoom.x = 0; zoom.y = 0; applyZoom(); }
-function zoomViewer(f, cx, cy) {
-  const r = vFrame.getBoundingClientRect();
-  const ox = r.left + r.width / 2 - zoom.x, oy = r.top + r.height / 2 - zoom.y;   // 没缩放时的中心
-  const s1 = THREE.MathUtils.clamp(zoom.s * f, 1, 6), k = s1 / zoom.s;
-  zoom.x = (cx - ox) - (cx - ox - zoom.x) * k; zoom.y = (cy - oy) - (cy - oy - zoom.y) * k;
-  zoom.s = s1;
-  if (s1 === 1) { zoom.x = 0; zoom.y = 0; }
-  applyZoom();
+// from：从哪张小图点开的（页面上的元素，或屏幕上的一块地方），照片就从那里长出来
+function openViewer(i, list, from = null, home = from) {
+  if (!list?.length) return;
+  const it = list[(i + list.length) % list.length];
+  vFrom = home && { id: it.id, at: home };
+  veilThumb(it);
+  pager.open(list, i, from);
 }
-
-async function openViewer(i, list) {
-  if (list) vList = list;
-  if (!vList.length) return;
-  vIndex = (i + vList.length) % vList.length;
-  const it = vList[vIndex], seq = ++openSeq;
-  if (vUrl && vUrl.startsWith('blob:')) URL.revokeObjectURL(vUrl);
-  vUrl = null;
-  resetZoom();
-  vVid.pause(); vVid.removeAttribute('src'); vVid.load();
+// 翻到哪一张，下面的说明、日期、心情就换成哪一张的
+function showInfo(it, i, d = 0) {
+  vIndex = i; vList = pager.list;
   const isVid = it.type === 'video';
-  vVid.hidden = !isVid; vImg.hidden = isVid;
-  vImg.style.width = vImg.style.height = vVid.style.width = vVid.style.height = '';
-  vFrame.className = `frame-${frameOf(it)}`;
-  viewer.hidden = false;
-  vImg.alt = it.caption || '照片';
-  if (it.sample) vImg.src = it.draw(900).toDataURL('image/jpeg', 0.85);
-  else {
-    const url = await store.url(it);
-    if (seq !== openSeq) { if (url && url.startsWith('blob:')) URL.revokeObjectURL(url); return; }
-    vUrl = url;
-    if (isVid) { vVid.poster = thumbCache.url(it); vVid.src = url; if (slideshow) vVid.play().catch(() => {}); }
-    else vImg.src = url;
-  }
-  $('viewerBg').style.backgroundImage = `url("${thumbCache.url(it)}")`;
+  if (d && !reduceMotion) viewer.querySelector('figcaption').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
   viewerMenu(false);
   vCap.value = it.caption || '';
   growCaption();
@@ -950,8 +938,8 @@ $('viewerFrameBtn').addEventListener('click', () => {
     box.append(b);
   };
   for (const f of FRAMES) add(f.name, cur === f.id, () => {
-    vFrame.className = `frame-${f.id}`;
     if (it.sample) it.frame = f.id; else saveField(it, { frame: f.id }, '相框没有保存');
+    pager.relook();
     photos.refreshFrames();
     box.hidden = true;
   }, `fr fr-${f.id}`);
@@ -961,7 +949,7 @@ $('viewerFrameBtn').addEventListener('click', () => {
   function clearFrames() {
     // 全局设置只影响没单独选过相框的照片；这张照片也跟着全局走
     if (it.frame) { if (it.sample) it.frame = ''; else saveField(it, { frame: '' }, '相框没有保存'); }
-    vFrame.className = `frame-${frameOf(it)}`;
+    pager.relook();
     photos.refreshFrames();
     box.hidden = true;
     toast(defaultFrame() === 'random' ? '没单独选过相框的照片会随机搭配相框' : '没单独选过相框的照片都会用这款相框', 2500);
@@ -1042,9 +1030,9 @@ $('cardSave').addEventListener('click', () => { const a = document.createElement
 $('viewerCard').addEventListener('click', async () => {
   const it = vList[vIndex];
   if (!it) return;
-  const im = new Image();
-  im.src = it.type === 'video' || it.type === 'gif' ? thumbCache.url(it) : vImg.src;
-  try { await im.decode(); } catch { return toast('照片还没加载好，等一下再试'); }
+  let im;
+  if (it.type === 'video' || it.type === 'gif') { im = new Image(); im.src = thumbCache.url(it); try { await im.decode(); } catch { return toast('照片还没加载好，等一下再试'); } }
+  else { toast('正在做明信片…', 0); im = await pager.best(); }
   const d = new Date(it.taken);
   showCard({ src: im, sw: im.naturalWidth, sh: im.naturalHeight, text: it.caption || '', title: '那一天', date: d, name: pickTheme(d).name }, `明信片-${toInputDate(d)}.jpg`);
 });
@@ -1079,18 +1067,56 @@ $('viewerPlay').addEventListener('click', () => setSlideshow(!slideshow));
 vVid.addEventListener('ended', () => { if (slideshow) stepViewer(1); });
 
 function closeViewer() {
-  if (vIndex >= 0) viewerClosing(thumbCache.url(vList[vIndex]));
-  viewer.hidden = true; vIndex = -1;
+  if (!pager.opened) return;
+  const it = pager.it, to = homeOf(it);
+  vIndex = -1;
   viewerMenu(false);
   setSlideshow(false);
-  vVid.pause();
   if (document.fullscreenElement) document.exitFullscreen?.();
+  pager.close(to);
 }
-function stepViewer(d) { if (vIndex >= 0) { viewerStep(d); openViewer(vIndex + d); } }
+// 照片从哪里来，就飞回哪里去：回忆册里对应的那张、树上散开的那张，或者刚才点开它的地方
+const bookCard = (it) => (book.hidden ? null : [...book.querySelectorAll('.ph')].find((b) => b.dataset.id === it.id));
+function homeOf(it) {
+  if (!book.hidden) {
+    const b = bookCard(it); if (!b) return null;
+    const r = b.getBoundingClientRect(), v = $('bookBody').getBoundingClientRect();
+    if (r.top < v.top || r.bottom > v.bottom) b.scrollIntoView({ block: 'center' });
+    veilThumb(it);
+    return b.querySelector('.pic');
+  }
+  const i = state.scattered ? items.indexOf(it) : -1;
+  if (i >= 0) { photos.goto(i); updateBatchNav(); photos.hide(i); once(); return photos.rect(i, camera); }
+  return vFrom?.id === it.id ? vFrom.at : null;
+}
+// 照片飞出来的时候，原来的位置空着；飞回去落稳了再显示
+function veilThumb(it) {
+  for (const b of document.querySelectorAll('.ph.out')) b.classList.remove('out');
+  const b = it && bookCard(it); b?.classList.add('out');
+  photos.hide(it && book.hidden && state.scattered ? items.indexOf(it) : -1);
+  if (it && book.hidden && state.scattered) once();
+}
+// 背后的树停着的时候补画一帧
+function once() { photos.update(0, state.prog, state.rotY, camZ, false); draw(); }
+// 画一帧：平时是整个场景；照片散开落好以后，背后换成柔化过的那张，场景不再重画
+function draw() {
+  if (backdrop.k < 0.999) composer.render();
+  if (backdrop.k > 0.001) backdrop.draw(renderer, photos.ring, photos.t);
+  if (photosOn && photos.scene.visible) { photos.shared.uBack.value = backdrop.c.texture; photos.shared.uBackK.value = backdrop.ok ? 1 : 0; renderer.getDrawingBufferSize(photos.shared.uRes.value); photos.motes.material.uniforms.uPx.value = uniforms.uFocal.value; const a = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(null); renderer.render(photos.scene, camera); renderer.autoClear = a; }
+  greeting.render(renderer);
+}
+let bdScene = null, bdSize = '';
+function softenBack(dt) {
+  const size = `${innerWidth}x${innerHeight}`, calm = !state.pending && scenes.current && scenes.u.uFade.value > 0.99 && !busy(); if (bdScene !== scenes.current || bdSize !== size) backdrop.ok = false;
+  const want = state.scattered && !state.pending && state.prog > 0.40; if (want && !backdrop.ok && calm) { backdrop.grab(renderer, scene, camera, grade, uniforms.uProg, [tree, party.points, interact.burst.points, greeting.points]); bdScene = scenes.current; bdSize = size; }
+  if (!state.scattered && state.prog < 0.05) backdrop.ok = false;      // 下次散开重新拍：那时可能换了角度
+  const to = want && backdrop.ok ? 1 : 0; backdrop.k += THREE.MathUtils.clamp(to - backdrop.k, -dt * 1.7, dt * 1.5);
+}
+function stepViewer(d) { if (pager.opened) pager.step(d, 0, slideshow ? 0.009 : undefined); }
 $('viewerClose').addEventListener('click', closeViewer);
 $('viewerPrev').addEventListener('click', () => stepViewer(-1));
 $('viewerNext').addEventListener('click', () => stepViewer(1));
-viewer.addEventListener('click', (e) => { if (e.target === viewer || e.target.id === 'viewerStage') closeViewer(); });
+viewer.addEventListener('click', (e) => { if (e.target === viewer) closeViewer(); });
 vCap.addEventListener('change', async () => {
   const it = vList[vIndex];
   if (!it || it.sample) return;
@@ -1105,46 +1131,6 @@ $('viewerDelete').addEventListener('click', async (e) => {
   await loadPhotos();
   toast('已删除');
 });
-// 缩放：滚轮、双指捏合、双击；放大后拖动平移；没放大时左右滑动切换
-{
-  const pts = new Map();
-  let sx = null, sy = 0, last = null, span0 = 0, lastTap = 0;
-  const stage = $('viewerStage');
-  stage.addEventListener('wheel', (e) => { if (vImg.hidden) return; e.preventDefault(); zoomViewer(Math.exp(-e.deltaY * 0.0022), e.clientX, e.clientY); }, { passive: false });
-  stage.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button,input,textarea,video')) return;
-    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    stage.setPointerCapture(e.pointerId);
-    if (pts.size === 1) { sx = e.clientX; sy = e.clientY; last = { x: e.clientX, y: e.clientY }; }
-    if (pts.size === 2) { const [a, b] = [...pts.values()]; span0 = Math.hypot(a.x - b.x, a.y - b.y); sx = null; }
-  });
-  stage.addEventListener('pointermove', (e) => {
-    if (!pts.has(e.pointerId)) return;
-    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.size === 2 && !vImg.hidden) {
-      const [a, b] = [...pts.values()], span = Math.hypot(a.x - b.x, a.y - b.y);
-      zoomViewer(span / Math.max(span0, 1), (a.x + b.x) / 2, (a.y + b.y) / 2); span0 = span;
-    } else if (pts.size === 1 && zoom.s > 1 && last) {
-      zoom.x += e.clientX - last.x; zoom.y += e.clientY - last.y; applyZoom();
-      last = { x: e.clientX, y: e.clientY };
-    }
-  });
-  const end = (e) => {
-    if (!pts.has(e.pointerId)) return;
-    pts.delete(e.pointerId);
-    if (pts.size) return;
-    const now = performance.now();
-    if (sx !== null && zoom.s === 1 && e.type === 'pointerup' && e.clientY - sy > 90 && e.clientY - sy > Math.abs(e.clientX - sx) * 1.5) closeViewer();   // 往下一划就关掉
-    else if (sx !== null && zoom.s === 1 && Math.abs(e.clientX - sx) > 60) stepViewer(e.clientX < sx ? 1 : -1);
-    else if (sx !== null && Math.abs(e.clientX - sx) < 8 && !vImg.hidden) {
-      if (now - lastTap < 300) { zoom.s > 1 ? resetZoom() : zoomViewer(2.5, e.clientX, e.clientY); lastTap = 0; } else lastTap = now;
-    }
-    sx = null; last = null;
-  };
-  stage.addEventListener('pointerup', end);
-  stage.addEventListener('pointercancel', end);
-}
-
 // ---------- 回忆：那年今天 ----------
 const OTD_KEY = 'tree-otd-dismissed';
 function showOnThisDay() {
@@ -1164,7 +1150,7 @@ function showOnThisDay() {
   }
   card.hidden = false;
 }
-$('otdOpen').addEventListener('click', () => openViewer(0, onThisDay(allItems)));
+$('otdOpen').addEventListener('click', () => openViewer(0, onThisDay(allItems), $('otdThumbs').lastElementChild));
 $('otdClose').addEventListener('click', () => {
   $('otd').hidden = true;
   try { localStorage.setItem(OTD_KEY, toInputDate(Date.now())); } catch {}
@@ -1180,7 +1166,20 @@ function bookList() {
   const kind = (KINDS.find((k) => k[0] === bookKind) || KINDS[0])[2];
   return allItems.filter((x) => kind(x) && (!bookAlbum || x.album === bookAlbum) && (!bookMood || x.mood === bookMood));
 }
-// 一张贴在纸上的照片。big / solo：大图，用原图，下面写说明
+// 放大的那几张：先用缩略图，停下来以后再一张一张换成清楚的，不和滚动、看大图抢网速
+const crisp = new Set();
+let crispOn = false, crispT = 0;
+const crispEyes = new IntersectionObserver((es) => { for (const e of es) e.isIntersecting ? crisp.add(e.target) : crisp.delete(e.target); crispSoon(); }, { root: $('bookBody'), rootMargin: '160px' });
+function crispSoon() { clearTimeout(crispT); crispT = setTimeout(crispNext, 240); }
+async function crispNext() {
+  if (crispOn || book.hidden || !viewer.hidden || !crisp.size) return;
+  const b = crisp.values().next().value, im = new Image();
+  crisp.delete(b); crispEyes.unobserve(b); crispOn = true;
+  im.alt = ''; im.src = b.dataset.full;
+  try { await im.decode(); if (b.isConnected) { b.querySelector('.pic img').after(im); if (!reduceMotion) im.animate([{ opacity: 0 }, { opacity: 1 }], 260); } } catch { /* 取不到就还用缩略图 */ }
+  crispOn = false; crispNext();
+}
+// 一张贴在纸上的照片。big / solo：放大的，下面写说明
 function bookPhoto(it, list, { size = '', year = false } = {}) {
   const b = document.createElement('button'), d = new Date(it.taken), m = moodOf(it.mood);
   b.type = 'button'; b.className = `ph ${size}`;
@@ -1189,14 +1188,16 @@ function bookPhoto(it, list, { size = '', year = false } = {}) {
   b.innerHTML = `<span class="pic"><img alt="" loading="lazy" decoding="async">${badge}${it.fav ? HEART : ''}</span>${size ? '<span class="cap"><span class="t"></span><span class="d"></span></span>' : ''}`;
   const img = b.querySelector('img'), thumb = thumbCache.url(it);
   if (size && it.fullUrl && (!it.type || it.type === 'image')) {
-    b.querySelector('.pic').style.background = `center/cover url("${thumb}")`;
-    img.src = it.fullUrl; img.onerror = () => { img.onerror = null; img.src = thumb; };
-  } else img.src = thumb;
+    b.dataset.full = it.viewUrl || it.fullUrl;
+    crispEyes.observe(b);
+  }
+  img.src = thumb;
   if (size) {
     b.querySelector('.t').textContent = it.caption || '';
     b.querySelector('.d').textContent = year ? d.getFullYear() : `${d.getMonth() + 1}.${d.getDate()}`;
   }
-  b.addEventListener('click', () => openViewer(list.indexOf(it), list));
+  b.dataset.id = it.id;
+  b.addEventListener('click', () => openViewer(list.indexOf(it), list, b.querySelector('.pic')));
   return b;
 }
 function renderBook() {
@@ -1260,6 +1261,7 @@ function renderBook() {
 
   const pages = $('bookPages'), body = $('bookBody'), rail = $('bookYears');
   pages.innerHTML = ''; rail.innerHTML = '';
+  for (const b of [...crisp]) if (!b.isConnected) { crisp.delete(b); crispEyes.unobserve(b); }
   $('bookFoot').hidden = !list.length;
   bookObserver?.disconnect();
   if (!list.length) { pages.innerHTML = '<p class="empty">没有符合条件的照片</p>'; return; }
@@ -1321,6 +1323,7 @@ function renderBook() {
 }
 let railT = 0;
 $('bookBody').addEventListener('scroll', () => {
+  crispSoon();
   bookJump?.();
   const rail = $('bookYears'); rail.classList.add('on'); clearTimeout(railT); railT = setTimeout(() => rail.classList.remove('on'), 1600);
 }, { passive: true });
@@ -1416,6 +1419,7 @@ setInterval(() => {
 // ---------- 动画循环 ----------
 const timer = new THREE.Timer();
 let lastDay = new Date().getDate();
+const sunV = new THREE.Vector3(), sunE = new THREE.Euler();
 function frame() {
   const now0 = performance.now();
   timer.update();
@@ -1428,12 +1432,11 @@ function frame() {
 
   // 换主题：先散开，到位后替换，再按用户原来的状态聚合或保持散开
   const target = state.scattered || state.pending ? 1 : 0;
-  const speed = target ? 0.9 : 0.6;
+  const speed = state.pending ? 0.9 : target ? 0.46 : 0.62;
   state.prog += THREE.MathUtils.clamp(target - state.prog, -speed * dt, speed * dt);
   if (state.pending && state.prog > 0.98) { applyTheme(state.pending); state.pending = null; }
   uniforms.uProg.value = state.prog;
 
-  photos.update(dt);
   polaroids.update(state.prog, uniforms.uTime.value);
   updateCeremonyFx();
   const greeting_on = greeting.update(uniforms.uTime.value);
@@ -1452,18 +1455,17 @@ function frame() {
   state.targetViewRot += state.spin * dt;
   if (scenes.current !== lastSceneG) {            // 换场景：视角回到正面（屋里不能停在转出墙外的角度）
     lastSceneG = scenes.current;
-    if (viewLimit()) state.targetViewRot = state.viewRot = 0;
+    if (viewLimit() || free()) state.targetViewRot = state.viewRot = 0;
+    if (free()) { state.targetTilt = scenes.current.userData.tilt0 ?? 0; state.tilt = state.targetTilt; }
   }
   { const lim = viewLimit(); if (lim) state.targetViewRot = THREE.MathUtils.clamp(state.targetViewRot, -lim, lim); }
   state.viewRot += (state.targetViewRot - state.viewRot) * Math.min(1, dt * 6);
-  if (idle) state.targetTilt *= 0.98;
+  if (idle && !free()) state.targetTilt *= 0.98;
   state.rotY += (state.targetRotY - state.rotY) * Math.min(1, dt * 6);
   state.tilt += (state.targetTilt - state.tilt) * Math.min(1, dt * 4);
-  tree.rotation.set(state.tilt * 0.6, state.rotY, 0);
+  tree.rotation.set(free() ? 0 : state.tilt * 0.6, state.rotY, 0);
   uniforms.uTreeRot.value = state.rotY;
   tree.updateMatrix();
-  photoGroup.matrix.copy(tree.matrix);
-  photoGroup.matrixWorldNeedsUpdate = true;
 
   // 竖屏进屋：镜头拉近一点、抬高一点，让树占满画面（场景里 userData.portraitZoom 定拉近多少）
   const pz = scenes.current?.userData.portraitZoom ?? 0;
@@ -1476,25 +1478,30 @@ function frame() {
   camera.position.x = panCur.x; camera.position.y = 0.6 + panCur.y + lift;
   camera.position.z = camZ;
   camera.lookAt(panCur.x, 0.2 + panCur.y + lift, 0);
+  if (free()) {      // 俯仰是镜头真的绕着树上下走；散开看照片时回到正前方。镜头不钻进雪地里
+    const a = Math.asin(0.4 / camZ) + state.tilt * (1 - state.prog), ty = 0.2 + panCur.y + lift, c = Math.cos(state.viewRot), s = Math.sin(state.viewRot), y = ty + Math.sin(a) * camZ, z = Math.cos(a) * camZ, g = scenes.current.userData.floor?.(panCur.x * c - z * s, panCur.x * s + z * c) ?? -9;
+    const aim = (scenes.current.userData.aim ?? 0) * (1 - state.prog) * camZ / 19.2 * THREE.MathUtils.clamp(1 - (state.tilt - 0.06) * 3, 0, 1);      // 有的场景默认多看一点天（春节看烟花）
+    camera.position.set(panCur.x, Math.max(y, g + 0.75), z); camera.lookAt(panCur.x, ty + aim, 0);
+  }
   if (DEBUG && window.__t.view) { const [p, q, f] = window.__t.view; camera.position.set(...p); camera.lookAt(...q); if (f && camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } }   // 调试：把镜头搬到某件东西跟前
-  const tilt = state.tilt * 0.6;
-  scenes.update(dt, state.viewRot, tilt, camera);
+  const tilt = free() ? 0 : state.tilt * 0.6;
+  if (backdrop.k < 0.999) scenes.update(dt, state.viewRot, tilt, camera);
   {
-    // 白天环境光亮一点，但整体曝光收一收，不刺眼
-    const day = scenes.u.uDay.value, [e0, e1] = scenes.current?.userData.expo || [1.25, 0.95];
-    scene.environmentIntensity = 0.17 + 0.05 * day;
-    renderer.toneMappingExposure = e0 * 1.14 + (e1 - e0 * 1.14) * day;
+    // 太阳在屏幕上的位置：光束从那里散开
+    const v = sunDir(sunV).multiplyScalar(150).applyEuler(sunE.set(tilt, state.viewRot, 0)).add(camera.position); camera.updateMatrixWorld(); v.project(camera);
+    grade.uniforms.uS.value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5); grade.uniforms.uAsp.value = camera.aspect; grade.uniforms.uK.value = (v.z < 1 ? look().rays * THREE.MathUtils.smoothstep(1.7 - Math.max(Math.abs(v.x), Math.abs(v.y)), 0, 0.6) : 0) * scenes.u.uFade.value * (1 - state.prog * 0.7);
   }
   {
     const r = (scenes.current?.userData.reflect || 0) * scenes.u.uFade.value * (1 - state.prog);
     reflUniforms.uRefl.value = r;
     reflection.visible = r > 0.01;
-    bloom.threshold = (scenes.current?.userData.bloom ?? 0.18) + 0.25 * scenes.u.uDay.value;   // 白天辉光只留给真正亮的灯
+    bloom.threshold = look().bloom;   // 辉光只留给真正亮的灯
     // 明亮的房间里，发光粒子叠加会把树冲成一片白：在下面垫一层普通混合的“树身”，让树的颜色和形状立得住
-    core.visible = state.prog < 0.35 && !polaroids.hold; core.material.opacity = core.children[0].material.opacity = Math.max(0, 1 - state.prog * 3); core.castShadow = core.children[0].castShadow = state.prog < 0.02;
-    treeBody.visible = !!scenes.current?.userData.bright && state.prog < 0.99;
+    core.visible = state.prog < 0.5 && !polaroids.hold; core.material.opacity = Math.max(0, 1 - state.prog * 2); core.castShadow = state.prog < 0.02; for (const c of core.children) { c.material.opacity = core.material.opacity; c.castShadow = core.castShadow; }
+    { const k = Math.max(0, 1 - state.prog * 3); topper.rotation.y = -state.rotY; topper.scale.setScalar(Math.max(0.001, k)); topper.visible = core.visible && k > 0.01; }
+    treeBody.visible = state.prog > 0.05 && state.prog < 0.99;
   }
-  composer.render(); greeting.render(renderer);
+  photos.update(dt, state.prog, state.rotY, camZ, state.scattered); if (state.scattered) updateBatchNav(); softenBack(dt); draw();
   nextFrame();
 }
 // 网址带 ?debug&record 时由录像脚本一帧一帧地推（录演示视频用）
@@ -1516,8 +1523,20 @@ addEventListener('resize', () => {
   uniforms.uScale.value = renderer.getPixelRatio() * innerHeight * 0.5;
   updateFocal();
   scenes.resize();
-  camDist = fitDistance(); pan.set(0, 0);
+  camDist = fitDistance(); pan.set(0, 0); fitWall();
 });
+
+// ---------- 手机的返回键：一次收起一层 ----------
+backSync = initBack([
+  [() => state.scattered && !state.pending, () => setScattered(false)],
+  [() => !menu.hidden, closeMenu],
+  [() => ceremony.running, () => ceremony.abort?.abort()],
+  [() => !book.hidden, closeBook],
+  [() => film.open, () => film.close()],
+  [() => pager.opened, closeViewer],
+  [() => !$('postcard').hidden, closeCard],
+  ...['greet', 'memo', 'code'].map((k) => [() => !$(`${k}Dialog`).hidden, () => $(`${k}Cancel`).click()]),
+]);
 
 // ---------- 启动 ----------
 initJournal();
